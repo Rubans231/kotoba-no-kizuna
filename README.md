@@ -27,7 +27,8 @@ sent to a hosted API, ever.
 (via `tauri-plugin-sql`) + a **local model server** (llama-server,
 OpenAI-compatible) for dialogue and character generation + **`lindera`** for
 Japanese morphological analysis. Optional: a local **ComfyUI** instance for
-generating companion art and training per-character LoRAs.
+generating companion art (chat scenes, layered sprites, gacha splash art) and
+training per-character LoRAs.
 
 ## Quick start
 
@@ -111,7 +112,7 @@ There is no test suite configured yet.
 - **Reading/listening toolkit** — hover dictionary and sentence mining, reusing
   the `lindera` tokenizer that's already there.
 - **Events & outfits** — seasonal banners/stories.
-- **A real animated companion** — procedural layer animation first, rigging later.
+- **A real animated companion** — the chat sprite already gets procedural idle/typing/reply animation; expression swaps and rigging come next.
 - **Desktop assistant overlay** — OCR and clipboard translation, leveraging that
   this is already a native Tauri app.
 - **Adventure gacha** (mid-term) — a Red Light/Green Light + dice-driven event

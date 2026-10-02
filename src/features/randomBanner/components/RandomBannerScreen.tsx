@@ -18,6 +18,8 @@ import {
   deleteProceduralCharacter,
   saveProfile,
 } from '../../../lib/db';
+import { queueMissingArt } from '../../../lib/artQueue';
+import { SplashArt } from '../../art/components/SplashArt';
 
 const RARITY_COLOR: Record<number, string> = { 3: '#8ab4f8', 4: '#d19cff', 5: '#ffd166' };
 
@@ -35,7 +37,7 @@ export function RandomBannerScreen() {
   const [isPulling, setIsPulling] = useState(false);
   const [wagerInProgress, setWagerInProgress] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<
-    { hit: false } | { hit: true; displayName: string; rarity: number } | null
+    { hit: false } | { hit: true; characterId: string; displayName: string; rarity: number } | null
   >(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,6 +69,8 @@ export function RandomBannerScreen() {
     const updated = { ...useBoundStore.getState().companions, [instance.instanceId]: instance };
     setCompanions(Object.values(updated));
     await upsertCompanion(instance);
+    // Splash art (plus chat scene + sprite) paints in the background.
+    queueMissingArt(persona.characterId, { urgent: true });
     return persona;
   };
 
@@ -90,7 +94,7 @@ export function RandomBannerScreen() {
         setLastResult({ hit: false });
       } else {
         const persona = await addNewRandomCompanion(outcome.rarity);
-        setLastResult({ hit: true, displayName: persona.displayName, rarity: outcome.rarity });
+        setLastResult({ hit: true, characterId: persona.characterId, displayName: persona.displayName, rarity: outcome.rarity });
       }
       const updatedProfile = useBoundStore.getState().profile;
       if (updatedProfile) await saveProfile(updatedProfile);
@@ -126,7 +130,7 @@ export function RandomBannerScreen() {
         setLastResult({ hit: false });
       } else {
         const persona = await addNewRandomCompanion(outcome.rarity);
-        setLastResult({ hit: true, displayName: persona.displayName, rarity: outcome.rarity });
+        setLastResult({ hit: true, characterId: persona.characterId, displayName: persona.displayName, rarity: outcome.rarity });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -184,7 +188,10 @@ export function RandomBannerScreen() {
               <div style={{ color: RARITY_COLOR[lastResult.rarity], fontSize: 13 }}>
                 {'★'.repeat(lastResult.rarity)} - You shot
               </div>
-              <div style={{ fontWeight: 'bold', marginTop: 4 }}>{lastResult.displayName}</div>
+              <div style={{ fontWeight: 'bold', marginTop: 4, marginBottom: 10 }}>{lastResult.displayName}</div>
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <SplashArt characterId={lastResult.characterId} width={200} />
+              </div>
             </>
           ) : (
             <div style={{ color: '#888' }}>Click. Nothing this time.</div>

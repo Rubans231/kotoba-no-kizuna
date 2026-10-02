@@ -3,6 +3,7 @@ import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { LoraPipelineState, TrainingSetImage } from '../core/types/loraPipeline';
 import { newPipelineState } from '../core/types/loraPipeline';
+import { runTrainingExclusive } from './gpuGate';
 
 function log(level: 'info' | 'success' | 'error', message: string): void {
   useBoundStore.getState().addLog(level, message);
@@ -171,11 +172,15 @@ async function runTrainingStage(
   }
 
   log('info', `${persona.displayName}: training LoRA (this can take a long time)...`);
-  const loraPath = await invoke<string>('train_character_lora', {
-    characterId: persona.characterId,
-    characterName: persona.characterId,
-    triggerWord,
-  });
+  // Held exclusively so queued art jobs (see artQueue.ts) wait out the
+  // training run instead of competing with it for VRAM.
+  const loraPath = await runTrainingExclusive(() =>
+    invoke<string>('train_character_lora', {
+      characterId: persona.characterId,
+      characterName: persona.characterId,
+      triggerWord,
+    }),
+  );
   log('success', `${persona.displayName}: LoRA training complete - ${loraPath}`);
   return loraPath;
 }
@@ -193,7 +198,7 @@ export function buildLoraTestPrompt(triggerWord: string, visualTags: string): st
   return `${triggerWord}, 1girl, solo, ${visualTags}, close-up, face focus, looking at viewer, simple background`;
 }
 
-function loraNameFromPath(loraPath: string): string {
+export function loraNameFromPath(loraPath: string): string {
   const file = loraPath.split(/[\\/]/).pop() ?? loraPath;
   return file.replace(/\.safetensors$/i, '');
 }

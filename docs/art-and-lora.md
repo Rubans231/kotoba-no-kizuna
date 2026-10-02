@@ -92,6 +92,71 @@ and re-run)"*. The `lora_training_preflight` command is what fails fast so the
 app knows to defer rather than burn GPU time on a set that can't be trained.
 Once you set the script, re-running resumes right at the training step.
 
+## Chat scenes, sprites & splash art
+
+On top of the LoRA pipeline, each companion gets three generated images. They
+are painted in the background by a small queue (`src/lib/artQueue.ts`), saved
+under `<app_data_dir>/generated_images/`, tracked in the `character_art` table,
+and everything is optional - with no ComfyUI the app just shows its plain UI.
+
+| Image | Where it shows | Generated with |
+|---|---|---|
+| **Chat scene** (1344x768) | Behind the chat, one per companion. Built from her `backgroundScenePrompt` (calm vs. dynamic per her `backgroundStyle`), with no character in frame. | `t2i_base`, no LoRA - it has no character in it, so it's generated once. |
+| **Sprite** (896x1152, transparent) | Layered over the scene on the right of the chat, PNGtuber-style: idle breathing, a sway while she's "typing", a bounce when she replies. | Her LoRA, on a flat green background that Rust then cuts out (see below). |
+| **Splash art** (832x1216) | The gacha / random-banner reveal; click for full size. Dramatic flair scales with rarity. | Her LoRA, full body, with her scene as the setting. |
+
+**When they're painted.** At app start for anyone you own and who is missing
+art; right after a pull (splash first, jumping the queue); and again after her
+LoRA finishes training (below).
+
+### Which identity source is used
+
+A character has no LoRA until her training run finishes - which only happens
+for companions you already own and takes hours - so a splash drawn at pull time
+can't use it. Sprite and splash art therefore use the best source available
+*at that moment*, recorded in `sprite_source` / `splash_source`:
+
+1. **`lora`** - her trained LoRA (0.8 strength, trigger word + visual tags, no style tokens).
+2. **`ipadapter`** - her base reference image through `single_ipa`, once the pipeline's first stage has produced it.
+3. **`prompt`** - text description only.
+
+When the LoRA queue completes a character, anything drawn from a lower source
+is redrawn from the LoRA. Until then the splash lightbox labels it a preview.
+Pulling does **not** start the LoRA queue by itself (it still runs at app
+start, as before), so a new character's art stays a preview until the next
+launch unless you call `processLoraQueue()` yourself.
+
+### GPU sharing
+
+ComfyUI queues its own jobs, so art generation can overlap the pipeline's image
+stages. It can't overlap the Kohya training run, though - that needs the VRAM.
+`src/lib/gpuGate.ts` wraps the `train_character_lora` call; art jobs wait for
+it to finish and then resume. A splash for a character you pull mid-training
+appears once training ends.
+
+### Sprite cutout
+
+No ComfyUI background-removal node is involved. The sprite prompt asks for a
+flat green background, and `src-tauri/src/ai/cutout.rs` removes it: it samples
+the key colour from the image border, drops the connected background (plus any
+large enclosed gaps, e.g. between an arm and the torso), softens the anti-aliased
+edge and un-mixes the key colour from it, and trims to the character. If the
+border isn't a flat colour, or nothing is left, it errors instead of returning
+a bad cutout, and the sprite job re-rolls (3 attempts). The thresholds are
+constants at the top of that file.
+
+### Plumbing
+
+- `generate_character_image` takes optional `width`/`height` (needs
+  `width_node_id`/`height_node_id` in the workflow's config - the ones for
+  `t2i_base`, `single_ipa`, `double_ipa` and `four_ipa` point at the `easy int`
+  nodes `68`/`71`) and `cutout`.
+- The webview loads the images through Tauri's asset protocol, scoped to
+  `$APPDATA/generated_images/**` in `tauri.conf.json` (`protocol-asset` feature
+  in `Cargo.toml`).
+- Migration `011_character_art_sprites.sql` adds the sprite path and the two
+  `*_source` columns.
+
 ## Known issues (work in progress)
 
 - **Fidelity (diagnosed, fixed — retrain to pick it up).** Earlier trained

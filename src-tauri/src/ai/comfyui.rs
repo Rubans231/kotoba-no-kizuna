@@ -28,6 +28,12 @@ pub struct WorkflowConfig {
     pub ipadapter_image_node_ids: Vec<String>,
     /// Node ID (a LoadImage) that should receive the I2I source image, if this is an I2I workflow.
     pub input_image_node_id: Option<String>,
+    /// Node ID (an `easy int`) that feeds the latent image width. Only
+    /// needed for workflows that should support a caller-chosen output size
+    /// (banners/splash art are not the default 896x1152 portrait).
+    pub width_node_id: Option<String>,
+    /// Node ID (an `easy int`) that feeds the latent image height.
+    pub height_node_id: Option<String>,
     /// Node ID (the LoraManager loader) whose `loras` list the app replaces
     /// on every generation - cleared for base generations, or set to the
     /// trained character LoRA when one is requested. The node ignores its
@@ -162,6 +168,12 @@ fn patch_wildcard_node(workflow: &mut Value, node_id: &str, text: &str) {
 fn patch_image_node(workflow: &mut Value, node_id: &str, filename: &str) {
     if let Some(inputs) = workflow.get_mut(node_id).and_then(|n| n.get_mut("inputs")) {
         inputs["image"] = Value::String(filename.to_string());
+    }
+}
+
+fn patch_int_node(workflow: &mut Value, node_id: &str, value: u32) {
+    if let Some(inputs) = workflow.get_mut(node_id).and_then(|n| n.get_mut("inputs")) {
+        inputs["value"] = Value::from(value);
     }
 }
 
@@ -403,7 +415,10 @@ pub struct LoraInjection<'a> {
 /// the configured node count are ignored, fewer are fine (unfilled slots
 /// keep whatever image the workflow file itself already references).
 /// `input_image_path` is the I2I source image. `lora` is optional and only
-/// meaningful once a character has a trained LoRA.
+/// meaningful once a character has a trained LoRA. `size` is an optional
+/// (width, height) override and requires the config to declare
+/// `width_node_id`/`height_node_id`; without it the workflow's own default
+/// size is used.
 pub async fn generate_image(
     kind: &str,
     positive_prompt: &str,
@@ -411,6 +426,7 @@ pub async fn generate_image(
     reference_image_paths: &[String],
     input_image_path: Option<&str>,
     lora: Option<LoraInjection<'_>>,
+    size: Option<(u32, u32)>,
     output_dir: &str,
 ) -> Result<String, String> {
     let config = load_config(kind)?;
@@ -433,6 +449,21 @@ pub async fn generate_image(
     }
     if let Some(node_id) = &config.lora_tag_node_id {
         patch_lora_list(&mut workflow, node_id, lora.map(|l| (l.name, l.weight)));
+    }
+
+    if let Some((width, height)) = size {
+        match (&config.width_node_id, &config.height_node_id) {
+            (Some(width_id), Some(height_id)) => {
+                patch_int_node(&mut workflow, width_id, width);
+                patch_int_node(&mut workflow, height_id, height);
+            }
+            _ => {
+                return Err(format!(
+                    "A custom {width}x{height} size was requested, but comfyui/configs/{kind}.json \
+                     doesn't declare width_node_id/height_node_id"
+                ));
+            }
+        }
     }
 
     sanitize_seed_nodes(&mut workflow);

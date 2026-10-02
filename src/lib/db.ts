@@ -8,7 +8,7 @@ import type {
   VocabDictionaryEntry,
 } from '../core/types/database';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
-import type { CharacterArt } from '../core/types/characterArt';
+import type { ArtSource, CharacterArt } from '../core/types/characterArt';
 import type { LoraPipelineState } from '../core/types/loraPipeline';
 import { defaultRelationshipStats } from '../lib/relationship';
 
@@ -371,50 +371,58 @@ export async function deleteProceduralCharacter(characterId: string): Promise<vo
 // Character art (generated images)
 // ---------------------------------------------------------------------------
 
-export async function loadCharacterArt(characterId: string): Promise<CharacterArt | null> {
-  const db = await getDb();
-  const rows = await db.select<any[]>('SELECT * FROM character_art WHERE character_id = ?', [characterId]);
-  if (!rows.length) return null;
-  const r = rows[0];
+function parseArtSource(value: unknown): ArtSource {
+  return value === 'prompt' || value === 'ipadapter' || value === 'lora' ? value : 'none';
+}
+
+function rowToCharacterArt(r: any): CharacterArt {
   return {
     characterId: r.character_id,
     baseImagePath: r.base_image_path,
     bannerImagePath: r.banner_image_path,
     splashImagePath: r.splash_image_path,
+    splashSource: parseArtSource(r.splash_source),
     chatBackgroundImagePath: r.chat_background_image_path,
+    spriteImagePath: r.sprite_image_path ?? null,
+    spriteSource: parseArtSource(r.sprite_source),
     generatedAt: r.generated_at,
   };
+}
+
+export async function loadCharacterArt(characterId: string): Promise<CharacterArt | null> {
+  const db = await getDb();
+  const rows = await db.select<any[]>('SELECT * FROM character_art WHERE character_id = ?', [characterId]);
+  return rows.length ? rowToCharacterArt(rows[0]) : null;
 }
 
 export async function loadAllCharacterArt(): Promise<CharacterArt[]> {
   const db = await getDb();
   const rows = await db.select<any[]>('SELECT * FROM character_art', []);
-  return rows.map((r) => ({
-    characterId: r.character_id,
-    baseImagePath: r.base_image_path,
-    bannerImagePath: r.banner_image_path,
-    splashImagePath: r.splash_image_path,
-    chatBackgroundImagePath: r.chat_background_image_path,
-    generatedAt: r.generated_at,
-  }));
+  return rows.map(rowToCharacterArt);
 }
 
 export async function upsertCharacterArt(art: CharacterArt): Promise<void> {
   const db = await getDb();
   await db.execute(
-    `INSERT INTO character_art (character_id, base_image_path, banner_image_path, splash_image_path, chat_background_image_path)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO character_art (character_id, base_image_path, banner_image_path, splash_image_path, splash_source, chat_background_image_path, sprite_image_path, sprite_source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(character_id) DO UPDATE SET
        base_image_path = excluded.base_image_path,
        banner_image_path = excluded.banner_image_path,
        splash_image_path = excluded.splash_image_path,
-       chat_background_image_path = excluded.chat_background_image_path`,
+       splash_source = excluded.splash_source,
+       chat_background_image_path = excluded.chat_background_image_path,
+       sprite_image_path = excluded.sprite_image_path,
+       sprite_source = excluded.sprite_source`,
     [
       art.characterId,
       art.baseImagePath,
       art.bannerImagePath,
       art.splashImagePath,
+      art.splashSource,
       art.chatBackgroundImagePath,
+      art.spriteImagePath,
+      art.spriteSource,
     ],
   );
 }

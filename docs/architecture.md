@@ -23,6 +23,7 @@ behavior, this is the map of where things live and how they talk to each other.
 │  ├── main.rs          Tauri commands + migration registration            │
 │  ├── ai/client.rs     local LLM client + GBNF grammars                   │
 │  ├── ai/comfyui.rs    ComfyUI image generation                           │
+│  ├── ai/cutout.rs     flat-background removal for character sprites      │
 │  ├── ai/lora_training.rs  dataset assembly + training-script invocation   │
 │  └── nlp/analyzer.rs  lindera (IPADIC) tokenizer                         │
 └───────────────────────────────────────────────────────────────────────────┘
@@ -50,7 +51,7 @@ The full command surface (all in `src-tauri/src/main.rs`):
 |---|---|
 | `send_chat_message` | Forward a chat turn (system prompt + history + message) to the local LLM; return the raw structured reply. |
 | `generate_character_concept` | Ask the local LLM to invent a new companion persona (Random banner / shop). Returns raw JSON. |
-| `generate_character_image` | Generate one image via ComfyUI using a named workflow config; return the saved PNG path. |
+| `generate_character_image` | Generate one image via ComfyUI using a named workflow config (optionally at a custom size, optionally with the flat background cut out); return the saved PNG path. |
 | `assemble_lora_dataset` | Build a kohya-style training dataset (numbered images + 3-segment captions + `dataset_config.toml`) from generated images. |
 | `train_character_lora` | Shell out to the user's Kohya training script for a character's dataset; return the resulting LoRA path. |
 | `lora_training_preflight` | Fail fast if the training script is missing (so we don't generate a set that can't be trained). |
@@ -88,7 +89,7 @@ Everything meaningful is in SQLite (`kotoba.db`), which lives in the OS
 app-config directory — **not** the project folder — so it survives checkouts
 and branch switches. See [Configuration → Where your data lives](configuration.md#where-your-data-lives).
 
-The schema (built by migrations 1–10):
+The schema (built by migrations 1–11):
 
 | Table | Holds |
 |---|---|
@@ -99,7 +100,7 @@ The schema (built by migrations 1–10):
 | `vocab_dictionary` | One row per word: reading, meaning, nuance, mnemonic, related words, who taught it, when. |
 | `daily_commissions` | Per-date task rows: target, progress, completed, claimed, reward. |
 | `procedural_characters` | Random-banner / shop companions invented by the model. |
-| `character_art` | Generated image paths per character (base, banner, splash, chat background). |
+| `character_art` | Generated image paths per character (base, banner, splash, chat background, sprite) and which identity source produced the splash/sprite. |
 | `character_lora_pipeline` | Per-character pipeline stage + artifacts (trigger word, base/view/training paths, LoRA path, error). |
 
 A few conventions worth knowing:

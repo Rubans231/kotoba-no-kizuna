@@ -90,6 +90,13 @@ workflow export), or exactly the character LoRA for LoRA runs. Re-export
 your workflows freely; whatever LoRAs you had active at export time won't
 affect the app's generations.
 
+Custom sizes: configs may declare `width_node_id` / `height_node_id` (the two
+`easy int` nodes feeding `EmptyLatentImage` - `68` / `71` in every current
+export). When a caller passes a width/height the app patches those nodes; a
+config without them rejects a custom size rather than silently using the
+default. The app uses this for wide chat scenes (1344x768) and tall splash art
+(832x1216) - see [Character art & LoRA training](../../docs/art-and-lora.md#chat-scenes-sprites--splash-art).
+
 ## Character creation pipeline
 
 (The app-side orchestration of these steps — stages, resume/defer, the trigger

@@ -52,6 +52,14 @@ async fn generate_character_concept(system_prompt: String) -> Result<String, Str
 /// Images are saved under the app's own data directory rather than a path
 /// supplied by the frontend, so the location is correct and consistent
 /// across platforms.
+///
+/// `width`/`height` (both or neither) override the workflow's default
+/// output size - used for wide chat scenes and portrait splash art.
+/// `cutout` removes the flat background from the result and returns a
+/// trimmed transparent PNG instead (for character sprites that get layered
+/// over a scene); it requires the prompt to have asked for a flat
+/// single-colour background, and fails rather than returning a bad cutout
+/// if the background wasn't flat.
 #[tauri::command]
 async fn generate_character_image(
     app_handle: tauri::AppHandle,
@@ -62,6 +70,9 @@ async fn generate_character_image(
     input_image_path: Option<String>,
     lora_name: Option<String>,
     lora_weight: Option<f32>,
+    width: Option<u32>,
+    height: Option<u32>,
+    cutout: Option<bool>,
 ) -> Result<String, String> {
     let app_data_dir = app_handle
         .path()
@@ -73,16 +84,41 @@ async fn generate_character_image(
         .as_deref()
         .map(|name| ai::comfyui::LoraInjection { name, weight: lora_weight.unwrap_or(1.0) });
 
-    ai::comfyui::generate_image(
+    let size = match (width, height) {
+        (Some(w), Some(h)) => Some((w, h)),
+        (None, None) => None,
+        _ => return Err("Pass both width and height, or neither".to_string()),
+    };
+
+    let saved = ai::comfyui::generate_image(
         &kind,
         &positive_prompt,
         &negative_prompt,
         &reference_image_paths,
         input_image_path.as_deref(),
         lora,
+        size,
         &output_dir.to_string_lossy(),
     )
-    .await
+    .await?;
+
+    if !cutout.unwrap_or(false) {
+        return Ok(saved);
+    }
+
+    let raw = std::path::PathBuf::from(&saved);
+    let stem = raw
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "sprite".to_string());
+    let cut = raw.with_file_name(format!("{stem}_cutout.png"));
+    let (raw_for_task, cut_for_task) = (raw.clone(), cut.clone());
+    tokio::task::spawn_blocking(move || ai::cutout::remove_flat_background(&raw_for_task, &cut_for_task))
+        .await
+        .map_err(|e| format!("Background removal task failed: {e}"))??;
+    // The raw render (flat-colour background) has no further use.
+    let _ = tokio::fs::remove_file(&raw).await;
+    Ok(cut.to_string_lossy().to_string())
 }
 
 /// Assembles a kohya-ss-style training dataset (numbered images + matching
@@ -253,6 +289,12 @@ fn main() {
             version: 10,
             description: "lora_pipeline",
             sql: include_str!("../migrations/010_lora_pipeline.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 11,
+            description: "character_art_sprites",
+            sql: include_str!("../migrations/011_character_art_sprites.sql"),
             kind: MigrationKind::Up,
         },
     ];

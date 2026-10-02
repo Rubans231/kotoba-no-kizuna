@@ -2,6 +2,7 @@ import { useBoundStore } from '../store/useBoundStore';
 import { resolvePersona } from './personaResolver';
 import { runLoraPipelineForCharacter } from './loraPipeline';
 import { upsertLoraPipelineState } from './db';
+import { queueMissingArt } from './artQueue';
 import type { LoraPipelineState } from '../core/types/loraPipeline';
 
 let isProcessing = false;
@@ -67,7 +68,10 @@ export async function processLoraQueue(): Promise<void> {
       };
 
       try {
-        await runLoraPipelineForCharacter(persona, existingState, persist);
+        const finalState = await runLoraPipelineForCharacter(persona, existingState, persist);
+        // She can now be drawn from her trained LoRA - redo any sprite/splash
+        // art that was made before it existed.
+        if (finalState.loraPath) queueMissingArt(characterId);
       } catch {
         // Already recorded in state via the pipeline's own catch block
         // (stage: 'failed', errorMessage set) - just move on to the next
