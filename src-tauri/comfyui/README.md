@@ -173,22 +173,37 @@ incomplete files as if they were fine and fails when it loads them.
 Trains a LoRA per companion so they look the same in every image. Requires
 Linux (or WSL2 running the whole app) and an NVIDIA GPU.
 
-1. Install [kohya-ss/sd-scripts](https://github.com/kohya-ss/sd-scripts) in its
-   own environment:
+1. Install the training tools, from `src-tauri/comfyui/`:
 
    ```bash
-   git clone https://github.com/kohya-ss/sd-scripts ~/comfy/sd-scripts
-   python3.12 -m venv ~/comfy/.venv
-   ~/comfy/.venv/bin/pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
-   ~/comfy/.venv/bin/pip install -r ~/comfy/sd-scripts/requirements.txt
+   python setup_comfyui.py --training
    ```
 
-2. If you used other locations, set the paths in
-   [Configuration](../../docs/configuration.md#lora-training).
-3. Free the GPU before training starts: stop the model server if it shares the card.
-4. Restart the app. It trains companions you own one at a time; each takes hours.
-5. Back up the finished files in `ComfyUI/models/loras/`. Reinstalling ComfyUI
-   deletes them.
+   This puts [kohya-ss/sd-scripts](https://github.com/kohya-ss/sd-scripts) in
+   `~/comfy/sd-scripts` and its own Python environment in `~/comfy/.venv`. Allow about
+   8 GB of disk. If the download is interrupted, run it again.
+
+2. Start the app. It trains the companions you own one at a time.
+
+3. Free the GPU when the **Log** button says **LoRA waiting for GPU**. Training needs
+   about 6 GB of free memory and starts by itself when there is enough. The app unloads
+   ComfyUI's models, but you have to stop the model server.
+
+   To keep chatting meanwhile, restart llama-server on the CPU. Replies are slower:
+
+   ```bash
+   llama-server -m /path/to/model.gguf --jinja --device none --port 8080
+   ```
+
+4. Keep the app open. The **Log** button shows the percentage. Each companion can take
+   several hours, and closing the app stops the current run, which then starts over.
+
+5. Back up the finished files in `ComfyUI/models/loras/`. Reinstalling ComfyUI deletes
+   them.
+
+To train a companion again, delete her file from `ComfyUI/models/loras/` and restart the
+app. Her training images are reused. To use a backup, put the file back before starting
+the app.
 
 Until the script can run, the app still prepares the training images and waits.
 To use your own script, follow the contract in `train_anima_lora.sh.example` and

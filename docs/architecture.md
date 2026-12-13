@@ -41,6 +41,8 @@ src-tauri/src/
 | `assemble_lora_dataset` | Build a training dataset |
 | `train_character_lora` | Run the training script |
 | `lora_training_preflight` | Check that the training script exists |
+| `training_gpu_status` | Report free GPU memory, unloading ComfyUI's models if needed |
+| `lora_file_exists`, `find_trained_lora` | Look for trained LoRA files |
 | `tokenize_japanese_text` | Split Japanese text into words |
 
 ## Model output

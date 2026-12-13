@@ -98,15 +98,24 @@ model or stop the server while art generates.
 **"Training script not found"**: set `KOHYA_TRAIN_SCRIPT`, or remove it to use the
 bundled script.
 
-**"python not found" or "kohya sd-scripts not found"**: follow
-[LoRA training setup](../src-tauri/comfyui/README.md#optional-lora-training).
+**"training tools not installed"**: run `python setup_comfyui.py --training` from
+`src-tauri/comfyui/`, then restart the app.
 
-**"only … MiB free on GPU"**: stop the model server and ComfyUI, then restart the
-app. `KOTOB_IGNORE_GPU=1` skips the check.
+**"LoRA waiting for GPU"**: stop the model server, or run it on the CPU. Training starts by
+itself. See [LoRA training](../src-tauri/comfyui/README.md#optional-lora-training).
 
-**"trained LoRA not found"**: the file was deleted, usually by reinstalling ComfyUI. Put
-it back in `ComfyUI/models/loras/` and restart the app. Until then, art uses the
-reference portrait.
+**"CUDA out of memory"**: close other programs that use the GPU. If it still fails, set
+`KOTOB_BLOCKS_TO_SWAP=26` in [`.env`](configuration.md#where-to-put-settings), which uses
+less GPU memory and is slower. Then restart the app.
+
+**"trained LoRA not found"**: the file was deleted, usually by reinstalling ComfyUI. The
+app trains it again. To use a backup instead, put the file back in `ComfyUI/models/loras/`
+and restart the app.
+
+**Nothing happens**: look for a failed companion in the **Log** panel and for
+`training.log` in her folder under `lora_datasets/`
+([location](configuration.md#file-locations)). Failed companions are retried when the app
+starts.
 
 **The LoRA doesn't look like the character**: follow
 [Test a LoRA by hand](art-and-lora.md#test-a-lora-by-hand).

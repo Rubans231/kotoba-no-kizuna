@@ -21,7 +21,7 @@ finishes training:
 2. `ipadapter`: her base portrait as a reference image
 3. `prompt`: the text description only
 
-If a LoRA file is missing from disk, the app uses the next source.
+If a LoRA file is missing from disk, the app uses the next source until it is trained again.
 
 ## Sprite cutout
 
@@ -50,6 +50,10 @@ Runs at app start, one companion at a time, and resumes after a restart.
 | `complete` | One test image made with only the LoRA |
 | `failed` | Error recorded; the next companion starts |
 
+Training starts when the GPU has enough free memory, and a companion whose LoRA file is
+missing is trained again. The full output of the last run is in `training.log` in her
+dataset folder.
+
 If the training script is missing, the app stops before `training` and continues
 from there once it is available. Image generation pauses while training runs.
 
@@ -63,4 +67,5 @@ against Base, set `KOTOB_ANIMA_DIT` to the Base file and pass
 2. In ComfyUI, enable only that LoRA, at strength 0.7-0.8.
 3. Leave out style words such as "sketch" or "pale colors".
 
-LoRAs trained before 5 September 2026 were affected by bugs since fixed. Retrain them.
+LoRAs trained before 5 September 2026 were affected by bugs since fixed. Delete those
+files and restart the app to train them again.

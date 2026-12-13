@@ -50,7 +50,7 @@ only), then the config folder. Restart the app after a change. Write full paths;
 | `KOTOB_SD_SCRIPTS` | `~/comfy/sd-scripts` | kohya-ss/sd-scripts checkout |
 | `COMFYUI_ROOT` | `~/comfy/ComfyUI` | Where the script looks for model files |
 | `KOTOB_GPU_MIN_FREE_MB` | `6000` | Free VRAM required to start |
-| `KOTOB_IGNORE_GPU` | `0` | Set to `1` to skip the VRAM check |
+| `KOTOB_IGNORE_GPU` | `0` | Set to `1` to skip the VRAM check and start at once |
 
 Training parameters (`KOTOB_NETWORK_DIM`, `KOTOB_LEARNING_RATE` and others) are
 listed at the top of `src-tauri/comfyui/train_anima_lora.sh`.
