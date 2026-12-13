@@ -20,8 +20,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# Every pack here provides at least one node used by every automated
-# workflow. ComfyUI rejects a prompt containing any unknown node.
+# The app's workflows need all of these. ComfyUI rejects a prompt containing
+# any unknown node or option.
 REQUIRED_NODES = [
     "comfyui-impact-pack",     # ImpactWildcardProcessor, ImpactSwitch, ToDetailerPipe, SAMLoader
     "comfyui-impact-subpack",  # UltralyticsDetectorProvider
@@ -31,6 +31,7 @@ REQUIRED_NODES = [
     "comfyui-easy-use",        # easy int, easy showAnything
     "comfyui-kjnodes",         # WidgetToString, ImageResizeKJv2
     "rgthree-comfy",           # Seed (rgthree)
+    "https://github.com/ClownsharkBatwing/RES4LYF",  # the beta57 scheduler
     # AnimaIPAdapterLoader / Apply. Not in the registry. Wenaka2004's
     # comfyui-anima-ipadapter has the same node names but different inputs.
     "https://github.com/LuciferTC9527/ComfyUI-Anima_IP-Adapter",
@@ -46,16 +47,17 @@ EXTRA_NODES = [
 
 ANIMA = "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files"
 MODELS = [
-    # (url, folder under ComfyUI/models)
-    (f"{ANIMA}/diffusion_models/anima-aesthetic-v1.1.safetensors", "diffusion_models"),
-    (f"{ANIMA}/text_encoders/qwen_3_06b_base.safetensors", "text_encoders"),
-    (f"{ANIMA}/vae/qwen_image_vae.safetensors", "vae"),
+    # (url, folder under ComfyUI/models, size in bytes)
+    (f"{ANIMA}/diffusion_models/anima-aesthetic-v1.1.safetensors", "diffusion_models", 4182230656),
+    (f"{ANIMA}/text_encoders/qwen_3_06b_base.safetensors", "text_encoders", 1192135096),
+    (f"{ANIMA}/vae/qwen_image_vae.safetensors", "vae", 253806246),
     (
         "https://huggingface.co/LuciferTC/Anima-IP-Adapter/resolve/main/ip_adapter-Character_Reference-10.safetensors",
         "ipadapter",
+        503229576,
     ),
 ]
-BASE_MODEL = (f"{ANIMA}/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models")
+BASE_MODEL = (f"{ANIMA}/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models", 4182218328)
 
 # The workflows the app submits. regional and t2i_upscale are manual-only.
 APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i"]
@@ -67,6 +69,10 @@ def comfy(workspace: Path, *args: str) -> None:
     subprocess.run(command, check=True)
 
 
+def folder_name(node: str) -> str:
+    return node.rstrip("/").rsplit("/", 1)[-1].lower()
+
+
 def install(args: argparse.Namespace) -> None:
     workspace: Path = args.workspace
     if (workspace / "main.py").exists():
@@ -74,19 +80,30 @@ def install(args: argparse.Namespace) -> None:
     else:
         comfy(workspace, "install", f"--{args.gpu}")
 
+    # Packs installed by hand may differ in case from their registry ID;
+    # installing again would leave two copies.
+    node_dir = workspace / "custom_nodes"
+    installed = {p.name.lower() for p in node_dir.iterdir() if p.is_dir()} if node_dir.is_dir() else set()
     for node in REQUIRED_NODES + (EXTRA_NODES if args.extras else []):
+        if folder_name(node) in installed:
+            print(f"Already installed: {folder_name(node)}")
+            continue
         comfy(workspace, "node", "install", "--exit-on-fail", node)
 
-    for url, folder in MODELS + ([BASE_MODEL] if args.base else []):
+    for url, folder, size in MODELS + ([BASE_MODEL] if args.base else []):
         filename = url.rsplit("/", 1)[1]
         # comfy-cli resolves --relative-path against the workspace, not models/.
         relative = f"models/{folder}"
-        if (workspace / relative / filename).exists():
-            print(f"Already downloaded: {relative}/{filename}")
-            continue
+        path = workspace / relative / filename
+        if path.exists():
+            if path.stat().st_size == size:
+                print(f"Already downloaded: {relative}/{filename}")
+                continue
+            print(f"Incomplete, downloading again: {relative}/{filename}")
+            path.unlink()
         comfy(workspace, "model", "download", "--url", url, "--relative-path", relative, "--filename", filename)
 
-    print("\nDone. Start ComfyUI with:  comfy launch\nThen verify with:         python setup_comfyui.py --check")
+    print("\nDone. (Re)start ComfyUI with: comfy launch\nThen verify with:         python setup_comfyui.py --check")
 
 
 def upstream(workflow: dict, node_id: str) -> set[str]:
@@ -116,27 +133,45 @@ def find_problems(object_info: dict) -> list[str]:
             spec = object_info[kind].get("input", {})
             known = {**spec.get("required", {}), **spec.get("optional", {})}
             for field, value in node["inputs"].items():
-                is_model = isinstance(value, str) and value.endswith((".safetensors", ".pt", ".pth", ".gguf"))
-                if not is_model or node_id not in runs or field not in known:
+                if not isinstance(value, str) or node_id not in runs or field not in known:
                     continue
+                if kind == "LoadImage":
+                    continue  # the app uploads its own image and fills this in
                 # Older nodes list choices directly, newer ones under "options".
                 kind_spec = known[field]
                 choices = kind_spec[0]
                 if choices == "COMBO" and len(kind_spec) > 1:
                     choices = kind_spec[1].get("options", [])
                 if isinstance(choices, list) and value not in choices:
-                    problems.add(f"missing model: {value} ({kind})")
+                    is_model = value.endswith((".safetensors", ".pt", ".pth", ".gguf"))
+                    problems.add(f"missing model: {value} ({kind})" if is_model else f"missing option: {kind} {field} = {value}")
     return sorted(problems)
 
 
-def check(url: str) -> int:
+def find_bad_files(workspace: Path) -> list[str]:
+    """ComfyUI lists a half-downloaded model like any other, then fails to load it."""
+    if not (workspace / "models").is_dir():
+        return []  # installed elsewhere, or on another machine
+    problems = []
+    for url, folder, size in MODELS:
+        path = workspace / "models" / folder / url.rsplit("/", 1)[1]
+        if not path.exists():
+            problems.append(f"missing file: models/{folder}/{path.name}")
+        elif path.stat().st_size != size:
+            problems.append(f"incomplete file: {path} ({path.stat().st_size} of {size} bytes)")
+    return problems
+
+
+def check(url: str, workspace: Path) -> int:
     try:
         with urllib.request.urlopen(f"{url.rstrip('/')}/object_info", timeout=30) as response:
             object_info = json.load(response)
     except (urllib.error.URLError, TimeoutError) as error:
         print(f"Can't reach ComfyUI at {url}: {error}. Start it with `comfy launch`.")
         return 1
-    problems = find_problems(object_info)
+    problems = find_problems(object_info) + find_bad_files(workspace)
+    if problems:
+        problems.append("\nTo fix: run this script without --check, then restart ComfyUI.")
     print("\n".join(problems) or "OK: every node and model the app needs is available.")
     return 1 if problems else 0
 
@@ -151,9 +186,9 @@ def main() -> int:
     parser.add_argument("--url", default="http://127.0.0.1:8188", help="for --check; default: %(default)s")
     args = parser.parse_args()
 
-    if args.check:
-        return check(args.url)
     args.workspace = args.workspace.expanduser().resolve()
+    if args.check:
+        return check(args.url, args.workspace)
     if args.gpu is None and not (args.workspace / "main.py").exists():
         parser.error("--gpu is required to install ComfyUI")
     try:
