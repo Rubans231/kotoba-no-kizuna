@@ -1,19 +1,10 @@
 #!/usr/bin/env bash
-# Deletes the local dev SQLite database so it gets recreated fresh from
-# migrations on next launch.
+# Starts the app with a fresh database. The current one, with all progress, is
+# moved to a dated backup next to it. Close the app first.
 #
-# Why this is sometimes necessary during development: the db file lives in
-# your OS's app-config directory (keyed by the app identifier in
-# tauri.conf.json), NOT in this project folder. That means it persists
-# across git checkouts/branches/patches. If you ever run a build whose
-# migrations list doesn't match what a previous build recorded as applied
-# (e.g. you jumped backward to an older commit, or a patch conflict quietly
-# dropped a migration registration in main.rs), tauri-plugin-sql will refuse
-# to start with an error like:
-#   "migration N was previously applied but is missing in the resolved migrations"
-# Deleting the db file and letting it rebuild from the current migrations
-# is the correct, low-risk fix during development (this is a fresh dev
-# database with test data, not anything you need to preserve).
+# You rarely need this. "migration N was previously applied but is missing"
+# usually means an older branch is checked out: switch back to the newer one
+# and nothing is lost. See docs/troubleshooting.md.
 
 set -euo pipefail
 
@@ -28,16 +19,21 @@ case "$(uname -s)" in
     DB_PATH="$HOME/Library/Application Support/$IDENTIFIER/kotoba.db"
     ;;
   *)
-    echo "Unrecognized OS. On Windows, delete this file manually:"
+    echo "Unrecognized OS. On Windows, rename this file manually:"
     echo "  %APPDATA%\\$IDENTIFIER\\kotoba.db"
     exit 1
     ;;
 esac
 
 if [ -f "$DB_PATH" ]; then
-  rm -f "$DB_PATH" "$DB_PATH-journal" "$DB_PATH-wal" "$DB_PATH-shm"
-  echo "Deleted $DB_PATH"
-  echo "It will be recreated from migrations next time you run the app."
+  BACKUP="$DB_PATH.backup-$(date +%Y%m%d-%H%M%S)"
+  for suffix in "" -journal -wal -shm; do
+    if [ -f "$DB_PATH$suffix" ]; then
+      mv "$DB_PATH$suffix" "$BACKUP$suffix"
+    fi
+  done
+  echo "Moved the database to $BACKUP"
+  echo "A new one is created the next time the app starts."
 else
-  echo "No db found at $DB_PATH (nothing to delete)."
+  echo "No database at $DB_PATH (nothing to do)."
 fi
