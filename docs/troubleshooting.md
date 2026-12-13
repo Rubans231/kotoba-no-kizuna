@@ -1,110 +1,102 @@
 # Troubleshooting
 
-The errors you'll actually hit and how to fix them. If yours isn't here, the
-most common root cause is one of the first two.
+Art and training errors appear in the **Log** panel, top right.
 
-<sub>[← Back to README](../README.md) · Related:
-[Configuration](configuration.md) ·
-[Architecture](architecture.md)</sub>
+## Chat
 
-## "migration N was previously applied but is missing"
+**"Couldn't reach the local model server"**
 
-**Symptom:** the app fails to start after you added (or switched branches with a
-new) migration.
+1. Check that the server is running:
 
-**Cause:** a migration file exists in `src-tauri/migrations/` but wasn't
-registered in the `migrations` vec in `src-tauri/src/main.rs` — or you removed
-one that had already been applied to the DB on disk.
+   ```bash
+   curl http://localhost:8080/v1/models     # llama-server
+   curl http://localhost:11434/v1/models    # Ollama
+   ```
 
-**Fix:**
+2. If it uses another address, set `LOCAL_LLM_BASE_URL`.
+3. Restart the app after changing [settings](configuration.md).
+
+**Replies are garbled or fail to parse (Ollama)**: set
+`LOCAL_LLM_STRUCTURED_OUTPUT=json_schema`.
+
+**"model not found" (Ollama)**: set `LOCAL_LLM_MODEL` to a name shown by `ollama list`.
+
+**401 error**: set `LOCAL_LLM_API_KEY` to the key llama-server was started with.
+
+**Replies are cut off or forget the conversation**: raise the context to 8192 or
+more. llama-server: `-c 8192`. Ollama: `OLLAMA_CONTEXT_LENGTH=8192`.
+
+**Replies are slow**: the model may not fit in VRAM. Use a smaller one.
+
+## Character art
+
+**"Couldn't reach ComfyUI"**: start it with `comfy launch`, then restart the app.
+If it uses another address, set `COMFYUI_BASE_URL`.
+
+**"ComfyUI rejected the workflow"**: a node or model is missing. With ComfyUI
+running, list what is missing from `src-tauri/comfyui/`:
+
 ```bash
-./scripts/reset-dev-db.sh
-```
-This deletes the dev `kotoba.db` so it rebuilds from the *current* set of
-migrations. (You lose local progress — see
-[Configuration → where your data lives](configuration.md#where-your-data-lives)
-for where the DB actually is.) When adding a migration, always do **both**:
-create `0NN_*.sql` *and* register it in `main.rs`. See
-[Architecture → adding a migration](architecture.md#adding-a-migration-gotcha).
-
-## Tauri commands do nothing in the browser
-
-**Symptom:** you ran `npm run dev`, opened the app in a browser, and chat /
-image / training buttons error or no-op.
-
-**Cause:** `npm run dev` is **Vite only** — there's no Rust backend, so every
-`invoke(...)` fails. Use the full app:
-```bash
-npm run tauri dev
+python setup_comfyui.py --check
 ```
 
-## Chat fails / no reply
+**Errors mentioning AnimaIPAdapter inputs**: the wrong IP-Adapter pack is
+installed. Remove `comfyui-anima-ipadapter` and install
+[`ComfyUI-Anima_IP-Adapter`](https://github.com/LuciferTC9527/ComfyUI-Anima_IP-Adapter).
 
-Work through these in order:
+**"no output file … was found"**: set `COMFYUI_OUTPUT_DIR` to the full path of
+ComfyUI's output folder.
 
-1. **Is the local model running?** The default is
-   `http://localhost:8080`. `curl http://localhost:8080/v1/models` should
-   respond. If you use a different host/port, set `LOCAL_LLM_BASE_URL`.
-2. **Ollama users:** set `LOCAL_LLM_MODEL` to the real model name (llama-server
-   ignores it; Ollama needs it to route). See
-   [Configuration → switching models](configuration.md#switching-models).
-3. **Starting the server with `--api-key`?** Set `LOCAL_LLM_API_KEY` to match.
-4. **Model is loaded but replies are poor?** That's a model-quality issue, not a
-   wiring bug. The GBNF grammar still keeps the *shape* valid; a stronger model
-   gives better dialogue. See
-   [Architecture → the local model & GBNF constrainting](architecture.md#the-local-model--gbnf-constraining).
+**"SAM2 model not installed"**: run `./scripts/download-sam2.sh`, then restart the app.
 
-## "SAM2 model not installed"
+**"Couldn't isolate the character" after 3 attempts**: restart the app to try again.
 
-Chat sprites are cut out with SAM2, whose weights are a separate one-time
-download: run `./scripts/download-sam2.sh`, then restart the app.
-
-## Image generation fails
-
-- **Is ComfyUI running?** Default `http://127.0.0.1:8188` — set
-  `COMFYUI_BASE_URL` if it's elsewhere.
-- **Output not found / "no image" errors?** `COMFYUI_OUTPUT_DIR` must be the
-  *real* filesystem path to ComfyUI's output folder (the backend globs it
-  directly), not a URL. See
-  [Configuration](configuration.md#comfyui-art--lora-training--optional).
-- **Seed / wildcard node crash in the ComfyUI console** (Impact Pack
-  `ValueError: expected non-negative integer`): this was a known issue with the
-  `-1` "randomize" seed sentinel. The app now replaces negative seed sentinels
-  with a real non-negative seed before submitting, so update the app and it
-  should clear. See the note in
-  [`src-tauri/comfyui/README.md`](../src-tauri/comfyui/README.md).
+**Out of memory**: the model server and ComfyUI share the GPU. Use a smaller chat
+model or stop the server while art generates.
 
 ## LoRA training
 
-- **"LoRA training script not found at …"** — set `KOHYA_TRAIN_SCRIPT` to your
-  `train_anima_lora.sh`, or copy `train_anima_lora.sh.example` and fill in your
-  paths. Until then the pipeline **defers training** (images + dataset still
-  generate and persist) rather than failing. See
-  [Character art & LoRA → training is deferred, not
-  fatal](art-and-lora.md#training-is-deferred-not-fatal) and the ComfyUI setup
-  guide.
-- **Training refuses to start / GPU guard** — the script checks that enough VRAM
-  is free before launching (override with `KOTOB_IGNORE_GPU`). The usual
-  culprit is the local LLM still occupying the GPU — **stop the model server
-  first** if you're training on the same card.
-- **Trained LoRA doesn't resemble the character** — first check the test
-  conditions, since they're the usual culprit: only the character LoRA
-  active (0.7-0.8 strength, no other LoRAs) and no style tokens that
-  contradict the design in the prompt (e.g. "sketch", "pale colors"). The
-  pipeline logs the exact prompt to reuse after training and generates a
-  verification image with only the LoRA — if *that* is off, the LoRA needs
-  retraining (characters trained before the fidelity fixes in
-  [Character art & LoRA → known
-  issues](art-and-lora.md#known-issues-work-in-progress) need a full
-  re-run).
+**"Training script not found"**: set `KOHYA_TRAIN_SCRIPT`, or remove it to use the
+bundled script.
 
-## General
+**"python not found" or "kohya sd-scripts not found"**: follow
+[LoRA training setup](../src-tauri/comfyui/README.md#optional-lora-training).
 
-- **Nothing persists / fresh data on every launch** — you're likely pointing at
-  a different app-config dir than you think. The DB lives in
-  `~/.config/com.rubans231.kotobanokizuna/` (Linux), keyed by the identifier,
-  not in the project. See
-  [Configuration → where your data lives](configuration.md#where-your-data-lives).
-- **Frontend typecheck** — `npm run build` (`tsc -b && vite build`) is the only
-  typecheck; there's no separate script and no test suite. Lint with
-  `npm run lint`.
+**"only … MiB free on GPU"**: stop the model server and ComfyUI, then restart the
+app. `KOTOB_IGNORE_GPU=1` skips the check.
+
+**The LoRA doesn't look like the character**: follow
+[Test a LoRA by hand](art-and-lora.md#test-a-lora-by-hand).
+
+## Installing
+
+**macOS says the app is damaged**:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/kotoba-no-kizuna.app"
+```
+
+**"GLIBC_2.xx not found" on Linux**: the system is older than the
+[requirements](install.md#requirements). Upgrade it or
+[build from source](development.md) on it.
+
+**Blank window on Linux**: start with
+`WEBKIT_DISABLE_DMABUF_RENDERER=1 kotoba-no-kizuna`.
+
+## Development
+
+**"migration N was previously applied but is missing"**: the database was made by
+a build with more migrations. Switch back to that branch, or delete the database
+and all progress with `./scripts/reset-dev-db.sh`. After adding a migration, check
+that it is registered in `src-tauri/src/main.rs`.
+
+**Buttons do nothing in the browser**: `npm run dev` has no backend. Use
+`npm run tauri dev`.
+
+**AppImage build fails with "failed to run linuxdeploy"**: run
+`npm run tauri build -- --verbose --bundles appimage` to see the cause.
+
+| Cause | Fix |
+|---|---|
+| `strip` errors (Arch, Fedora) | Prefix the command with `NO_STRIP=true` |
+| `Permission denied: "/usr/bin/..."` | linuxdeploy can't read that file. Fix its permissions or remove it |
