@@ -591,3 +591,29 @@ pub async fn generate_image(
 
     Ok(saved_path.to_string_lossy().to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Renders a sprite through the running ComfyUI and cuts it out:
+    ///   SAM2_MODEL_DIR=... LIVE_OUT=dir cargo test live_comfyui -- --ignored --nocapture
+    /// Set LIVE_REFERENCE to an image to go through the IP-Adapter workflow.
+    #[tokio::test]
+    #[ignore = "needs a running ComfyUI and the SAM2 weights"]
+    async fn live_comfyui() {
+        let out = std::env::var("LIVE_OUT").expect("set LIVE_OUT");
+        let model_dir = PathBuf::from(std::env::var("SAM2_MODEL_DIR").expect("set SAM2_MODEL_DIR"));
+        let references: Vec<String> = std::env::var("LIVE_REFERENCE").into_iter().collect();
+        let kind = if references.is_empty() { "t2i_base" } else { "single_ipa" };
+        let prompt = "1girl, solo, short brown hair, school uniform, upper body, standing, looking at viewer, \
+                      simple background, green background, flat color";
+        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, Some((896, 1152)), &out)
+            .await
+            .unwrap();
+        println!("rendered {image}");
+        let sprite = format!("{image}.sprite.png");
+        crate::ai::cutout::cut_out_character(Path::new(&image), Path::new(&sprite), &model_dir).unwrap();
+        println!("cut out {sprite}");
+    }
+}
