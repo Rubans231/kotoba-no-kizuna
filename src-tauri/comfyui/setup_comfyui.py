@@ -46,6 +46,7 @@ EXTRA_NODES = [
 ]
 
 ANIMA = "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files"
+SIGLIP2 = "https://huggingface.co/google/siglip2-base-patch16-512/resolve/main"
 MODELS = [
     # (url, folder under ComfyUI/models, size in bytes)
     (f"{ANIMA}/diffusion_models/anima-aesthetic-v1.1.safetensors", "diffusion_models", 4182230656),
@@ -56,6 +57,11 @@ MODELS = [
         "ipadapter",
         503229576,
     ),
+    # The IP-Adapter's image encoder. The node would download it during the
+    # first render, which takes longer than the app waits for an image. It
+    # treats config.json as "already downloaded", so that one comes last.
+    (f"{SIGLIP2}/model.safetensors", "siglip2/siglip2-base-patch16-512", 1503344520),
+    (f"{SIGLIP2}/config.json", "siglip2/siglip2-base-patch16-512", 276),
 ]
 BASE_MODEL = (f"{ANIMA}/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models", 4182218328)
 
