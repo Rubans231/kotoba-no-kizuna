@@ -1,0 +1,77 @@
+# Builds installers for Linux, Windows and macOS (Apple Silicon).
+#   - Push a tag like v0.1.0: attaches them to a draft GitHub release.
+#   - Run manually from the Actions tab: uploads them to the run, no release.
+# See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # ONNX Runtime sets the minimums: glibc 2.38 (hence 24.04) on Linux,
+        # and no Intel Mac build.
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag is $GITHUB_REF_NAME but tauri.conf.json says $version"
+            exit 1
+          fi
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # Empty on manual runs, which skips the release.
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: Kotoba no Kizuna ${{ github.ref_name }}
+          releaseBody: |
+            Setup: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/install.md
+
+            | System | File |
+            |---|---|
+            | Windows 10/11 | `.exe` or `.msi` |
+            | macOS 14+, Apple Silicon | `.dmg` |
+            | Ubuntu 24.04+, Debian 13+ | `.deb` |
+            | Fedora 39+ | `.rpm` |
+            | Other Linux (glibc 2.38+) | `.AppImage` |
+          releaseDraft: true
+          uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}
