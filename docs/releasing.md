@@ -98,8 +98,10 @@ npm run tauri build
 On Arch and Fedora, prefix it with `NO_STRIP=true`. Output goes to
 `src-tauri/target/release/bundle/`. Only the current system's installers are built.
 
-A Linux build runs only on systems with the same or newer glibc. Use the GitHub
-Actions files for public releases, not ones built on a rolling distribution.
+Use the GitHub Actions files for public releases, not local ones:
+
+- A local Linux build runs only on systems with the same or newer glibc.
+- Local builds contain paths from your computer, including your user name.
 
 ### Upload local builds by hand
 
@@ -118,7 +120,7 @@ the GitHub Actions build. Use one method per version.
 
 ## App icon
 
-The current icon is a placeholder. Replace it from a square 1024×1024 PNG:
+To replace the icon, start from a square 1024×1024 PNG:
 
 ```bash
 npm run tauri icon path/to/icon.png
