@@ -4,6 +4,7 @@
     python setup_comfyui.py --gpu nvidia     # or: amd, m-series, cpu
     comfy launch
     python setup_comfyui.py --check          # with ComfyUI running
+    python setup_comfyui.py --training       # optional: LoRA training tools
 
 Needs only the Python standard library plus the `comfy` command. Safe to
 re-run: an existing install is kept, and models already on disk are skipped.
@@ -12,6 +13,7 @@ See README.md in this folder for the manual equivalent.
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -65,6 +67,13 @@ MODELS = [
 ]
 BASE_MODEL = (f"{ANIMA}/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models", 4182218328)
 
+# LoRA training. Its own environment, because sd-scripts pins versions that
+# differ from ComfyUI's. train_anima_lora.sh looks in these two folders.
+SD_SCRIPTS_REPO = "https://github.com/kohya-ss/sd-scripts"
+SD_SCRIPTS_VERSION = "v0.13.1"
+TRAINING_HOME = Path.home() / "comfy"
+TORCH = ["torch==2.14.1", "torchvision==0.29.1", "--index-url", "https://download.pytorch.org/whl/cu130"]
+
 # The workflows the app submits. regional and t2i_upscale are manual-only.
 APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i"]
 
@@ -110,6 +119,29 @@ def install(args: argparse.Namespace) -> None:
         comfy(workspace, "model", "download", "--url", url, "--relative-path", relative, "--filename", filename)
 
     print("\nDone. (Re)start ComfyUI with: comfy launch\nThen verify with:         python setup_comfyui.py --check")
+
+
+def install_training() -> None:
+    def run(*command: str, cwd: Path | None = None) -> None:
+        print("+", " ".join(command), flush=True)
+        subprocess.run(command, check=True, cwd=cwd)
+
+    scripts = TRAINING_HOME / "sd-scripts"
+    venv = TRAINING_HOME / ".venv"
+    python = str(venv / "bin" / "python")
+    TRAINING_HOME.mkdir(parents=True, exist_ok=True)
+    if not scripts.exists():
+        run("git", "clone", "--depth", "1", "--branch", SD_SCRIPTS_VERSION, "-c", "advice.detachedHead=false",
+            SD_SCRIPTS_REPO, str(scripts))
+
+    uv = shutil.which("uv")
+    if not Path(python).exists():
+        run(*([uv, "venv", "--python", "3.12"] if uv else [sys.executable, "-m", "venv"]), str(venv))
+    pip = [uv, "pip", "install", "--python", python] if uv else [python, "-m", "pip", "install"]
+    run(*pip, *TORCH)
+    run(*pip, "-r", "requirements.txt", cwd=scripts)  # it contains "-e .", so cwd matters
+    run(python, "-c", "import torch; assert torch.cuda.is_available(), 'PyTorch cannot see an NVIDIA GPU'")
+    print("\nDone. Training starts by itself when the app is running and the GPU has enough free memory.")
 
 
 def upstream(workflow: dict, node_id: str) -> set[str]:
@@ -188,6 +220,7 @@ def main() -> int:
     parser.add_argument("--workspace", type=Path, default=Path.home() / "comfy" / "ComfyUI", help="default: %(default)s")
     parser.add_argument("--base", action="store_true", help="also download anima-base-v1.0 (training against Base)")
     parser.add_argument("--extras", action="store_true", help="also install optional node packs the app doesn't use")
+    parser.add_argument("--training", action="store_true", help="only install the LoRA training tools (Linux, NVIDIA)")
     parser.add_argument("--check", action="store_true", help="only check a running ComfyUI")
     parser.add_argument("--url", default="http://127.0.0.1:8188", help="for --check; default: %(default)s")
     args = parser.parse_args()
@@ -195,12 +228,15 @@ def main() -> int:
     args.workspace = args.workspace.expanduser().resolve()
     if args.check:
         return check(args.url, args.workspace)
-    if args.gpu is None and not (args.workspace / "main.py").exists():
+    if args.training and sys.platform != "linux":
+        parser.error("LoRA training is only supported on Linux (or WSL2)")
+    if args.gpu is None and not args.training and not (args.workspace / "main.py").exists():
         parser.error("--gpu is required to install ComfyUI")
     try:
-        install(args)
-    except FileNotFoundError:
-        print("`comfy` not found - run: pip install comfy-cli", file=sys.stderr)
+        install_training() if args.training else install(args)
+    except FileNotFoundError as error:
+        hint = " - run: pip install comfy-cli" if error.filename == "comfy" else ""
+        print(f"`{error.filename}` not found{hint}", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as error:
         print(f"Command failed with exit code {error.returncode}. Fix the error above and re-run.", file=sys.stderr)

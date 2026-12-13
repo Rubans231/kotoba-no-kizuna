@@ -63,8 +63,8 @@ BLOCKS_TO_SWAP="${KOTOB_BLOCKS_TO_SWAP:-20}"
 SEED="${KOTOB_SEED:-42}"
 
 # --- Preflight -----------------------------------------------------------------
-[[ -x "$PYTHON" ]] || die "python not found: $PYTHON (set KOTOB_PYTHON)"
-[[ -f "$SD_SCRIPTS_DIR/anima_train_network.py" ]] || die "kohya sd-scripts not found: $SD_SCRIPTS_DIR (set KOTOB_SD_SCRIPTS)"
+[[ -x "$PYTHON" ]] || die "training tools not installed: no python at $PYTHON. Run: python setup_comfyui.py --training (or set KOTOB_PYTHON)"
+[[ -f "$SD_SCRIPTS_DIR/anima_train_network.py" ]] || die "training tools not installed: no sd-scripts at $SD_SCRIPTS_DIR. Run: python setup_comfyui.py --training (or set KOTOB_SD_SCRIPTS)"
 [[ -f "$ANIMA_DIT" ]] || die "Anima DiT not found: $ANIMA_DIT (set KOTOB_ANIMA_DIT)"
 [[ -f "$QWEN3" ]] || die "Qwen3 encoder not found: $QWEN3 (set KOTOB_QWEN3)"
 [[ -f "$VAE" ]] || die "VAE not found: $VAE (set KOTOB_VAE)"
