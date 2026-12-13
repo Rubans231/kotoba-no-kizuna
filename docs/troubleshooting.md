@@ -65,6 +65,14 @@ python setup_comfyui.py --check
 
 Then run `python setup_comfyui.py` to install it, and restart ComfyUI.
 
+**"Node 'Anima IP-Adapter Loader (SigLIP2)' not found"**: install the IP-Adapter pack,
+its model and SigLIP2 by running `python setup_comfyui.py`, then restart ComfyUI and the
+app.
+
+**"Timed out waiting for ComfyUI"**: an image took over 5 minutes. On the first
+reference-image render, ComfyUI may still be downloading SigLIP2; its terminal shows
+this. Restart the app when it finishes.
+
 **"scheduler: 'beta57' not in …"**: install
 [RES4LYF](https://github.com/ClownsharkBatwing/RES4LYF) and restart ComfyUI.
 

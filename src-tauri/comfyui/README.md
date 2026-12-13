@@ -15,7 +15,7 @@ RTX 4070 Ti (12 GB), with llama-server running on the same GPU.
 
 - Python 3.10 or newer (3.12 recommended) and Git
 - A GPU. Tested on an NVIDIA card with 12 GB of VRAM
-- About 6 GB of disk for models, plus about 10 GB for ComfyUI and PyTorch
+- About 8 GB of disk for models, plus about 10 GB for ComfyUI and PyTorch
 
 The Anima models and the IP-Adapter weights are licensed for
 **non-commercial use**: [license](https://huggingface.co/circlestone-labs/Anima/blob/main/LICENSE.md).
@@ -82,9 +82,11 @@ The Issues tab does not cover everything:
 |---|---|
 | `beta57` scheduler, shown only as an invalid value | Install [RES4LYF](https://github.com/ClownsharkBatwing/RES4LYF) |
 | Two packs offer the AnimaIPAdapter nodes | Choose **ComfyUI-Anima_IP-Adapter**, not `comfyui-anima-ipadapter` |
+| SigLIP2 image encoder | Download it: see [Models](#models) |
 | Models that were only partly downloaded | Run the check below |
+| The same pack in two folders, such as `ComfyUI-Easy-Use` and `comfyui-easy-use` | Delete one, then restart ComfyUI |
 
-`setup_comfyui.py` handles all three.
+`setup_comfyui.py` handles all of these except deleting duplicates.
 
 ## 3. Verify
 
@@ -144,6 +146,7 @@ Optional packs, not used by the app: `ComfyUI-GGUF`,
 | [`qwen_3_06b_base.safetensors`](https://huggingface.co/circlestone-labs/Anima/tree/main/split_files/text_encoders) | `text_encoders` | 1.2 GB | Generation and training |
 | [`qwen_image_vae.safetensors`](https://huggingface.co/circlestone-labs/Anima/tree/main/split_files/vae) | `vae` | 0.3 GB | Generation and training |
 | [`ip_adapter-Character_Reference-10.safetensors`](https://huggingface.co/LuciferTC/Anima-IP-Adapter/tree/main) | `ipadapter` | 0.5 GB | Reference images |
+| [`model.safetensors`, `config.json`](https://huggingface.co/google/siglip2-base-patch16-512/tree/main) | `siglip2/siglip2-base-patch16-512` | 1.5 GB | Reference images |
 | [`anima-base-v1.0.safetensors`](https://huggingface.co/circlestone-labs/Anima/tree/main/split_files/diffusion_models) | `diffusion_models` | 4.2 GB | Optional: training against Base |
 
 With comfy-cli, `--relative-path` starts at the ComfyUI folder, so include `models/`:
@@ -154,9 +157,13 @@ comfy model download --relative-path models/diffusion_models --url $A/diffusion_
 comfy model download --relative-path models/text_encoders --url $A/text_encoders/qwen_3_06b_base.safetensors
 comfy model download --relative-path models/vae --url $A/vae/qwen_image_vae.safetensors
 comfy model download --relative-path models/ipadapter --url https://huggingface.co/LuciferTC/Anima-IP-Adapter/resolve/main/ip_adapter-Character_Reference-10.safetensors
+S=https://huggingface.co/google/siglip2-base-patch16-512/resolve/main
+comfy model download --relative-path models/siglip2/siglip2-base-patch16-512 --url $S/model.safetensors
+comfy model download --relative-path models/siglip2/siglip2-base-patch16-512 --url $S/config.json
 ```
 
-The IP-Adapter node downloads the SigLIP2 encoder on first use.
+Download SigLIP2 before starting the app. Otherwise the IP-Adapter node fetches it during
+the first render, which can exceed the app's 5-minute limit per image.
 
 If a download was interrupted, delete the file and download it again. ComfyUI lists
 incomplete files as if they were fine and fails when it loads them.
