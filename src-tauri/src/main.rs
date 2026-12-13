@@ -55,11 +55,10 @@ async fn generate_character_concept(system_prompt: String) -> Result<String, Str
 ///
 /// `width`/`height` (both or neither) override the workflow's default
 /// output size - used for wide chat scenes and portrait splash art.
-/// `cutout` removes the flat background from the result and returns a
-/// trimmed transparent PNG instead (for character sprites that get layered
-/// over a scene); it requires the prompt to have asked for a flat
-/// single-colour background, and fails rather than returning a bad cutout
-/// if the background wasn't flat.
+/// `cutout` segments the character with SAM2 and returns a trimmed
+/// transparent PNG instead (for character sprites that get layered over a
+/// scene). Any background works. It fails before rendering if the SAM2
+/// weights aren't installed, and after if no character could be found.
 #[tauri::command]
 async fn generate_character_image(
     app_handle: tauri::AppHandle,
@@ -79,6 +78,12 @@ async fn generate_character_image(
         .app_data_dir()
         .map_err(|e| format!("Couldn't resolve app data directory: {e}"))?;
     let output_dir = app_data_dir.join("generated_images");
+
+    let cutout = cutout.unwrap_or(false);
+    let sam2_dir = ai::sam2::model_dir(&app_data_dir);
+    if cutout {
+        ai::sam2::check_model(&sam2_dir)?;
+    }
 
     let lora = lora_name
         .as_deref()
@@ -102,7 +107,7 @@ async fn generate_character_image(
     )
     .await?;
 
-    if !cutout.unwrap_or(false) {
+    if !cutout {
         return Ok(saved);
     }
 
@@ -113,10 +118,10 @@ async fn generate_character_image(
         .unwrap_or_else(|| "sprite".to_string());
     let cut = raw.with_file_name(format!("{stem}_cutout.png"));
     let (raw_for_task, cut_for_task) = (raw.clone(), cut.clone());
-    tokio::task::spawn_blocking(move || ai::cutout::remove_flat_background(&raw_for_task, &cut_for_task))
+    tokio::task::spawn_blocking(move || ai::cutout::cut_out_character(&raw_for_task, &cut_for_task, &sam2_dir))
         .await
-        .map_err(|e| format!("Background removal task failed: {e}"))??;
-    // The raw render (flat-colour background) has no further use.
+        .map_err(|e| format!("Character cutout task failed: {e}"))??;
+    // The raw render (with its background) has no further use.
     let _ = tokio::fs::remove_file(&raw).await;
     Ok(cut.to_string_lossy().to_string())
 }

@@ -18,12 +18,15 @@ const CHARACTER_LORA_WEIGHT = 0.8;
 const BASE_NEGATIVE = 'lowres, blurry, bad anatomy, extra limbs, watermark, signature, text, jpeg artifacts';
 
 /**
- * Sprites are rendered on a flat colour and cut out in Rust
- * (src-tauri/src/ai/cutout.rs). Green because it's the colour least likely
- * to be a character's hair/skin/outfit; the cutout samples the actual
- * border colour, so an imperfect shade is fine as long as it's flat.
+ * Sprites are cut out in Rust with SAM2 (src-tauri/src/ai/cutout.rs), which
+ * copes with any background. A plain one is still worth asking for: it gives
+ * the cleanest edges and lets held props be recovered. The exact shade
+ * doesn't matter, and matching clothes are safe.
  */
 export const SPRITE_BACKGROUND_PROMPT = 'simple background, green background, flat color';
+
+/** Prefix of the backend's "this image didn't cut out" errors - CUTOUT_FAILED in cutout.rs. Other errors aren't worth a re-roll. */
+const CUTOUT_FAILED = "Couldn't isolate the character";
 
 function log(level: 'info' | 'success' | 'error', message: string): void {
   useBoundStore.getState().addLog(level, message);
@@ -167,7 +170,7 @@ export async function generateChatScene(persona: CompanionPersona): Promise<void
   log('success', `${persona.displayName}: chat scene ready`);
 }
 
-/** The transparent character layered over the scene. Retries when the flat-colour background doesn't cut out cleanly. */
+/** The transparent character layered over the scene. Re-rolls when SAM2 can't find her in the render. */
 export async function generateSprite(persona: CompanionPersona): Promise<void> {
   const identity = resolveArtIdentity(persona, pipelineFor(persona.characterId));
   const MAX_ATTEMPTS = 3;
@@ -189,9 +192,8 @@ export async function generateSprite(persona: CompanionPersona): Promise<void> {
       return;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const isCutoutProblem = /background/i.test(message);
-      if (!isCutoutProblem || attempt === MAX_ATTEMPTS) throw err;
-      log('info', `${persona.displayName}: sprite background didn't cut out cleanly (${message}) - re-rolling`);
+      if (!message.startsWith(CUTOUT_FAILED) || attempt === MAX_ATTEMPTS) throw err;
+      log('info', `${persona.displayName}: sprite didn't cut out (${message}) - re-rolling`);
     }
   }
 }
