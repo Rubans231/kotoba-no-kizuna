@@ -23,7 +23,8 @@ behavior, this is the map of where things live and how they talk to each other.
 │  ├── main.rs          Tauri commands + migration registration            │
 │  ├── ai/client.rs     local LLM client + GBNF grammars                   │
 │  ├── ai/comfyui.rs    ComfyUI image generation                           │
-│  ├── ai/cutout.rs     flat-background removal for character sprites      │
+│  ├── ai/sam2.rs       SAM2 segmentation (ONNX, CPU): finds the character │
+│  ├── ai/cutout.rs     SAM2 mask -> transparent character sprite          │
 │  ├── ai/lora_training.rs  dataset assembly + training-script invocation   │
 │  └── nlp/analyzer.rs  lindera (IPADIC) tokenizer                         │
 └───────────────────────────────────────────────────────────────────────────┘

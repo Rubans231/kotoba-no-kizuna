@@ -54,6 +54,11 @@ Work through these in order:
    gives better dialogue. See
    [Architecture → the local model & GBNF constrainting](architecture.md#the-local-model--gbnf-constraining).
 
+## "SAM2 model not installed"
+
+Chat sprites are cut out with SAM2, whose weights are a separate one-time
+download: run `./scripts/download-sam2.sh`, then restart the app.
+
 ## Image generation fails
 
 - **Is ComfyUI running?** Default `http://127.0.0.1:8188` — set

@@ -102,7 +102,7 @@ and everything is optional - with no ComfyUI the app just shows its plain UI.
 | Image | Where it shows | Generated with |
 |---|---|---|
 | **Chat scene** (1344x768) | Behind the chat, one per companion. Built from her `backgroundScenePrompt` (calm vs. dynamic per her `backgroundStyle`), with no character in frame. | `t2i_base`, no LoRA - it has no character in it, so it's generated once. |
-| **Sprite** (896x1152, transparent) | Layered over the scene on the right of the chat, PNGtuber-style: idle breathing, a sway while she's "typing", a bounce when she replies. | Her LoRA, on a flat green background that Rust then cuts out (see below). |
+| **Sprite** (896x1152, transparent) | Layered over the scene on the right of the chat, PNGtuber-style: idle breathing, a sway while she's "typing", a bounce when she replies. | Her LoRA, then cut out of its background with SAM2 (see below). |
 | **Splash art** (832x1216) | The gacha / random-banner reveal; click for full size. Dramatic flair scales with rarity. | Her LoRA, full body, with her scene as the setting. |
 
 **When they're painted.** At app start for anyone you own and who is missing
@@ -136,14 +136,37 @@ appears once training ends.
 
 ### Sprite cutout
 
-No ComfyUI background-removal node is involved. The sprite prompt asks for a
-flat green background, and `src-tauri/src/ai/cutout.rs` removes it: it samples
-the key colour from the image border, drops the connected background (plus any
-large enclosed gaps, e.g. between an arm and the torso), softens the anti-aliased
-edge and un-mixes the key colour from it, and trims to the character. If the
-border isn't a flat colour, or nothing is left, it errors instead of returning
-a bad cutout, and the sprite job re-rolls (3 attempts). The thresholds are
-constants at the top of that file.
+The character is cut out with **SAM 2.1** (Segment Anything 2, large), run
+in-process through ONNX Runtime. It uses the CPU (about 6 seconds an image), so
+it needs no ComfyUI node and no VRAM. Install the weights once (~470 MB):
+
+```bash
+./scripts/download-sam2.sh
+```
+
+Without them the sprite job stops *before* rendering and the activity log says
+to run the script; scenes and splash art are unaffected.
+
+- `src-tauri/src/ai/sam2.rs` finds the character. SAM2 needs to be told what to
+  segment, so it tries several prompts suited to a character standing
+  mid-frame, ranks the resulting masks, and re-prompts from the best one.
+- `src-tauri/src/ai/cutout.rs` turns that 256x256 mask into a sprite: it removes
+  specks, snaps the edge to the line art with a guided filter, replaces
+  background colour bleeding into the edge, and trims.
+
+Any background works, but the sprite prompt still asks for a flat one. SAM2
+treats a held microphone or book as a separate object and may leave it out; on a
+flat background those are detected and added back, on a busy one they can be
+lost. If no convincing mask is found the job re-rolls (3 attempts).
+
+To check the result after changing either file, run the real model over a folder
+of images (from `src-tauri/`):
+
+```bash
+SAM2_MODEL_DIR=~/.local/share/com.rubans231.kotobanokizuna/models/sam2 \
+SAM2_TEST_IN=/path/to/images SAM2_TEST_OUT=/path/to/existing/output/dir \
+cargo test --release real_images -- --ignored --nocapture
+```
 
 ### Plumbing
 

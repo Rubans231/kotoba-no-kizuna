@@ -32,6 +32,12 @@ API key. Set a variable only when your setup differs. Values are read from a
 | `COMFYUI_LORAS_DIR` | `~/comfy/ComfyUI/models/loras` | Where trained LoRAs are written. Trained LoRAs are used with a plain `<lora:...>` tag; no separate registration. |
 | `KOHYA_TRAIN_SCRIPT` | `comfyui/train_anima_lora.sh` (if present) | Path to your training script. If missing, LoRA **training is deferred** (images + dataset still generate) — see [Character art & LoRA](art-and-lora.md#training-is-deferred-not-fatal). |
 
+### Sprite cutout (SAM2)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `SAM2_MODEL_DIR` | `<app data dir>/models/sam2` | Folder holding the weights from `./scripts/download-sam2.sh`. See [Sprite cutout](art-and-lora.md#sprite-cutout). |
+
 ## Where the app looks for `.env`
 
 The backend (`load_local_env` in `src-tauri/src/main.rs`) tries, in order, the
