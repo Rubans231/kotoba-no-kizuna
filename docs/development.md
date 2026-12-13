@@ -49,6 +49,13 @@ npm install
 npm run tauri dev
 ```
 
+**Arch Linux**: start it with these variables. They select X11 and turn off a WebKitGTK
+renderer that can leave the window blank, most often on Wayland or with NVIDIA drivers:
+
+```bash
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run tauri dev
+```
+
 Start a model server first: [Install → Set up a model server](install.md#2-set-up-a-model-server).
 
 For settings, copy `src-tauri/.env.example` to `src-tauri/.env`. See
@@ -63,10 +70,12 @@ For settings, copy `src-tauri/.env.example` to `src-tauri/.env`. See
 | `npm run lint` | Lint with oxlint |
 | `npm run build` | Typecheck and build the frontend |
 | `npm run tauri build` | Build installers for the current system |
-| `./scripts/reset-dev-db.sh` | Delete the local database, including all progress |
+| `./scripts/reset-dev-db.sh` | Start with an empty database; the old one is kept as a backup |
 | `./scripts/download-sam2.sh` | Download the SAM2 model |
 
-Development and installed builds share the same database and data folder.
+Development and installed builds, and all branches, share the same database and data
+folder. A branch with fewer migrations can't open a database used by a newer one; see
+[Troubleshooting](troubleshooting.md#database).
 
 ## Tests
 
@@ -76,11 +85,15 @@ Backend tests run from `src-tauri/`. There are no frontend tests.
 cargo test
 ```
 
-Two more tests need external resources and are skipped by default:
+Three more tests need external resources and are skipped by default:
 
 ```bash
 # Both output formats against the running model server
 cargo test live_server -- --ignored --nocapture
+
+# Render through the running ComfyUI and cut the result out
+SAM2_MODEL_DIR=~/.local/share/com.rubans231.kotobanokizuna/models/sam2 \
+LIVE_OUT=/path/to/output cargo test live_comfyui -- --ignored --nocapture
 
 # SAM2 cutout over a folder of images; the output folder must exist
 SAM2_MODEL_DIR=~/.local/share/com.rubans231.kotobanokizuna/models/sam2 \
