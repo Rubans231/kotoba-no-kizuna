@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -55,15 +56,22 @@ pub struct WorkflowConfig {
     pub output_path_node_id: Option<String>,
 }
 
+static BUNDLED_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Called once at startup with Tauri's resource directory, where the
+/// installer puts the files listed under `bundle.resources`.
+pub fn set_resource_dir(dir: &Path) {
+    let _ = BUNDLED_DIR.set(dir.join("comfyui"));
+}
+
+/// The folder holding configs/, workflows/ and the training script: the
+/// source tree in development (so edits apply without a rebuild), the
+/// bundled copy in an installed app.
 pub fn comfyui_base_dir() -> PathBuf {
-    let candidates = [
-        PathBuf::from("comfyui"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("comfyui"),
-    ];
-    candidates
-        .into_iter()
-        .find(|dir| dir.join("configs").is_dir() || dir.join("workflows").is_dir())
-        .unwrap_or_else(|| PathBuf::from("comfyui"))
+    if cfg!(debug_assertions) {
+        return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("comfyui");
+    }
+    BUNDLED_DIR.get().cloned().unwrap_or_else(|| PathBuf::from("comfyui"))
 }
 
 pub fn default_comfyui_root() -> PathBuf {

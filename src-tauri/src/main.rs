@@ -216,25 +216,25 @@ fn lora_dataset_dir(app_handle: &tauri::AppHandle, character_id: &str) -> Result
         .to_string())
 }
 
-fn load_local_env() {
-    // Loads the project's .env regardless of the binary's working directory.
-    // Harmless no-op if none of the candidate paths exist.
-    let candidates = [
-        std::path::PathBuf::from(".env"),
-        std::path::PathBuf::from("src-tauri").join(".env"),
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".env"),
-    ];
-    for candidate in candidates {
-        if candidate.exists() {
-            let _ = dotenvy::from_path(candidate);
-            return;
+/// Loads settings from `src-tauri/.env` (development builds only), then from
+/// `.env` in the app's config folder - the same folder as kotoba.db, and the
+/// only one an installed app reads. Values already set win, so the order is
+/// real environment > src-tauri/.env > config folder. Missing files are fine.
+fn load_env(config_dir: Option<&std::path::Path>) {
+    if cfg!(debug_assertions) {
+        let _ = dotenvy::from_path(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env"));
+    }
+    if let Some(dir) = config_dir {
+        let path = dir.join(".env");
+        if let Err(e) = dotenvy::from_path(&path) {
+            if !e.not_found() {
+                eprintln!("Ignoring the rest of {}: {e}", path.display());
+            }
         }
     }
 }
 
 fn main() {
-    load_local_env();
-
     let migrations = vec![
         Migration {
             version: 1,
@@ -310,6 +310,13 @@ fn main() {
                 .add_migrations("sqlite:kotoba.db", migrations)
                 .build(),
         )
+        .setup(|app| {
+            load_env(app.path().app_config_dir().ok().as_deref());
+            if let Ok(dir) = app.path().resource_dir() {
+                ai::comfyui::set_resource_dir(&dir);
+            }
+            Ok(())
+        })
         .manage(AppEngine {
             analyzer: NlpAnalyzer::new(),
         })
