@@ -35,14 +35,22 @@ to a draft release. You review the draft and publish it.
    gh pr merge --merge
    ```
 
+   If the merge is refused because of conflicts, run `git merge origin/main` on your
+   branch, resolve them, push, and merge again. Don't continue until
+   `gh pr view --json state` says `MERGED`.
+
 3. Tag `main` and push the tag.
 
    ```bash
    git switch main
-   git pull
+   git pull --ff-only origin main
+   git log -1 --oneline                      # must be the merge you just made
+   ls .github/workflows/release.yml          # must exist
    git tag v0.1.0
    git push origin v0.1.0
    ```
+
+   A tag on an older commit without that workflow file builds nothing.
 
 4. Watch the build. The first one takes 15-30 minutes.
 
@@ -68,9 +76,9 @@ gh workflow run release.yml
 
 The installers are attached to the run under **Actions**, not to a release.
 
-## If a build fails
+## If a build fails or the tag is on the wrong commit
 
-Fix it on `main`, then move the tag:
+Fix it on `main`, then move the tag. Skip the first command if there is no draft release.
 
 ```bash
 gh release delete v0.1.0 --yes
