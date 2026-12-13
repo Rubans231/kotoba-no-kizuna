@@ -14,6 +14,7 @@ import { defaultRelationshipStats } from './lib/relationship';
 import { checkForNewUnlocks } from './lib/abilityUnlocks';
 import { resolvePersona } from './lib/personaResolver';
 import { processLoraQueue } from './lib/loraQueue';
+import { withoutMissingLoras } from './lib/loraPipeline';
 import { queueMissingArt } from './lib/artQueue';
 import * as db from './lib/db';
 
@@ -114,7 +115,7 @@ function App() {
         const proceduralCharacters = await db.loadProceduralCharacters();
         setProceduralCharacters(proceduralCharacters);
 
-        const loraPipelineStates = await db.loadAllLoraPipelineStates();
+        const loraPipelineStates = await withoutMissingLoras(await db.loadAllLoraPipelineStates());
         setAllLoraPipelineStates(loraPipelineStates);
 
         const characterArt = await db.loadAllCharacterArt();

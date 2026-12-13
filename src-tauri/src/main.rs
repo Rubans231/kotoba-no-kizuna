@@ -204,6 +204,13 @@ async fn lora_training_preflight() -> Result<String, String> {
     Ok(script_path)
 }
 
+/// Whether a trained LoRA recorded in the database is still on disk. It
+/// lives in ComfyUI's folder, so reinstalling ComfyUI removes it.
+#[tauri::command]
+fn lora_file_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_file()
+}
+
 fn lora_dataset_dir(app_handle: &tauri::AppHandle, character_id: &str) -> Result<String, String> {
     let app_data_dir = app_handle
         .path()
@@ -327,7 +334,8 @@ fn main() {
             generate_character_image,
             assemble_lora_dataset,
             train_character_lora,
-            lora_training_preflight
+            lora_training_preflight,
+            lora_file_exists
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

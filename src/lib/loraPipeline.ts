@@ -224,6 +224,22 @@ async function runLoraTestStage(persona: CompanionPersona, triggerWord: string, 
 }
 
 /**
+ * Forget (in memory only) LoRAs whose file is gone, e.g. after reinstalling
+ * ComfyUI. Art then falls back to the reference portrait instead of asking
+ * ComfyUI for a LoRA it doesn't have. The database keeps the path, so putting
+ * the file back is enough to use it again.
+ */
+export async function withoutMissingLoras(states: LoraPipelineState[]): Promise<LoraPipelineState[]> {
+  return Promise.all(
+    states.map(async (state) => {
+      if (!state.loraPath || (await invoke<boolean>('lora_file_exists', { path: state.loraPath }))) return state;
+      log('error', `${state.characterId}: trained LoRA not found at ${state.loraPath} - using her reference portrait instead`);
+      return { ...state, loraPath: null };
+    }),
+  );
+}
+
+/**
  * Runs whatever stages remain for this character, resuming from
  * existingState rather than starting over - each stage is only run if its
  * output isn't already present. onUpdate is called after every stage
