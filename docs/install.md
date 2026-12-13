@@ -51,9 +51,16 @@ chmod +x kotoba-no-kizuna_*_amd64.AppImage
 ./kotoba-no-kizuna_*_amd64.AppImage
 ```
 
+On Arch, or if the window is blank or crashes on Wayland, start it with:
+
+```bash
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 ./kotoba-no-kizuna_*_amd64.AppImage
+```
+
 ## 2. Set up a model server
 
-Use **one** of these. llama-server needs no app configuration.
+Use **one** of these. llama-server needs no app configuration and is what the app is
+developed and tested with.
 
 ### Option A: llama-server
 
@@ -72,6 +79,25 @@ llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 8192 --port 8080
 ```
 
 To use a GGUF file you already have, replace `-hf ...` with `-m /path/to/model.gguf`.
+
+<details>
+<summary>Tested configuration</summary>
+
+All testing was done with Gemma 4 E4B (Q8) on llama-server with these flags:
+
+```bash
+llama-server -m Gemma-4-E4B.gguf \
+  --jinja \
+  --temp 1.0 --top-p 0.95 --top-k 64 \
+  --host 0.0.0.0 --port 8080
+```
+
+`--host 0.0.0.0` lets other devices on your network use the server. Leave it out to
+accept connections from this computer only.
+
+The `json_schema` output mode that Ollama needs was tested against this same server,
+not against Ollama itself.
+</details>
 
 Check that it responds:
 
@@ -137,7 +163,16 @@ Start the app.
    All three are required. Ollama ignores the default output format
    (`grammar`), and replies fail to parse without `json_schema`.
 
-5. Restart the app.
+   When running from source, you can put these lines in `src-tauri/.env` instead.
+
+5. Check that Ollama responds and lists the model:
+
+   ```bash
+   curl http://localhost:11434/v1/models
+   ```
+
+6. Restart the app and send a message. The first reply takes longer while the model
+   loads.
 
 ### Choosing a model
 
