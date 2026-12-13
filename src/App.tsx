@@ -14,6 +14,8 @@ import { defaultRelationshipStats } from './lib/relationship';
 import { checkForNewUnlocks } from './lib/abilityUnlocks';
 import { resolvePersona } from './lib/personaResolver';
 import { processLoraQueue } from './lib/loraQueue';
+import { withoutMissingLoras } from './lib/loraPipeline';
+import { queueMissingArt } from './lib/artQueue';
 import * as db from './lib/db';
 
 const DEV_USER_ID = 'usr_dev_test_01';
@@ -44,6 +46,7 @@ function App() {
   const setVocabDictionary = useBoundStore((s) => s.setVocabDictionary);
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
   const setAllLoraPipelineStates = useBoundStore((s) => s.setAllLoraPipelineStates);
+  const setAllCharacterArt = useBoundStore((s) => s.setAllCharacterArt);
   const activeLoraTraining = useBoundStore((s) => s.activeLoraTraining);
   const loraPipelineStates = useBoundStore((s) => s.loraPipelineStates);
   const unlockAbility = useBoundStore((s) => s.unlockAbility);
@@ -112,8 +115,11 @@ function App() {
         const proceduralCharacters = await db.loadProceduralCharacters();
         setProceduralCharacters(proceduralCharacters);
 
-        const loraPipelineStates = await db.loadAllLoraPipelineStates();
+        const loraPipelineStates = await withoutMissingLoras(await db.loadAllLoraPipelineStates());
         setAllLoraPipelineStates(loraPipelineStates);
+
+        const characterArt = await db.loadAllCharacterArt();
+        setAllCharacterArt(characterArt);
 
         // Seed today's commissions if this is the first launch today.
         const today = todayKey();
@@ -153,6 +159,11 @@ function App() {
         // up yet, individual characters just fail and get skipped (see
         // processLoraQueue), not the app startup itself.
         void processLoraQueue();
+
+        // Likewise for art: paint any missing chat scenes / sprites / splash
+        // arts for the companions you already own. No-op if everything exists
+        // (or if ComfyUI isn't running - the queue just logs and gives up).
+        queueMissingArt(companions.map((c) => c.characterId));
       } catch (err) {
         setInitError(err instanceof Error ? err.message : String(err));
       }

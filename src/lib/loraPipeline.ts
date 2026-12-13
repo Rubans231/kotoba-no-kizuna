@@ -1,8 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { LoraPipelineState, TrainingSetImage } from '../core/types/loraPipeline';
 import { newPipelineState } from '../core/types/loraPipeline';
+import { runTrainingExclusive } from './gpuGate';
 
 function log(level: 'info' | 'success' | 'error', message: string): void {
   useBoundStore.getState().addLog(level, message);
@@ -144,11 +146,83 @@ async function runTrainingSetStage(
   return results;
 }
 
+interface TrainingProgress {
+  step: number;
+  total: number;
+  remaining: string;
+}
+
+const GPU_POLL_MS = 15_000;
+const PROGRESS_LOG_PERCENT = 5;
+
+interface GpuStatus {
+  freeMb: number;
+  neededMb: number;
+}
+
+/** How much GPU memory is short, or null when there's room to train. */
+async function gpuShortage(): Promise<GpuStatus | null> {
+  const gpu = await invoke<GpuStatus | null>('training_gpu_status');
+  return gpu && gpu.freeMb < gpu.neededMb ? gpu : null;
+}
+
+/**
+ * Training needs most of the GPU, which the model server usually occupies.
+ * Wait for room rather than fail - it can take the user a while to notice.
+ */
+async function waitForGpuMemory(persona: CompanionPersona): Promise<void> {
+  const { setLoraTrainingStatus } = useBoundStore.getState();
+  let shortage = await gpuShortage();
+  if (!shortage) return;
+  log(
+    'error',
+    `${persona.displayName}: LoRA training is waiting for GPU memory (${shortage.freeMb} MB free, ${shortage.neededMb} MB needed). ` +
+      'Stop the model server, or restart it on the CPU, and training starts by itself.',
+  );
+  setLoraTrainingStatus('LoRA waiting for GPU');
+  while (shortage) {
+    await new Promise((resolve) => setTimeout(resolve, GPU_POLL_MS));
+    shortage = await gpuShortage();
+  }
+  setLoraTrainingStatus(null);
+}
+
+/** Runs the trainer, reporting progress on the Log button and every few percent in the log. */
+async function train(persona: CompanionPersona, triggerWord: string): Promise<string> {
+  const { setLoraTrainingStatus } = useBoundStore.getState();
+  let nextLogAt = 0;
+  setLoraTrainingStatus('LoRA loading');
+  const unlisten = await listen<TrainingProgress>('lora-training-progress', ({ payload: { step, total, remaining } }) => {
+    const percent = total > 0 ? Math.floor((step / total) * 100) : 0;
+    setLoraTrainingStatus(`LoRA ${percent}%`);
+    if (step === 0 || percent < nextLogAt) return;
+    nextLogAt = percent - (percent % PROGRESS_LOG_PERCENT) + PROGRESS_LOG_PERCENT;
+    log('info', `${persona.displayName}: LoRA training ${percent}% (step ${step}/${total}, ${remaining} left)`);
+  });
+  try {
+    return await invoke<string>('train_character_lora', {
+      characterId: persona.characterId,
+      characterName: persona.characterId,
+      triggerWord,
+    });
+  } finally {
+    unlisten();
+    setLoraTrainingStatus(null);
+  }
+}
+
 async function runTrainingStage(
   persona: CompanionPersona,
   triggerWord: string,
   trainingSetPaths: TrainingSetImage[],
 ): Promise<string | null> {
+  // Restored from a backup, or left by an earlier run.
+  const existing = await invoke<string | null>('find_trained_lora', { triggerWord });
+  if (existing) {
+    log('success', `${persona.displayName}: using the trained LoRA found at ${existing}`);
+    return existing;
+  }
+
   const images = trainingSetPaths.map((t): [string, string] => [t.path, t.framing]);
 
   log('info', `${persona.displayName}: assembling training dataset...`);
@@ -170,12 +244,18 @@ async function runTrainingStage(
     return null;
   }
 
-  log('info', `${persona.displayName}: training LoRA (this can take a long time)...`);
-  const loraPath = await invoke<string>('train_character_lora', {
-    characterId: persona.characterId,
-    characterName: persona.characterId,
-    triggerWord,
-  });
+  // Wait with art still running, then check again with it paused: an art
+  // job may have loaded its models into the freed memory in the meantime.
+  // Held exclusively so art jobs (artQueue.ts) sit out the whole run.
+  let loraPath: string | null = null;
+  while (!loraPath) {
+    await waitForGpuMemory(persona);
+    loraPath = await runTrainingExclusive(async () => {
+      if (await gpuShortage()) return null;
+      log('info', `${persona.displayName}: training LoRA (this takes hours; keep the app open)...`);
+      return train(persona, triggerWord);
+    });
+  }
   log('success', `${persona.displayName}: LoRA training complete - ${loraPath}`);
   return loraPath;
 }
@@ -193,7 +273,7 @@ export function buildLoraTestPrompt(triggerWord: string, visualTags: string): st
   return `${triggerWord}, 1girl, solo, ${visualTags}, close-up, face focus, looking at viewer, simple background`;
 }
 
-function loraNameFromPath(loraPath: string): string {
+export function loraNameFromPath(loraPath: string): string {
   const file = loraPath.split(/[\\/]/).pop() ?? loraPath;
   return file.replace(/\.safetensors$/i, '');
 }
@@ -216,6 +296,21 @@ async function runLoraTestStage(persona: CompanionPersona, triggerWord: string, 
     `${persona.displayName}: to check manually in ComfyUI, use positive "${prompt}" with only the ${loraName} LoRA active (0.7-0.8 strength, no other LoRAs, no style tokens)`,
   );
   return path;
+}
+
+/**
+ * Put characters whose LoRA file is gone (e.g. after reinstalling ComfyUI)
+ * back to the training stage. Their training images are kept, so only the
+ * training itself is repeated. Until then, art uses the reference portrait.
+ */
+export async function withoutMissingLoras(states: LoraPipelineState[]): Promise<LoraPipelineState[]> {
+  return Promise.all(
+    states.map(async (state) => {
+      if (!state.loraPath || (await invoke<boolean>('lora_file_exists', { path: state.loraPath }))) return state;
+      log('error', `${state.characterId}: trained LoRA not found at ${state.loraPath} - it will be trained again`);
+      return { ...state, stage: 'training', loraPath: null };
+    }),
+  );
 }
 
 /**

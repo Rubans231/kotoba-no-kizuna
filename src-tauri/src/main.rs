@@ -4,8 +4,8 @@ mod ai;
 mod nlp;
 
 use nlp::analyzer::{NlpAnalyzer, TokenResult};
-use serde::Deserialize;
-use tauri::{Manager, State};
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 struct AppEngine {
@@ -52,6 +52,13 @@ async fn generate_character_concept(system_prompt: String) -> Result<String, Str
 /// Images are saved under the app's own data directory rather than a path
 /// supplied by the frontend, so the location is correct and consistent
 /// across platforms.
+///
+/// `width`/`height` (both or neither) override the workflow's default
+/// output size - used for wide chat scenes and portrait splash art.
+/// `cutout` segments the character with SAM2 and returns a trimmed
+/// transparent PNG instead (for character sprites that get layered over a
+/// scene). Any background works. It fails before rendering if the SAM2
+/// weights aren't installed, and after if no character could be found.
 #[tauri::command]
 async fn generate_character_image(
     app_handle: tauri::AppHandle,
@@ -62,6 +69,9 @@ async fn generate_character_image(
     input_image_path: Option<String>,
     lora_name: Option<String>,
     lora_weight: Option<f32>,
+    width: Option<u32>,
+    height: Option<u32>,
+    cutout: Option<bool>,
 ) -> Result<String, String> {
     let app_data_dir = app_handle
         .path()
@@ -69,20 +79,51 @@ async fn generate_character_image(
         .map_err(|e| format!("Couldn't resolve app data directory: {e}"))?;
     let output_dir = app_data_dir.join("generated_images");
 
+    let cutout = cutout.unwrap_or(false);
+    let sam2_dir = ai::sam2::model_dir(&app_data_dir);
+    if cutout {
+        ai::sam2::check_model(&sam2_dir)?;
+    }
+
     let lora = lora_name
         .as_deref()
         .map(|name| ai::comfyui::LoraInjection { name, weight: lora_weight.unwrap_or(1.0) });
 
-    ai::comfyui::generate_image(
+    let size = match (width, height) {
+        (Some(w), Some(h)) => Some((w, h)),
+        (None, None) => None,
+        _ => return Err("Pass both width and height, or neither".to_string()),
+    };
+
+    let saved = ai::comfyui::generate_image(
         &kind,
         &positive_prompt,
         &negative_prompt,
         &reference_image_paths,
         input_image_path.as_deref(),
         lora,
+        size,
         &output_dir.to_string_lossy(),
     )
-    .await
+    .await?;
+
+    if !cutout {
+        return Ok(saved);
+    }
+
+    let raw = std::path::PathBuf::from(&saved);
+    let stem = raw
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "sprite".to_string());
+    let cut = raw.with_file_name(format!("{stem}_cutout.png"));
+    let (raw_for_task, cut_for_task) = (raw.clone(), cut.clone());
+    tokio::task::spawn_blocking(move || ai::cutout::cut_out_character(&raw_for_task, &cut_for_task, &sam2_dir))
+        .await
+        .map_err(|e| format!("Character cutout task failed: {e}"))??;
+    // The raw render (with its background) has no further use.
+    let _ = tokio::fs::remove_file(&raw).await;
+    Ok(cut.to_string_lossy().to_string())
 }
 
 /// Assembles a kohya-ss-style training dataset (numbered images + matching
@@ -138,11 +179,45 @@ async fn train_character_lora(
     output_dir: Option<String>,
 ) -> Result<String, String> {
     let dataset_dir = lora_dataset_dir(&app_handle, &character_id)?;
-    let resolved_output_dir = output_dir.unwrap_or_else(|| {
-        std::env::var("COMFYUI_LORAS_DIR")
-            .unwrap_or_else(|_| ai::comfyui::default_loras_dir().to_string_lossy().to_string())
-    });
-    ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word).await
+    let resolved_output_dir = output_dir.unwrap_or_else(loras_dir);
+    // The trainer redraws its progress bar constantly; only pass on new steps.
+    let last_step = std::sync::atomic::AtomicU32::new(u32::MAX);
+    ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word, |progress| {
+        if last_step.swap(progress.step, std::sync::atomic::Ordering::Relaxed) != progress.step {
+            let _ = app_handle.emit("lora-training-progress", progress);
+        }
+    })
+    .await
+}
+
+fn loras_dir() -> String {
+    std::env::var("COMFYUI_LORAS_DIR").unwrap_or_else(|_| ai::comfyui::default_loras_dir().to_string_lossy().to_string())
+}
+
+/// The LoRA file training would produce for this trigger word, if it's
+/// already there: restored from a backup, or finished after the app closed.
+#[tauri::command]
+fn find_trained_lora(trigger_word: String) -> Option<String> {
+    let path = std::path::Path::new(&loras_dir()).join(format!("{trigger_word}.safetensors"));
+    path.is_file().then(|| path.to_string_lossy().to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrainingGpuStatus {
+    free_mb: u64,
+    needed_mb: u64,
+}
+
+/// Whether the GPU has room to train. Asks ComfyUI to unload its models
+/// first if it's idle. None means there's nothing to wait for.
+#[tauri::command]
+async fn training_gpu_status() -> Option<TrainingGpuStatus> {
+    let (mut free_mb, needed_mb) = ai::lora_training::gpu_memory().await?;
+    if free_mb < needed_mb && ai::comfyui::unload_models_if_idle().await {
+        free_mb = ai::lora_training::gpu_memory().await?.0;
+    }
+    Some(TrainingGpuStatus { free_mb, needed_mb })
 }
 
 /// Fails fast when the LoRA training script is missing, so the frontend can
@@ -163,6 +238,13 @@ async fn lora_training_preflight() -> Result<String, String> {
     Ok(script_path)
 }
 
+/// Whether a trained LoRA recorded in the database is still on disk. It
+/// lives in ComfyUI's folder, so reinstalling ComfyUI removes it.
+#[tauri::command]
+fn lora_file_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_file()
+}
+
 fn lora_dataset_dir(app_handle: &tauri::AppHandle, character_id: &str) -> Result<String, String> {
     let app_data_dir = app_handle
         .path()
@@ -175,25 +257,25 @@ fn lora_dataset_dir(app_handle: &tauri::AppHandle, character_id: &str) -> Result
         .to_string())
 }
 
-fn load_local_env() {
-    // Loads the project's .env regardless of the binary's working directory.
-    // Harmless no-op if none of the candidate paths exist.
-    let candidates = [
-        std::path::PathBuf::from(".env"),
-        std::path::PathBuf::from("src-tauri").join(".env"),
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".env"),
-    ];
-    for candidate in candidates {
-        if candidate.exists() {
-            let _ = dotenvy::from_path(candidate);
-            return;
+/// Loads settings from `src-tauri/.env` (development builds only), then from
+/// `.env` in the app's config folder - the same folder as kotoba.db, and the
+/// only one an installed app reads. Values already set win, so the order is
+/// real environment > src-tauri/.env > config folder. Missing files are fine.
+fn load_env(config_dir: Option<&std::path::Path>) {
+    if cfg!(debug_assertions) {
+        let _ = dotenvy::from_path(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env"));
+    }
+    if let Some(dir) = config_dir {
+        let path = dir.join(".env");
+        if let Err(e) = dotenvy::from_path(&path) {
+            if !e.not_found() {
+                eprintln!("Ignoring the rest of {}: {e}", path.display());
+            }
         }
     }
 }
 
 fn main() {
-    load_local_env();
-
     let migrations = vec![
         Migration {
             version: 1,
@@ -255,6 +337,12 @@ fn main() {
             sql: include_str!("../migrations/010_lora_pipeline.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 11,
+            description: "character_art_sprites",
+            sql: include_str!("../migrations/011_character_art_sprites.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -263,6 +351,13 @@ fn main() {
                 .add_migrations("sqlite:kotoba.db", migrations)
                 .build(),
         )
+        .setup(|app| {
+            load_env(app.path().app_config_dir().ok().as_deref());
+            if let Ok(dir) = app.path().resource_dir() {
+                ai::comfyui::set_resource_dir(&dir);
+            }
+            Ok(())
+        })
         .manage(AppEngine {
             analyzer: NlpAnalyzer::new(),
         })
@@ -273,7 +368,10 @@ fn main() {
             generate_character_image,
             assemble_lora_dataset,
             train_character_lora,
-            lora_training_preflight
+            lora_training_preflight,
+            lora_file_exists,
+            find_trained_lora,
+            training_gpu_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

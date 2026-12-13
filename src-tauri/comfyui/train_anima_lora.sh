@@ -34,9 +34,9 @@ DATASET_DIR="${1:?usage: train_anima_lora.sh <dataset_dir> <output_dir> <trigger
 OUTPUT_DIR="${2:?usage: train_anima_lora.sh <dataset_dir> <output_dir> <trigger_word>}"
 TRIGGER_WORD="${3:?usage: train_anima_lora.sh <dataset_dir> <output_dir> <trigger_word>}"
 
-# --- Locations (env-overridable; defaults match this machine) -----------------
-PYTHON="${KOTOB_PYTHON:-/home/robin/comfy/.venv/bin/python}"
-SD_SCRIPTS_DIR="${KOTOB_SD_SCRIPTS:-/home/robin/comfy/sd-scripts}"
+# --- Locations (env-overridable; defaults match comfyui/README.md) -----------------
+PYTHON="${KOTOB_PYTHON:-$HOME/comfy/.venv/bin/python}"
+SD_SCRIPTS_DIR="${KOTOB_SD_SCRIPTS:-$HOME/comfy/sd-scripts}"
 COMFYUI_ROOT="${COMFYUI_ROOT:-$HOME/comfy/ComfyUI}"
 
 # Trained against Aesthetic (matches inference). To target Base instead, set
@@ -63,8 +63,8 @@ BLOCKS_TO_SWAP="${KOTOB_BLOCKS_TO_SWAP:-20}"
 SEED="${KOTOB_SEED:-42}"
 
 # --- Preflight -----------------------------------------------------------------
-[[ -x "$PYTHON" ]] || die "python not found: $PYTHON (set KOTOB_PYTHON)"
-[[ -f "$SD_SCRIPTS_DIR/anima_train_network.py" ]] || die "kohya sd-scripts not found: $SD_SCRIPTS_DIR (set KOTOB_SD_SCRIPTS)"
+[[ -x "$PYTHON" ]] || die "training tools not installed: no python at $PYTHON. Run: python setup_comfyui.py --training (or set KOTOB_PYTHON)"
+[[ -f "$SD_SCRIPTS_DIR/anima_train_network.py" ]] || die "training tools not installed: no sd-scripts at $SD_SCRIPTS_DIR. Run: python setup_comfyui.py --training (or set KOTOB_SD_SCRIPTS)"
 [[ -f "$ANIMA_DIT" ]] || die "Anima DiT not found: $ANIMA_DIT (set KOTOB_ANIMA_DIT)"
 [[ -f "$QWEN3" ]] || die "Qwen3 encoder not found: $QWEN3 (set KOTOB_QWEN3)"
 [[ -f "$VAE" ]] || die "VAE not found: $VAE (set KOTOB_VAE)"

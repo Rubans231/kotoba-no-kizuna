@@ -1,90 +1,72 @@
 # Configuration
 
-Everything you might need to tweak: the environment variables, where your data
-actually lives, and how to point the app at a different model.
+Every setting is optional. Defaults suit llama-server on port 8080 and ComfyUI
+on port 8188.
 
-<sub>[← Back to README](../README.md) · Related:
-[Architecture](architecture.md) ·
-[Troubleshooting](troubleshooting.md)</sub>
+## Where to put settings
 
-## Environment variables
+Create a file named `.env`:
 
-All configuration is **optional** — the app runs with sensible defaults and no
-API key. Set a variable only when your setup differs. Values are read from a
-`.env` file (see [Where the app looks for
-`.env`](#where-the-app-looks-for-env) below); the template is
-`src-tauri/.env.example`.
+| Running | File |
+|---|---|
+| Installed app, Windows | `%APPDATA%\com.rubans231.kotobanokizuna\.env` |
+| Installed app, macOS | `~/Library/Application Support/com.rubans231.kotobanokizuna/.env` |
+| Installed app, Linux | `~/.config/com.rubans231.kotobanokizuna/.env` |
+| From source | `src-tauri/.env` (template: `src-tauri/.env.example`) |
 
-### Local model (dialogue + character generation)
+Precedence: real environment variables, then `src-tauri/.env` (source builds
+only), then the config folder. Restart the app after a change. Write full paths;
+`~` is not expanded. On Windows, use forward slashes in paths.
 
-| Variable | Default | Notes |
+## Model server
+
+| Variable | Default | Description |
 |---|---|---|
-| `LOCAL_LLM_BASE_URL` | `http://localhost:8080` | Your local OpenAI-compatible server (llama-server). Change if it runs elsewhere. |
-| `LOCAL_LLM_MODEL` | `local-model` | llama-server ignores this (it serves whatever GGUF you loaded). **Ollama needs the real model name** here. |
-| `LOCAL_LLM_API_KEY` | *(empty)* | Only needed if you started your server with `--api-key`. |
+| `LOCAL_LLM_BASE_URL` | `http://localhost:8080` | Server address. Ollama: `http://localhost:11434` |
+| `LOCAL_LLM_MODEL` | `local-model` | Model name. Required for Ollama, ignored by llama-server |
+| `LOCAL_LLM_STRUCTURED_OUTPUT` | `grammar` | `grammar` for llama-server, `json_schema` for Ollama |
+| `LOCAL_LLM_API_KEY` | none | Only if the server was started with `--api-key` |
 
-### ComfyUI (art + LoRA training — optional)
+## ComfyUI
 
-| Variable | Default | Notes |
+| Variable | Default | Description |
 |---|---|---|
-| `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | Your ComfyUI server. |
-| `COMFYUI_OUTPUT_DIR` | `~/comfy/ComfyUI/output` | The **real filesystem path** to ComfyUI's output folder — it's a path the Tauri backend reads directly to find generated images. |
-| `COMFYUI_LORAS_DIR` | `~/comfy/ComfyUI/models/loras` | Where trained LoRAs are written. Trained LoRAs are used with a plain `<lora:...>` tag; no separate registration. |
-| `KOHYA_TRAIN_SCRIPT` | `comfyui/train_anima_lora.sh` (if present) | Path to your training script. If missing, LoRA **training is deferred** (images + dataset still generate) — see [Character art & LoRA](art-and-lora.md#training-is-deferred-not-fatal). |
+| `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | Server address |
+| `COMFYUI_OUTPUT_DIR` | `~/comfy/ComfyUI/output` | ComfyUI's output folder. The app reads images from disk, so it must be on the same machine |
+| `COMFYUI_LORAS_DIR` | `~/comfy/ComfyUI/models/loras` | Where trained LoRAs are written |
 
-## Where the app looks for `.env`
+## Sprite cutout
 
-The backend (`load_local_env` in `src-tauri/src/main.rs`) tries, in order, the
-first that exists:
+| Variable | Default | Description |
+|---|---|---|
+| `SAM2_MODEL_DIR` | `models/sam2` in the [data folder](#file-locations) | Folder with the files from `scripts/download-sam2.sh` |
 
-1. `.env` in the binary's working directory
-2. `src-tauri/.env`
-3. `.env` in the compile-time manifest dir (`src-tauri/`)
+## LoRA training
 
-`src-tauri/.env` is **gitignored** — copy `src-tauri/.env.example` to
-`src-tauri/.env` and fill in what you need. Note this is the *app's own* runtime
-config, separate from any tokens ComfyUI's download tooling uses.
+| Variable | Default | Description |
+|---|---|---|
+| `KOHYA_TRAIN_SCRIPT` | bundled `train_anima_lora.sh` | Training script to run |
+| `KOTOB_PYTHON` | `~/comfy/.venv/bin/python` | Python with the sd-scripts dependencies |
+| `KOTOB_SD_SCRIPTS` | `~/comfy/sd-scripts` | kohya-ss/sd-scripts checkout |
+| `COMFYUI_ROOT` | `~/comfy/ComfyUI` | Where the script looks for model files |
+| `KOTOB_GPU_MIN_FREE_MB` | `6000` | Free VRAM required to start |
+| `KOTOB_IGNORE_GPU` | `0` | Set to `1` to skip the VRAM check and start at once |
 
-## Where your data lives
+Training parameters (`KOTOB_NETWORK_DIM`, `KOTOB_LEARNING_RATE` and others) are
+listed at the top of `src-tauri/comfyui/train_anima_lora.sh`.
 
-The SQLite database (`kotoba.db`) does **not** live in the project folder. It's
-in the **OS app-config directory**, keyed by the app identifier
-`com.rubans231.kotobanokizuna` (from `tauri.conf.json`). On Linux that's:
+## File locations
 
-```
-~/.config/com.rubans231.kotobanokizuna/
-```
+| | Config folder | Data folder |
+|---|---|---|
+| Windows | `%APPDATA%\com.rubans231.kotobanokizuna` | same |
+| macOS | `~/Library/Application Support/com.rubans231.kotobanokizuna` | same |
+| Linux | `~/.config/com.rubans231.kotobanokizuna` | `~/.local/share/com.rubans231.kotobanokizuna` |
 
-This is deliberate: the database **survives checkouts and branch switches**.
-Generated images and LoRA datasets land in the **app data dir** (a sibling of
-the config dir), not in the repo — see
-[Character art & LoRA → where things live](art-and-lora.md#where-things-live).
-
-To start from a clean slate (rebuild the DB from the current migrations), run:
-
-```bash
-./scripts/reset-dev-db.sh
-```
-
-> This is also the fix for the *"migration N was previously applied but is
-> missing"* error — see [Troubleshooting](troubleshooting.md).
-
-## Switching models
-
-The app speaks the **OpenAI-compatible** API, so any local server that implements
-it works:
-
-- **llama-server** (the default, and what the examples assume) — load a GGUF and
-  point `LOCAL_LLM_BASE_URL` at it. `LOCAL_LLM_MODEL` is ignored.
-  ```bash
-  llama-server -m /path/to/model.gguf -c 8192 --host 127.0.0.1 --port 8080 -ngl 999
-  ```
-- **Ollama** — set `LOCAL_LLM_BASE_URL` to Ollama's endpoint
-  (`http://localhost:11434/v1`) **and** set `LOCAL_LLM_MODEL` to the actual model
-  name (Ollama uses it to route).
-
-One model server stays loaded for the whole session; each companion is just a
-different system prompt + history against that same model (see
-[Architecture → the local model & GBNF constrainting](architecture.md#the-local-model--gbnf-constraining)).
-Stronger, more instruction-following models give better in-character dialogue and
-cleaner vocab, but the GBNF grammar keeps the output shape correct regardless.
+| File | Folder | Contents |
+|---|---|---|
+| `kotoba.db` | config | All progress. Copy it, with the app closed, to back up |
+| `.env` | config | Settings |
+| `generated_images/` | data | Character art |
+| `lora_datasets/` | data | Training images and captions |
+| `models/sam2/` | data | SAM2 model |

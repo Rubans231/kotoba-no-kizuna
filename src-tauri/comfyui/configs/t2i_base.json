@@ -3,6 +3,8 @@
   "workflow_file": "t2i_base.json",
   "positive_prompt_node_id": "24",
   "negative_prompt_node_id": "25",
+  "width_node_id": "68",
+  "height_node_id": "71",
   "lora_tag_node_id": "26",
   "output_node_id": "35",
   "output_filename_node_id": "35",

@@ -1,156 +1,248 @@
-"""
-Setup script for the Kotoba no Kizuna ComfyUI backend, adapted from an
-existing launch_comfy.py pattern (comfy-cli install, custom node setup,
-model downloads, then launch). See https://github.com/Comfy-Org/comfy-cli.
+"""Install ComfyUI with the nodes and models this project's workflows need.
 
-Custom nodes are installed via `comfy node install <name> --uv-compile`
-(faster, isolated dependency resolution) rather than raw git clone.
+    pip install comfy-cli
+    python setup_comfyui.py --gpu nvidia     # or: amd, m-series, cpu
+    comfy launch
+    python setup_comfyui.py --check          # with ComfyUI running
+    python setup_comfyui.py --training       # optional: LoRA training tools
+
+Needs only the Python standard library plus the `comfy` command. Safe to
+re-run: an existing install is kept, and models already on disk are skipped.
+See README.md in this folder for the manual equivalent.
 """
 
-import logging
-import os
+import argparse
+import json
+import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",
-    handlers=[logging.StreamHandler(sys.stdout)],
-)
-logger = logging.getLogger(__name__)
+HERE = Path(__file__).resolve().parent
 
-# Real node list, confirmed against the actual workflow exports this
-# project is built around.
-CUSTOM_NODES = [
-    "ComfyUI-Manager",          # Comfy-Org - node manager itself
-    "ComfyUI-Impact-Pack",      # ltdrdata - ImpactWildcardProcessor, ImpactSwitch, ToDetailerPipe
-    "ComfyUI-Impact-Subpack",   # ltdrdata - UltralyticsDetectorProvider, SAMLoader
-    "rgthree-comfy",            # rgthree - Seed (rgthree)
-    "ComfyUI-Image-Saver",      # alexopus - Image Saver Simple / Metadata
-    "ComfyUI-KJNodes",          # kijai - ImageResizeKJv2
-    "ComfyUI-Lora-Manager",     # willmiao - Lora Loader (LoraManager)
-    "ComfyUI-Easy-Use",         # yolain - easy int / easy showAnything
-    "ComfyUI_UltimateSDUpscale",  # ssitu - t2i_upscale.json only, not part of the automated pipeline
+# The app's workflows need all of these. ComfyUI rejects a prompt containing
+# any unknown node or option.
+REQUIRED_NODES = [
+    "comfyui-impact-pack",     # ImpactWildcardProcessor, ImpactSwitch, ToDetailerPipe, SAMLoader
+    "comfyui-impact-subpack",  # UltralyticsDetectorProvider
+    "comfyui-image-saver",     # Image Saver Simple / Metadata, Input Parameters
+    "comfyui-lora-manager",    # Lora Loader, TriggerWord Toggle
+    "comfyui-ppm",             # CLIPNegPip
+    "comfyui-easy-use",        # easy int, easy showAnything
+    "comfyui-kjnodes",         # WidgetToString, ImageResizeKJv2
+    "rgthree-comfy",           # Seed (rgthree)
+    "https://github.com/ClownsharkBatwing/RES4LYF",  # the beta57 scheduler
+    # AnimaIPAdapterLoader / Apply. Not in the registry. Wenaka2004's
+    # comfyui-anima-ipadapter has the same node names but different inputs.
+    "https://github.com/LuciferTC9527/ComfyUI-Anima_IP-Adapter",
 ]
 
-# Anima-specific nodes not in the ComfyUI-Manager registry - installed by
-# git URL instead of by name.
-CUSTOM_NODE_GIT_URLS = [
-    "https://github.com/kohya-ss/ComfyUI-Anima-LLLite",           # ControlNet-LLLite for Anima (pose/structure control - not wired into any workflow yet)
-    "https://github.com/LuciferTC9527/ComfyUI-Anima_IP-Adapter.git",  # AnimaIPAdapterLoader / AnimaIPAdapterApply
+# Not used by the app; handy for working in ComfyUI by hand.
+EXTRA_NODES = [
+    "ComfyUI-GGUF",
+    "ComfyUI_Comfyroll_CustomNodes",
+    "ComfyUI-Danbooru-Gallery",
+    "comfyui_ultimatesdupscale",  # t2i_upscale.json
 ]
 
-# Model files with known download URLs. relative_path matches ComfyUI's
-# own model folder convention.
-MODEL_DOWNLOADS = [
-    # (url, relative_path, token_type) - token_type is None, "hf", or "civitai"
-    ("https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-aesthetic-v1.1.safetensors", "diffusion_models", "hf"),
-    # For LoRA training specifically (anima_train_network.py trains against
-    # Base, not Aesthetic - see train_anima_lora.sh.example):
-    ("https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models", "hf"),
-    ("https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors", "text_encoders", "hf"),
-    ("https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors", "vae", "hf"),
-    ("https://huggingface.co/LuciferTC/Anima-IP-Adapter/resolve/main/ip_adapter-Character_Reference-10.safetensors", "ipadapter", "hf"),
-    # Detector models - these appear to already be wired into the
-    # provided T2I/IPA workflows (ToDetailerPipe / UltralyticsDetectorProvider
-    # / SAMLoader nodes are present in them), so they're likely required
-    # for those workflows to run at all, not just a nice-to-have:
-    ("https://huggingface.co/Bingsu/adetailer/resolve/main/hand_yolov9c.pt", "detection", "hf"),
-    ("https://huggingface.co/Bingsu/adetailer/resolve/main/face_yolov9c.pt", "detection", "hf"),
-    # Eyeful_v2 eye detector - Civitai-hosted, needs a Civitai token.
-    ("https://civitai.com/models/178518/eyeful-or-robust-eye-detection-for-adetailer-comfyui", "detection", "civitai"),
+ANIMA = "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files"
+SIGLIP2 = "https://huggingface.co/google/siglip2-base-patch16-512/resolve/main"
+MODELS = [
+    # (url, folder under ComfyUI/models, size in bytes)
+    (f"{ANIMA}/diffusion_models/anima-aesthetic-v1.1.safetensors", "diffusion_models", 4182230656),
+    (f"{ANIMA}/text_encoders/qwen_3_06b_base.safetensors", "text_encoders", 1192135096),
+    (f"{ANIMA}/vae/qwen_image_vae.safetensors", "vae", 253806246),
+    (
+        "https://huggingface.co/LuciferTC/Anima-IP-Adapter/resolve/main/ip_adapter-Character_Reference-10.safetensors",
+        "ipadapter",
+        503229576,
+    ),
+    # The IP-Adapter's image encoder. The node would download it during the
+    # first render, which takes longer than the app waits for an image. It
+    # treats config.json as "already downloaded", so that one comes last.
+    (f"{SIGLIP2}/model.safetensors", "siglip2/siglip2-base-patch16-512", 1503344520),
+    (f"{SIGLIP2}/config.json", "siglip2/siglip2-base-patch16-512", 276),
 ]
+BASE_MODEL = (f"{ANIMA}/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models", 4182218328)
+
+# LoRA training. Its own environment, because sd-scripts pins versions that
+# differ from ComfyUI's. train_anima_lora.sh looks in these two folders.
+SD_SCRIPTS_REPO = "https://github.com/kohya-ss/sd-scripts"
+SD_SCRIPTS_VERSION = "v0.13.1"
+TRAINING_HOME = Path.home() / "comfy"
+TORCH = ["torch==2.14.1", "torchvision==0.29.1", "--index-url", "https://download.pytorch.org/whl/cu130"]
+
+# The workflows the app submits. regional and t2i_upscale are manual-only.
+APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i"]
 
 
-def run_command_live(command: str, cwd: Path | None = None) -> None:
-    """Executes a shell command and streams live output."""
-    logger.info(f"Executing: {command} (cwd={cwd})")
-    process = subprocess.Popen(
-        command,
-        shell=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        bufsize=1,
-        cwd=str(cwd) if cwd else None,
-    )
-    for line in iter(process.stdout.readline, ""):
-        sys.stdout.write(line)
-        sys.stdout.flush()
-    process.stdout.close()
-    return_code = process.wait()
-    if return_code != 0:
-        logger.error(f"Command failed with exit code {return_code}: {command}")
-        raise subprocess.CalledProcessError(return_code, command)
+def comfy(workspace: Path, *args: str) -> None:
+    command = ["comfy", "--skip-prompt", f"--workspace={workspace}", *args]
+    print("+", " ".join(command), flush=True)
+    subprocess.run(command, check=True)
 
 
-def main() -> None:
-    comfy_root = Path.home() / "comfy" / "ComfyUI"
+def folder_name(node: str) -> str:
+    return node.rstrip("/").rsplit("/", 1)[-1].lower()
 
-    # -------------------------------------------------------------------
-    # 1. Environment setup
-    # -------------------------------------------------------------------
-    if not (comfy_root / "main.py").exists():
-        logger.info("Initializing ComfyUI environment via comfy-cli...")
-        run_command_live(
-            f"comfy --skip-prompt --no-enable-telemetry --workspace={comfy_root} "
-            "install --nvidia --fast-deps"
-        )
+
+def install(args: argparse.Namespace) -> None:
+    workspace: Path = args.workspace
+    if (workspace / "main.py").exists():
+        print(f"ComfyUI already installed in {workspace}")
     else:
-        logger.info("ComfyUI workspace already initialized. Skipping install.")
+        comfy(workspace, "install", f"--{args.gpu}")
 
-    # -------------------------------------------------------------------
-    # 2. Custom nodes - registry names first, then Anima-specific git URLs
-    # -------------------------------------------------------------------
-    for node_name in CUSTOM_NODES:
-        logger.info(f"Installing {node_name}...")
-        run_command_live(f"comfy --workspace={comfy_root} node install {node_name} --uv-compile")
-
-    for repo_url in CUSTOM_NODE_GIT_URLS:
-        node_dir = comfy_root / "custom_nodes" / repo_url.rstrip("/").rstrip(".git").split("/")[-1]
-        if node_dir.exists():
-            logger.info(f"{node_dir.name} already installed, skipping.")
+    # Packs installed by hand may differ in case from their registry ID;
+    # installing again would leave two copies.
+    node_dir = workspace / "custom_nodes"
+    installed = {p.name.lower() for p in node_dir.iterdir() if p.is_dir()} if node_dir.is_dir() else set()
+    for node in REQUIRED_NODES + (EXTRA_NODES if args.extras else []):
+        if folder_name(node) in installed:
+            print(f"Already installed: {folder_name(node)}")
             continue
-        logger.info(f"Installing {repo_url} (not in the node registry)...")
-        run_command_live(f"git clone {repo_url} {node_dir}")
-        node_req = node_dir / "requirements.txt"
-        if node_req.exists():
-            run_command_live(f"pip install -r {node_req}")
+        comfy(workspace, "node", "install", "--exit-on-fail", node)
 
-    # -------------------------------------------------------------------
-    # 3. Model downloads
-    # -------------------------------------------------------------------
-    for url, relative_path, token_type in MODEL_DOWNLOADS:
-        logger.info(f"Downloading {url} -> models/{relative_path}/...")
-        command = f'comfy --workspace={comfy_root} model download --url "{url}" --relative-path {relative_path}'
-
-        if token_type == "hf":
-            token = os.environ.get("HF_API_TOKEN")
-            if token:
-                command += f' --set-hf-api-token "{token}"'
-            # else: fine to omit - many HF files (including these) don't require auth
-        elif token_type == "civitai":
-            token = os.environ.get("CIVITAI_API_TOKEN")
-            if not token:
-                logger.warning(
-                    f"Skipping {url} - CIVITAI_API_TOKEN is not set in the environment "
-                    "and this download needs it. Export it and re-run, or download manually."
-                )
+    for url, folder, size in MODELS + ([BASE_MODEL] if args.base else []):
+        filename = url.rsplit("/", 1)[1]
+        # comfy-cli resolves --relative-path against the workspace, not models/.
+        relative = f"models/{folder}"
+        path = workspace / relative / filename
+        if path.exists():
+            if path.stat().st_size == size:
+                print(f"Already downloaded: {relative}/{filename}")
                 continue
-            command += f' --set-civitai-api-token "{token}"'
+            print(f"Incomplete, downloading again: {relative}/{filename}")
+            path.unlink()
+        comfy(workspace, "model", "download", "--url", url, "--relative-path", relative, "--filename", filename)
 
-        run_command_live(command)
+    print("\nDone. (Re)start ComfyUI with: comfy launch\nThen verify with:         python setup_comfyui.py --check")
 
-    # -------------------------------------------------------------------
-    # 4. Launch
-    # -------------------------------------------------------------------
-    logger.info("Launching ComfyUI server...")
-    run_command_live(
-        f"comfy --skip-prompt --workspace={comfy_root} launch -- "
-        "--listen 127.0.0.1 --port 8188"
-    )
+
+def install_training() -> None:
+    def run(*command: str, cwd: Path | None = None) -> None:
+        print("+", " ".join(command), flush=True)
+        subprocess.run(command, check=True, cwd=cwd)
+
+    scripts = TRAINING_HOME / "sd-scripts"
+    venv = TRAINING_HOME / ".venv"
+    python = str(venv / "bin" / "python")
+    TRAINING_HOME.mkdir(parents=True, exist_ok=True)
+    if not scripts.exists():
+        run("git", "clone", "--depth", "1", "--branch", SD_SCRIPTS_VERSION, "-c", "advice.detachedHead=false",
+            SD_SCRIPTS_REPO, str(scripts))
+
+    uv = shutil.which("uv")
+    if not Path(python).exists():
+        run(*([uv, "venv", "--python", "3.12"] if uv else [sys.executable, "-m", "venv"]), str(venv))
+    pip = [uv, "pip", "install", "--python", python] if uv else [python, "-m", "pip", "install"]
+    run(*pip, *TORCH)
+    run(*pip, "-r", "requirements.txt", cwd=scripts)  # it contains "-e .", so cwd matters
+    run(python, "-c", "import torch; assert torch.cuda.is_available(), 'PyTorch cannot see an NVIDIA GPU'")
+    print("\nDone. Training starts by itself when the app is running and the GPU has enough free memory.")
+
+
+def upstream(workflow: dict, node_id: str) -> set[str]:
+    """Nodes that run to produce node_id's output."""
+    seen: set[str] = set()
+    todo = [node_id]
+    while todo:
+        current = todo.pop()
+        if current in seen or current not in workflow:
+            continue
+        seen.add(current)
+        todo += [v[0] for v in workflow[current]["inputs"].values() if isinstance(v, list) and v and isinstance(v[0], str)]
+    return seen
+
+
+def find_problems(object_info: dict) -> list[str]:
+    problems: set[str] = set()
+    for name in APP_WORKFLOWS:
+        workflow = json.loads((HERE / "workflows" / f"{name}.json").read_text(encoding="utf-8"))
+        output = json.loads((HERE / "configs" / f"{name}.json").read_text(encoding="utf-8"))["output_node_id"]
+        runs = upstream(workflow, output)
+        for node_id, node in workflow.items():
+            kind = node["class_type"]
+            if kind not in object_info:
+                problems.add(f"missing node: {kind}")
+                continue
+            spec = object_info[kind].get("input", {})
+            known = {**spec.get("required", {}), **spec.get("optional", {})}
+            for field, value in node["inputs"].items():
+                if not isinstance(value, str) or node_id not in runs or field not in known:
+                    continue
+                if kind == "LoadImage":
+                    continue  # the app uploads its own image and fills this in
+                # Older nodes list choices directly, newer ones under "options".
+                kind_spec = known[field]
+                choices = kind_spec[0]
+                if choices == "COMBO" and len(kind_spec) > 1:
+                    choices = kind_spec[1].get("options", [])
+                if isinstance(choices, list) and value not in choices:
+                    is_model = value.endswith((".safetensors", ".pt", ".pth", ".gguf"))
+                    problems.add(f"missing model: {value} ({kind})" if is_model else f"missing option: {kind} {field} = {value}")
+    return sorted(problems)
+
+
+def find_bad_files(workspace: Path) -> list[str]:
+    """ComfyUI lists a half-downloaded model like any other, then fails to load it."""
+    if not (workspace / "models").is_dir():
+        return []  # installed elsewhere, or on another machine
+    problems = []
+    for url, folder, size in MODELS:
+        path = workspace / "models" / folder / url.rsplit("/", 1)[1]
+        if not path.exists():
+            problems.append(f"missing file: models/{folder}/{path.name}")
+        elif path.stat().st_size != size:
+            problems.append(f"incomplete file: {path} ({path.stat().st_size} of {size} bytes)")
+    return problems
+
+
+def check(url: str, workspace: Path) -> int:
+    try:
+        with urllib.request.urlopen(f"{url.rstrip('/')}/object_info", timeout=30) as response:
+            object_info = json.load(response)
+    except (urllib.error.URLError, TimeoutError) as error:
+        print(f"Can't reach ComfyUI at {url}: {error}. Start it with `comfy launch`.")
+        return 1
+    problems = find_problems(object_info) + find_bad_files(workspace)
+    if problems:
+        problems.append("\nTo fix: run this script without --check, then restart ComfyUI.")
+    print("\n".join(problems) or "OK: every node and model the app needs is available.")
+    return 1 if problems else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--gpu", choices=["nvidia", "amd", "m-series", "cpu"], help="required for a fresh install")
+    parser.add_argument("--workspace", type=Path, default=Path.home() / "comfy" / "ComfyUI", help="default: %(default)s")
+    parser.add_argument("--base", action="store_true", help="also download anima-base-v1.0 (training against Base)")
+    parser.add_argument("--extras", action="store_true", help="also install optional node packs the app doesn't use")
+    parser.add_argument("--training", action="store_true", help="only install the LoRA training tools (Linux, NVIDIA)")
+    parser.add_argument("--check", action="store_true", help="only check a running ComfyUI")
+    parser.add_argument("--url", default="http://127.0.0.1:8188", help="for --check; default: %(default)s")
+    args = parser.parse_args()
+
+    args.workspace = args.workspace.expanduser().resolve()
+    if args.check:
+        return check(args.url, args.workspace)
+    if args.training and sys.platform != "linux":
+        parser.error("LoRA training is only supported on Linux (or WSL2)")
+    if args.gpu is None and not args.training and not (args.workspace / "main.py").exists():
+        parser.error("--gpu is required to install ComfyUI")
+    try:
+        install_training() if args.training else install(args)
+    except FileNotFoundError as error:
+        hint = " - run: pip install comfy-cli" if error.filename == "comfy" else ""
+        print(f"`{error.filename}` not found{hint}", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        print(f"Command failed with exit code {error.returncode}. Fix the error above and re-run.", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -8,6 +8,9 @@ export interface LoraPipelineSlice {
   /** Which character's LoRA is actively being worked on right now, for a simple status indicator - null when the queue is idle. */
   activeLoraTraining: string | null;
   setActiveLoraTraining: (characterId: string | null) => void;
+  /** Short text for the Log button while training waits or runs, e.g. "LoRA 12%". */
+  loraTrainingStatus: string | null;
+  setLoraTrainingStatus: (status: string | null) => void;
 }
 
 export const createLoraPipelineSlice: StateCreator<LoraPipelineSlice> = (set) => ({
@@ -22,4 +25,6 @@ export const createLoraPipelineSlice: StateCreator<LoraPipelineSlice> = (set) =>
     })),
   activeLoraTraining: null,
   setActiveLoraTraining: (characterId) => set({ activeLoraTraining: characterId }),
+  loraTrainingStatus: null,
+  setLoraTrainingStatus: (status) => set({ loraTrainingStatus: status }),
 });

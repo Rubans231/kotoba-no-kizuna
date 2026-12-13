@@ -7,6 +7,8 @@ import type { PullResult } from '../../../lib/gacha';
 import { upsertCompanion, saveProfile } from '../../../lib/db';
 import { defaultRelationshipStats } from '../../../lib/relationship';
 import { checkForNewUnlocks } from '../../../lib/abilityUnlocks';
+import { queueMissingArt } from '../../../lib/artQueue';
+import { SplashArt } from '../../art/components/SplashArt';
 
 const RARITY_COLOR: Record<number, string> = {
   3: '#8ab4f8',
@@ -53,6 +55,7 @@ export function GachaScreen() {
     setLastResults(results);
 
     let refund = 0;
+    const newCharacterIds: string[] = [];
     const newInstances = Object.values(useBoundStore.getState().companions);
 
     for (const result of results) {
@@ -71,12 +74,17 @@ export function GachaScreen() {
           updatedAt: new Date().toISOString(),
         };
         newInstances.push(instance);
+        newCharacterIds.push(result.characterId);
         void upsertCompanion(instance);
       }
     }
 
     if (refund > 0) addGems(refund);
     setCompanions(newInstances);
+
+    // Paint each new companion's splash art (plus her chat scene and sprite)
+    // in the background - the cards below fill in as the images land.
+    if (newCharacterIds.length > 0) queueMissingArt(newCharacterIds, { urgent: true });
 
     const updatedProfile = useBoundStore.getState().profile;
     if (updatedProfile) {
@@ -128,7 +136,7 @@ export function GachaScreen() {
               <div
                 key={`${r.characterId}-${i}`}
                 style={{
-                  width: 110,
+                  width: 150,
                   padding: 12,
                   borderRadius: 10,
                   background: '#1a1a1a',
@@ -138,6 +146,7 @@ export function GachaScreen() {
                 <div style={{ color: RARITY_COLOR[r.rarity] ?? '#fff', fontSize: 12, marginBottom: 4 }}>
                   {'★'.repeat(r.rarity)}
                 </div>
+                <SplashArt characterId={r.characterId} width={124} />
                 <div style={{ fontWeight: 'bold' }}>{persona.displayName}</div>
                 <div style={{ fontSize: 11, color: '#888' }}>{persona.specialty}</div>
                 {r.isDuplicate && (

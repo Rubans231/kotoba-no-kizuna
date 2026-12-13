@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -28,6 +29,12 @@ pub struct WorkflowConfig {
     pub ipadapter_image_node_ids: Vec<String>,
     /// Node ID (a LoadImage) that should receive the I2I source image, if this is an I2I workflow.
     pub input_image_node_id: Option<String>,
+    /// Node ID (an `easy int`) that feeds the latent image width. Only
+    /// needed for workflows that should support a caller-chosen output size
+    /// (banners/splash art are not the default 896x1152 portrait).
+    pub width_node_id: Option<String>,
+    /// Node ID (an `easy int`) that feeds the latent image height.
+    pub height_node_id: Option<String>,
     /// Node ID (the LoraManager loader) whose `loras` list the app replaces
     /// on every generation - cleared for base generations, or set to the
     /// trained character LoRA when one is requested. The node ignores its
@@ -49,15 +56,22 @@ pub struct WorkflowConfig {
     pub output_path_node_id: Option<String>,
 }
 
+static BUNDLED_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Called once at startup with Tauri's resource directory, where the
+/// installer puts the files listed under `bundle.resources`.
+pub fn set_resource_dir(dir: &Path) {
+    let _ = BUNDLED_DIR.set(dir.join("comfyui"));
+}
+
+/// The folder holding configs/, workflows/ and the training script: the
+/// source tree in development (so edits apply without a rebuild), the
+/// bundled copy in an installed app.
 pub fn comfyui_base_dir() -> PathBuf {
-    let candidates = [
-        PathBuf::from("comfyui"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("comfyui"),
-    ];
-    candidates
-        .into_iter()
-        .find(|dir| dir.join("configs").is_dir() || dir.join("workflows").is_dir())
-        .unwrap_or_else(|| PathBuf::from("comfyui"))
+    if cfg!(debug_assertions) {
+        return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("comfyui");
+    }
+    BUNDLED_DIR.get().cloned().unwrap_or_else(|| PathBuf::from("comfyui"))
 }
 
 pub fn default_comfyui_root() -> PathBuf {
@@ -102,6 +116,31 @@ fn load_workflow(config: &WorkflowConfig) -> Result<Value, String> {
 
 fn base_url() -> String {
     std::env::var("COMFYUI_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8188".to_string())
+}
+
+/// Frees ComfyUI's GPU memory (it reloads models on its next job). Does
+/// nothing while it's working or unreachable. Returns whether it was asked.
+pub async fn unload_models_if_idle() -> bool {
+    let client = reqwest::Client::new();
+    let timeout = Duration::from_secs(5);
+    let queue: Value = match client.get(format!("{}/queue", base_url())).timeout(timeout).send().await {
+        Ok(res) => res.json().await.unwrap_or(Value::Null),
+        Err(_) => return false,
+    };
+    let empty = |key: &str| queue[key].as_array().is_some_and(|jobs| jobs.is_empty());
+    if !empty("queue_running") || !empty("queue_pending") {
+        return false;
+    }
+    let asked = client
+        .post(format!("{}/free", base_url()))
+        .json(&json!({ "unload_models": true, "free_memory": true }))
+        .timeout(timeout)
+        .send()
+        .await
+        .is_ok();
+    // It acts on the request from its worker loop, a moment later.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    asked
 }
 
 /// Uploads a local image file to ComfyUI's input directory so a LoadImage
@@ -162,6 +201,12 @@ fn patch_wildcard_node(workflow: &mut Value, node_id: &str, text: &str) {
 fn patch_image_node(workflow: &mut Value, node_id: &str, filename: &str) {
     if let Some(inputs) = workflow.get_mut(node_id).and_then(|n| n.get_mut("inputs")) {
         inputs["image"] = Value::String(filename.to_string());
+    }
+}
+
+fn patch_int_node(workflow: &mut Value, node_id: &str, value: u32) {
+    if let Some(inputs) = workflow.get_mut(node_id).and_then(|n| n.get_mut("inputs")) {
+        inputs["value"] = Value::from(value);
     }
 }
 
@@ -403,7 +448,10 @@ pub struct LoraInjection<'a> {
 /// the configured node count are ignored, fewer are fine (unfilled slots
 /// keep whatever image the workflow file itself already references).
 /// `input_image_path` is the I2I source image. `lora` is optional and only
-/// meaningful once a character has a trained LoRA.
+/// meaningful once a character has a trained LoRA. `size` is an optional
+/// (width, height) override and requires the config to declare
+/// `width_node_id`/`height_node_id`; without it the workflow's own default
+/// size is used.
 pub async fn generate_image(
     kind: &str,
     positive_prompt: &str,
@@ -411,6 +459,7 @@ pub async fn generate_image(
     reference_image_paths: &[String],
     input_image_path: Option<&str>,
     lora: Option<LoraInjection<'_>>,
+    size: Option<(u32, u32)>,
     output_dir: &str,
 ) -> Result<String, String> {
     let config = load_config(kind)?;
@@ -433,6 +482,21 @@ pub async fn generate_image(
     }
     if let Some(node_id) = &config.lora_tag_node_id {
         patch_lora_list(&mut workflow, node_id, lora.map(|l| (l.name, l.weight)));
+    }
+
+    if let Some((width, height)) = size {
+        match (&config.width_node_id, &config.height_node_id) {
+            (Some(width_id), Some(height_id)) => {
+                patch_int_node(&mut workflow, width_id, width);
+                patch_int_node(&mut workflow, height_id, height);
+            }
+            _ => {
+                return Err(format!(
+                    "A custom {width}x{height} size was requested, but comfyui/configs/{kind}.json \
+                     doesn't declare width_node_id/height_node_id"
+                ));
+            }
+        }
     }
 
     sanitize_seed_nodes(&mut workflow);
@@ -551,4 +615,30 @@ pub async fn generate_image(
     tokio::fs::copy(&source_path, &saved_path).await.map_err(|e| format!("Couldn't copy generated image: {e}"))?;
 
     Ok(saved_path.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Renders a sprite through the running ComfyUI and cuts it out:
+    ///   SAM2_MODEL_DIR=... LIVE_OUT=dir cargo test live_comfyui -- --ignored --nocapture
+    /// Set LIVE_REFERENCE to an image to go through the IP-Adapter workflow.
+    #[tokio::test]
+    #[ignore = "needs a running ComfyUI and the SAM2 weights"]
+    async fn live_comfyui() {
+        let out = std::env::var("LIVE_OUT").expect("set LIVE_OUT");
+        let model_dir = PathBuf::from(std::env::var("SAM2_MODEL_DIR").expect("set SAM2_MODEL_DIR"));
+        let references: Vec<String> = std::env::var("LIVE_REFERENCE").into_iter().collect();
+        let kind = if references.is_empty() { "t2i_base" } else { "single_ipa" };
+        let prompt = "1girl, solo, short brown hair, school uniform, upper body, standing, looking at viewer, \
+                      simple background, green background, flat color";
+        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, Some((896, 1152)), &out)
+            .await
+            .unwrap();
+        println!("rendered {image}");
+        let sprite = format!("{image}.sprite.png");
+        crate::ai::cutout::cut_out_character(Path::new(&image), Path::new(&sprite), &model_dir).unwrap();
+        println!("cut out {sprite}");
+    }
 }
