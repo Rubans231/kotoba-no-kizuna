@@ -32,6 +32,7 @@
     "active": true,
     "targets": "all",
     "resources": {
+      "../LICENSE": "LICENSE",
       "comfyui/configs/": "comfyui/configs/",
       "comfyui/workflows/": "comfyui/workflows/",
       "comfyui/train_anima_lora.sh": "comfyui/train_anima_lora.sh"
@@ -45,8 +46,8 @@
     ],
     "category": "Education",
     "shortDescription": "Learn Japanese by chatting with AI companions, offline",
-    "publisher": "Rubans231",
-    "homepage": "https://github.com/Rubans231/kotoba-no-kizuna",
+    "publisher": "Kotoba no Kizuna",
+    "license": "MIT",
     "macOS": {
       "minimumSystemVersion": "14.0",
       "signingIdentity": "-"
