@@ -1,5 +1,7 @@
 # Kotoba no Kizuna
 
+https://github.com/user-attachments/assets/1a09a0ed-b484-4827-8663-206352915135
+
 言葉の絆, "bonds of words". A desktop app for learning Japanese by chatting with AI
 companions. It runs entirely on your machine, against your own local model.
 
