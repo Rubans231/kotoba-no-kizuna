@@ -69,3 +69,7 @@ Tauri 2 (Rust), React 19, TypeScript, Zustand, SQLite, lindera, ONNX Runtime.
 - Seasonal events and outfits
 - Companion expressions and animation
 - Desktop overlay with OCR and clipboard translation
+
+## License
+
+[MIT](LICENSE). Models you download separately have their own licenses.
