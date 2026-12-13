@@ -21,6 +21,7 @@ export function ActivityLogToggle() {
   const logs = useBoundStore((s) => s.logs);
   const clearLogs = useBoundStore((s) => s.clearLogs);
   const activeLoraTraining = useBoundStore((s) => s.activeLoraTraining);
+  const loraTrainingStatus = useBoundStore((s) => s.loraTrainingStatus);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export function ActivityLogToggle() {
         }}
       >
         {open ? 'Hide log' : 'Log'}
-        {activeLoraTraining && !open && ' ●'}
+        {loraTrainingStatus ? ` · ${loraTrainingStatus}` : activeLoraTraining && !open && ' ●'}
       </button>
 
       {open && (

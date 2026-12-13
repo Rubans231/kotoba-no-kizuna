@@ -4,8 +4,8 @@ mod ai;
 mod nlp;
 
 use nlp::analyzer::{NlpAnalyzer, TokenResult};
-use serde::Deserialize;
-use tauri::{Manager, State};
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 struct AppEngine {
@@ -179,11 +179,45 @@ async fn train_character_lora(
     output_dir: Option<String>,
 ) -> Result<String, String> {
     let dataset_dir = lora_dataset_dir(&app_handle, &character_id)?;
-    let resolved_output_dir = output_dir.unwrap_or_else(|| {
-        std::env::var("COMFYUI_LORAS_DIR")
-            .unwrap_or_else(|_| ai::comfyui::default_loras_dir().to_string_lossy().to_string())
-    });
-    ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word).await
+    let resolved_output_dir = output_dir.unwrap_or_else(loras_dir);
+    // The trainer redraws its progress bar constantly; only pass on new steps.
+    let last_step = std::sync::atomic::AtomicU32::new(u32::MAX);
+    ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word, |progress| {
+        if last_step.swap(progress.step, std::sync::atomic::Ordering::Relaxed) != progress.step {
+            let _ = app_handle.emit("lora-training-progress", progress);
+        }
+    })
+    .await
+}
+
+fn loras_dir() -> String {
+    std::env::var("COMFYUI_LORAS_DIR").unwrap_or_else(|_| ai::comfyui::default_loras_dir().to_string_lossy().to_string())
+}
+
+/// The LoRA file training would produce for this trigger word, if it's
+/// already there: restored from a backup, or finished after the app closed.
+#[tauri::command]
+fn find_trained_lora(trigger_word: String) -> Option<String> {
+    let path = std::path::Path::new(&loras_dir()).join(format!("{trigger_word}.safetensors"));
+    path.is_file().then(|| path.to_string_lossy().to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrainingGpuStatus {
+    free_mb: u64,
+    needed_mb: u64,
+}
+
+/// Whether the GPU has room to train. Asks ComfyUI to unload its models
+/// first if it's idle. None means there's nothing to wait for.
+#[tauri::command]
+async fn training_gpu_status() -> Option<TrainingGpuStatus> {
+    let (mut free_mb, needed_mb) = ai::lora_training::gpu_memory().await?;
+    if free_mb < needed_mb && ai::comfyui::unload_models_if_idle().await {
+        free_mb = ai::lora_training::gpu_memory().await?.0;
+    }
+    Some(TrainingGpuStatus { free_mb, needed_mb })
 }
 
 /// Fails fast when the LoRA training script is missing, so the frontend can
@@ -335,7 +369,9 @@ fn main() {
             assemble_lora_dataset,
             train_character_lora,
             lora_training_preflight,
-            lora_file_exists
+            lora_file_exists,
+            find_trained_lora,
+            training_gpu_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

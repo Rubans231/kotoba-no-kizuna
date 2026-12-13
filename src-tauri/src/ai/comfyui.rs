@@ -118,6 +118,31 @@ fn base_url() -> String {
     std::env::var("COMFYUI_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8188".to_string())
 }
 
+/// Frees ComfyUI's GPU memory (it reloads models on its next job). Does
+/// nothing while it's working or unreachable. Returns whether it was asked.
+pub async fn unload_models_if_idle() -> bool {
+    let client = reqwest::Client::new();
+    let timeout = Duration::from_secs(5);
+    let queue: Value = match client.get(format!("{}/queue", base_url())).timeout(timeout).send().await {
+        Ok(res) => res.json().await.unwrap_or(Value::Null),
+        Err(_) => return false,
+    };
+    let empty = |key: &str| queue[key].as_array().is_some_and(|jobs| jobs.is_empty());
+    if !empty("queue_running") || !empty("queue_pending") {
+        return false;
+    }
+    let asked = client
+        .post(format!("{}/free", base_url()))
+        .json(&json!({ "unload_models": true, "free_memory": true }))
+        .timeout(timeout)
+        .send()
+        .await
+        .is_ok();
+    // It acts on the request from its worker loop, a moment later.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    asked
+}
+
 /// Uploads a local image file to ComfyUI's input directory so a LoadImage
 /// node in the workflow can reference it by filename. Returns the filename
 /// ComfyUI assigned (usually the same name, but it may rename on collision).
