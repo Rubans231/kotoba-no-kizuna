@@ -21,6 +21,8 @@ finishes training:
 2. `ipadapter`: her base portrait as a reference image
 3. `prompt`: the text description only
 
+If a LoRA file is missing from disk, the app uses the next source.
+
 ## Sprite cutout
 
 SAM 2.1 separates the character from any background. It runs on the CPU and takes
