@@ -34,9 +34,9 @@ DATASET_DIR="${1:?usage: train_anima_lora.sh <dataset_dir> <output_dir> <trigger
 OUTPUT_DIR="${2:?usage: train_anima_lora.sh <dataset_dir> <output_dir> <trigger_word>}"
 TRIGGER_WORD="${3:?usage: train_anima_lora.sh <dataset_dir> <output_dir> <trigger_word>}"
 
-# --- Locations (env-overridable; defaults match this machine) -----------------
-PYTHON="${KOTOB_PYTHON:-/home/robin/comfy/.venv/bin/python}"
-SD_SCRIPTS_DIR="${KOTOB_SD_SCRIPTS:-/home/robin/comfy/sd-scripts}"
+# --- Locations (env-overridable; defaults match comfyui/README.md) -----------------
+PYTHON="${KOTOB_PYTHON:-$HOME/comfy/.venv/bin/python}"
+SD_SCRIPTS_DIR="${KOTOB_SD_SCRIPTS:-$HOME/comfy/sd-scripts}"
 COMFYUI_ROOT="${COMFYUI_ROOT:-$HOME/comfy/ComfyUI}"
 
 # Trained against Aesthetic (matches inference). To target Base instead, set
