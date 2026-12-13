@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 
 // GBNF grammar constraining the model's output to the exact JSON shape the
 // frontend expects. Local models are much less reliable than hosted ones at
@@ -41,6 +42,119 @@ hex ::= [0-9a-fA-F]
 ws ::= [ \t\n]*
 "#;
 
+// The same two shapes as JSON schemas, for servers without GBNF support
+// (Ollama). Keep them in step with the grammars above. Field order matters:
+// the model writes fields in this order, so a word must precede its meaning.
+// (serde_json's preserve_order feature keeps it.)
+
+fn object_schema(fields: Vec<(&str, Value)>) -> Value {
+    let required: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
+    let properties: Map<String, Value> =
+        fields.iter().map(|(name, schema)| (name.to_string(), schema.clone())).collect();
+    json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
+}
+
+/// Mirrors `english-string`: no Japanese script.
+fn english_schema() -> Value {
+    json!({
+        "type": "string",
+        "pattern": "^[^\"\\\\\\x00-\\x1F\u{3000}-\u{303F}\u{3040}-\u{309F}\u{30A0}-\u{30FF}\u{3400}-\u{4DBF}\u{4E00}-\u{9FFF}\u{FF00}-\u{FFEF}]*$"
+    })
+}
+
+fn reply_schema() -> Value {
+    let text = || json!({ "type": "string" });
+    let delta = || json!({ "type": "integer", "minimum": -99, "maximum": 99 });
+    let vocab_item = object_schema(vec![
+        ("word", text()),
+        ("reading", text()),
+        ("meaning", english_schema()),
+        ("nuance", text()),
+        ("mnemonic", text()),
+        ("related_words", json!({ "type": "array", "items": text() })),
+    ]);
+    object_schema(vec![
+        ("speech", text()),
+        ("translation", english_schema()),
+        ("vocab_introduced", json!({ "type": "array", "items": vocab_item })),
+        (
+            "relationship_delta",
+            object_schema(vec![
+                ("affection", delta()),
+                ("trust", delta()),
+                ("respect", delta()),
+                ("comfort", delta()),
+                ("friendship", delta()),
+                ("study_compatibility", delta()),
+                ("shared_memories", delta()),
+            ]),
+        ),
+    ])
+}
+
+fn character_schema() -> Value {
+    object_schema(vec![
+        ("display_name", json!({ "type": "string" })),
+        ("archetype", json!({ "enum": ["professor", "big_sister", "detective", "idol", "historian"] })),
+        ("specialty", english_schema()),
+        ("personality", english_schema()),
+        ("teaching_philosophy", english_schema()),
+        ("speech_style", english_schema()),
+        ("daily_routine_morning", english_schema()),
+        ("daily_routine_afternoon", english_schema()),
+        ("daily_routine_evening", english_schema()),
+        ("daily_routine_late_night", english_schema()),
+        ("visual_design_prompt", english_schema()),
+        ("visual_tags", english_schema()),
+        ("background_style", json!({ "enum": ["splash", "regular"] })),
+        ("background_scene_prompt", english_schema()),
+    ])
+}
+
+/// One output shape, in both forms a server might understand.
+struct OutputShape {
+    grammar: &'static str,
+    schema: fn() -> Value,
+}
+
+const REPLY: OutputShape = OutputShape { grammar: REPLY_GRAMMAR, schema: reply_schema };
+const CHARACTER: OutputShape = OutputShape { grammar: CHARACTER_GRAMMAR, schema: character_schema };
+
+impl OutputShape {
+    /// The request fields that enforce this shape. Only one form may be
+    /// sent: llama-server rejects requests that contain both.
+    fn constraint(&self, mode: &str) -> Result<Map<String, Value>, String> {
+        let fields = match mode {
+            "" | "grammar" => json!({ "grammar": self.grammar }),
+            "json_schema" => json!({
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": { "name": "output", "strict": true, "schema": (self.schema)() }
+                },
+                // A schema doesn't stop a reasoning model from thinking
+                // first, which can use up max_tokens before any JSON.
+                "reasoning_effort": "none"
+            }),
+            other => {
+                return Err(format!(
+                    "LOCAL_LLM_STRUCTURED_OUTPUT is '{other}' - expected 'grammar' (llama-server) or 'json_schema' (Ollama)"
+                ))
+            }
+        };
+        match fields {
+            Value::Object(map) => Ok(map),
+            _ => unreachable!("both arms build an object"),
+        }
+    }
+}
+
+/// Accepts the base URL with or without the `/v1` that OpenAI-style docs include.
+fn completions_url(base_url: &str) -> String {
+    let base = base_url.trim().trim_end_matches('/');
+    let base = base.strip_suffix("/v1").unwrap_or(base);
+    format!("{base}/v1/chat/completions")
+}
+
 #[derive(Serialize)]
 struct ChatMessage {
     role: String,
@@ -51,9 +165,10 @@ struct ChatMessage {
 struct ChatRequest {
     model: String,
     messages: Vec<ChatMessage>,
-    grammar: String,
     temperature: f32,
     max_tokens: u32,
+    #[serde(flatten)]
+    constraint: Map<String, Value>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -74,8 +189,7 @@ struct ChatCompletionResponse {
 /// Shared HTTP call to a local, OpenAI-compatible chat completions endpoint
 /// (llama-server, Ollama, LM Studio, etc). `messages` is the full message
 /// list (including any system message) - callers build it however suits
-/// them. `grammar` is whichever GBNF grammar constrains this particular
-/// call's output shape.
+/// them. `shape` is the JSON this particular call's output must match.
 ///
 /// Configured via env vars, all optional:
 ///   LOCAL_LLM_BASE_URL - default "http://localhost:8080" (llama-server default)
@@ -83,9 +197,11 @@ struct ChatCompletionResponse {
 ///                         and just uses whatever's loaded; some other
 ///                         servers, e.g. Ollama, require the real model name)
 ///   LOCAL_LLM_API_KEY   - only needed if you started llama-server with --api-key
+///   LOCAL_LLM_STRUCTURED_OUTPUT - "grammar" (default, llama-server) or
+///                         "json_schema" (Ollama, which ignores grammars)
 async fn call_local_llm(
     messages: Vec<ChatMessage>,
-    grammar: &str,
+    shape: &OutputShape,
     temperature: f32,
 ) -> Result<String, String> {
     let base_url = std::env::var("LOCAL_LLM_BASE_URL")
@@ -93,24 +209,27 @@ async fn call_local_llm(
     let model = std::env::var("LOCAL_LLM_MODEL").unwrap_or_else(|_| "local-model".to_string());
     let api_key = std::env::var("LOCAL_LLM_API_KEY").ok();
 
+    let mode = std::env::var("LOCAL_LLM_STRUCTURED_OUTPUT").unwrap_or_default();
+    let constraint = shape.constraint(mode.trim())?;
+
     let client = reqwest::Client::new();
 
     let body = ChatRequest {
         model,
         messages,
-        grammar: grammar.to_string(),
         temperature,
         max_tokens: 1024,
+        constraint,
     };
 
-    let url = format!("{}/v1/chat/completions", base_url.trim_end_matches('/'));
+    let url = completions_url(&base_url);
     let mut req = client.post(&url).json(&body);
     if let Some(key) = api_key {
         req = req.bearer_auth(key);
     }
 
     let res = req.send().await.map_err(|e| {
-        format!("Couldn't reach the local model server at {url}: {e}. Is llama-server running?")
+        format!("Couldn't reach the local model server at {url}: {e}. Is llama-server or Ollama running?")
     })?;
 
     if !res.status().is_success() {
@@ -154,7 +273,7 @@ pub async fn send_message(
         content: user_message.to_string(),
     });
 
-    call_local_llm(messages, REPLY_GRAMMAR, 0.8).await
+    call_local_llm(messages, &REPLY, 0.8).await
 }
 
 /// Generates a brand-new companion persona (for the Random banner / rotating
@@ -174,5 +293,60 @@ pub async fn generate_character(system_prompt: &str) -> Result<String, String> {
         },
     ];
 
-    call_local_llm(messages, CHARACTER_GRAMMAR, 1.05).await
+    call_local_llm(messages, &CHARACTER, 1.05).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_url_works_with_and_without_v1() {
+        let expected = "http://localhost:11434/v1/chat/completions";
+        for base in ["http://localhost:11434", "http://localhost:11434/", "http://localhost:11434/v1", "http://localhost:11434/v1/"] {
+            assert_eq!(completions_url(base), expected);
+        }
+    }
+
+    #[test]
+    fn sends_exactly_one_kind_of_constraint() {
+        let grammar = REPLY.constraint("").unwrap();
+        assert!(grammar.contains_key("grammar") && !grammar.contains_key("response_format"));
+        let schema = REPLY.constraint("json_schema").unwrap();
+        assert!(schema.contains_key("response_format") && !schema.contains_key("grammar"));
+        assert!(REPLY.constraint("yaml").is_err());
+    }
+
+    #[test]
+    fn schemas_have_the_grammars_fields_in_the_same_order() {
+        for shape in [REPLY, CHARACTER] {
+            let schema = (shape.schema)();
+            let root = shape.grammar.lines().find(|l| l.starts_with("root")).unwrap();
+            let in_grammar: Vec<&str> = root.split("\\\"").skip(1).step_by(2).collect();
+            let in_schema: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
+            assert_eq!(in_schema, in_grammar);
+        }
+    }
+
+    /// Both modes against whatever is on LOCAL_LLM_BASE_URL:
+    ///   cargo test live_server -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore = "needs a running local model server"]
+    async fn live_server() {
+        let has_japanese = |v: &Value| v.as_str().unwrap().chars().any(|c| ('\u{3040}'..='\u{9FFF}').contains(&c));
+        for mode in ["grammar", "json_schema"] {
+            std::env::set_var("LOCAL_LLM_STRUCTURED_OUTPUT", mode);
+            let prompt = "You are a Japanese teacher. Reply in JSON: speech in Japanese, translation in English, teach one word.";
+            let reply = send_message(prompt, vec![], "Teach me the word for cat.").await.unwrap();
+            println!("{mode}: {reply}");
+            let reply: Value = serde_json::from_str(&reply).unwrap();
+            assert!(!has_japanese(&reply["translation"]));
+            assert!(reply["relationship_delta"]["shared_memories"].is_i64());
+
+            let concept = generate_character("Invent an original Japanese-teacher character as JSON. One short sentence per field.").await.unwrap();
+            println!("{mode}: {concept}");
+            let concept: Value = serde_json::from_str(&concept).unwrap();
+            assert!(!has_japanese(&concept["personality"]));
+        }
+    }
 }
