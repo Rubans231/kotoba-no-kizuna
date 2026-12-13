@@ -28,17 +28,48 @@ more. llama-server: `-c 8192`. Ollama: `OLLAMA_CONTEXT_LENGTH=8192`.
 
 **Replies are slow**: the model may not fit in VRAM. Use a smaller one.
 
+## Database
+
+**"migration N was previously applied but is missing in the resolved migrations"**: the
+database was last used by a newer version of the app than the one running. Your data is
+intact.
+
+1. Installed app: install the newest release.
+2. From source: check which branch you are on, then switch to the newest one.
+
+   ```bash
+   git branch --show-current
+   git fetch origin
+   git switch main
+   git pull --ff-only origin main
+   ```
+
+   If the newer code isn't merged yet, switch to its branch instead of `main`.
+3. If you just added a migration, check that it is registered in
+   `src-tauri/src/main.rs`.
+
+To start over with an empty database instead, run `./scripts/reset-dev-db.sh`. It keeps
+the old one as a backup.
+
 ## Character art
 
 **"Couldn't reach ComfyUI"**: start it with `comfy launch`, then restart the app.
 If it uses another address, set `COMFYUI_BASE_URL`.
 
-**"ComfyUI rejected the workflow"**: a node or model is missing. With ComfyUI
+**"ComfyUI rejected the workflow"**: a node, option or model is missing. With ComfyUI
 running, list what is missing from `src-tauri/comfyui/`:
 
 ```bash
 python setup_comfyui.py --check
 ```
+
+Then run `python setup_comfyui.py` to install it, and restart ComfyUI.
+
+**"scheduler: 'beta57' not in …"**: install
+[RES4LYF](https://github.com/ClownsharkBatwing/RES4LYF) and restart ComfyUI.
+
+**"The safetensors file is corrupt/incomplete"**: a download was interrupted. Run
+`python setup_comfyui.py`; it downloads incomplete files again.
 
 **Errors mentioning AnimaIPAdapter inputs**: the wrong IP-Adapter pack is
 installed. Remove `comfyui-anima-ipadapter` and install
@@ -65,6 +96,10 @@ bundled script.
 **"only … MiB free on GPU"**: stop the model server and ComfyUI, then restart the
 app. `KOTOB_IGNORE_GPU=1` skips the check.
 
+**"trained LoRA not found"**: the file was deleted, usually by reinstalling ComfyUI. Put
+it back in `ComfyUI/models/loras/` and restart the app. Until then, art uses the
+reference portrait.
+
 **The LoRA doesn't look like the character**: follow
 [Test a LoRA by hand](art-and-lora.md#test-a-lora-by-hand).
 
@@ -80,15 +115,15 @@ xattr -dr com.apple.quarantine "/Applications/kotoba-no-kizuna.app"
 [requirements](install.md#requirements). Upgrade it or
 [build from source](development.md) on it.
 
-**Blank window on Linux**: start with
-`WEBKIT_DISABLE_DMABUF_RENDERER=1 kotoba-no-kizuna`.
+**Blank window or crash at start on Linux**: start the app with
+`GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1`:
+
+```bash
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 kotoba-no-kizuna     # installed
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run tauri dev    # from source
+```
 
 ## Development
-
-**"migration N was previously applied but is missing"**: the database was made by
-a build with more migrations. Switch back to that branch, or delete the database
-and all progress with `./scripts/reset-dev-db.sh`. After adding a migration, check
-that it is registered in `src-tauri/src/main.rs`.
 
 **Buttons do nothing in the browser**: `npm run dev` has no backend. Use
 `npm run tauri dev`.
