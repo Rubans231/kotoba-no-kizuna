@@ -215,7 +215,7 @@
         ]
       },
       "model": [
-        "505",
+        "520",
         0
       ],
       "clip": [
@@ -844,7 +844,7 @@
       "gray_null": false,
       "use_lora": true,
       "model": [
-        "502",
+        "22",
         0
       ],
       "ip_adapter": [
@@ -859,6 +859,22 @@
     "class_type": "AnimaIPAdapterApply",
     "_meta": {
       "title": "Anima IP-Adapter Apply (SigLIP2)"
+    }
+  },
+  "520": {
+    "inputs": {
+      "model_1": [
+        "502",
+        0
+      ],
+      "model_2": [
+        "505",
+        0
+      ]
+    },
+    "class_type": "KotobaCombineReferences",
+    "_meta": {
+      "title": "Combine Anima References"
     }
   }
 }

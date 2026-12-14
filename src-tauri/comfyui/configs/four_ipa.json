@@ -1,5 +1,5 @@
 {
-  "_comment": "Anima-fourIPA.json. Four chained reference images (extra views). Used for visually complex characters' view-profile bootstrapping.",
+  "_comment": "Anima-fourIPA.json. Two to four reference images, joined by the KotobaCombineReferences node. Slots without an image are removed before submitting. Used for everything that draws a character from several references.",
   "workflow_file": "four_ipa.json",
   "positive_prompt_node_id": "24",
   "negative_prompt_node_id": "25",

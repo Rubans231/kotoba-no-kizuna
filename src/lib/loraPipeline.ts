@@ -137,7 +137,7 @@ async function runTrainingSetStage(
   for (let i = alreadyDone.length; i < plan.length; i++) {
     const { framing, promptSuffix } = plan[i];
     log('info', `${persona.displayName}: training image ${i + 1}/${plan.length} (${framing})...`);
-    const path = await generateOne('double_ipa', `${persona.visualDesignPrompt}, ${promptSuffix}`, viewProfilePaths);
+    const path = await generateOne('four_ipa', `${persona.visualDesignPrompt}, ${promptSuffix}`, viewProfilePaths);
     results.push({ path, framing });
     onProgress(results);
   }

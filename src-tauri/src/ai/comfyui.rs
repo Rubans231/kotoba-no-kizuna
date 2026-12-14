@@ -253,6 +253,30 @@ fn patch_lora_list(workflow: &mut Value, node_id: &str, lora: Option<(&str, f32)
     }
 }
 
+/// Removes the LoadImage nodes `unused` and everything that depends on them,
+/// except the node that joins the references (KotobaCombineReferences): its
+/// inputs are optional, so only the link is dropped.
+fn remove_unused_references(workflow: &mut Value, unused: &[String]) {
+    let Some(nodes) = workflow.as_object_mut() else { return };
+    let mut removed: Vec<String> = unused.to_vec();
+    let mut next = 0;
+    while next < removed.len() {
+        let source = removed[next].clone();
+        nodes.shift_remove(&source);
+        for (id, node) in nodes.iter_mut() {
+            let joins = node["class_type"] == "KotobaCombineReferences";
+            let Some(inputs) = node["inputs"].as_object_mut() else { continue };
+            let links_to_source = |value: &Value| value.get(0).and_then(Value::as_str) == Some(source.as_str());
+            if joins {
+                inputs.retain(|_, value| !links_to_source(value));
+            } else if inputs.values().any(links_to_source) && !removed.contains(id) {
+                removed.push(id.clone());
+            }
+        }
+        next += 1;
+    }
+}
+
 /// ComfyUI's seed widgets cap at 2^50 (1125899906842624); a seed above that
 /// fails prompt validation ("bigger than max ... : seed"). Mask generated
 /// seeds down to [0, 2^50) so they always pass.
@@ -445,8 +469,8 @@ pub struct LoraInjection<'a> {
 ///
 /// `reference_image_paths` are IPAdapter identity/background references, in
 /// the same order as the config's `ipadapter_image_node_ids`; extras beyond
-/// the configured node count are ignored, fewer are fine (unfilled slots
-/// keep whatever image the workflow file itself already references).
+/// the configured node count are ignored, and unfilled slots are removed from
+/// the workflow. A workflow with references needs at least one.
 /// `input_image_path` is the I2I source image. `lora` is optional and only
 /// meaningful once a character has a trained LoRA. `size` is an optional
 /// (width, height) override and requires the config to declare
@@ -472,7 +496,12 @@ pub async fn generate_image(
     if let Some(node_id) = &config.negative_prompt_node_id {
         patch_wildcard_node(&mut workflow, node_id, negative_prompt);
     }
-    for (node_id, path) in config.ipadapter_image_node_ids.iter().zip(reference_image_paths) {
+    let reference_slots = &config.ipadapter_image_node_ids;
+    if !reference_slots.is_empty() && reference_image_paths.is_empty() {
+        return Err(format!("The {kind} workflow needs at least one reference image"));
+    }
+    remove_unused_references(&mut workflow, reference_slots.get(reference_image_paths.len()..).unwrap_or_default());
+    for (node_id, path) in reference_slots.iter().zip(reference_image_paths) {
         let filename = upload_image(&client, path).await?;
         patch_image_node(&mut workflow, node_id, &filename);
     }
@@ -534,7 +563,12 @@ pub async fn generate_image(
     if !res.status().is_success() {
         let status = res.status();
         let text = res.text().await.unwrap_or_default();
-        return Err(format!("ComfyUI rejected the workflow ({status}): {text}"));
+        let hint = if text.contains("KotobaCombineReferences") {
+            " - to install this node, run `python setup_comfyui.py` from src-tauri/comfyui and restart ComfyUI"
+        } else {
+            ""
+        };
+        return Err(format!("ComfyUI rejected the workflow ({status}): {text}{hint}"));
     }
 
     let PromptResponse { prompt_id } = res
@@ -620,6 +654,35 @@ pub async fn generate_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every link in the workflow must point to a node that exists.
+    fn dangling_links(workflow: &Value) -> Vec<String> {
+        let nodes = workflow.as_object().unwrap();
+        nodes
+            .iter()
+            .flat_map(|(id, node)| {
+                let inputs = node["inputs"].as_object().unwrap();
+                inputs.iter().map(move |(name, value)| (id, name, value))
+            })
+            .filter(|(_, _, value)| value.as_array().is_some_and(|link| link.len() == 2 && link[0].is_string()))
+            .filter(|(_, _, value)| !nodes.contains_key(value[0].as_str().unwrap()))
+            .map(|(id, name, _)| format!("{id}.{name}"))
+            .collect()
+    }
+
+    #[test]
+    fn removes_unfilled_reference_slots() {
+        let config = load_config("four_ipa").unwrap();
+        for used in 1..=4 {
+            let mut workflow = load_workflow(&config).unwrap();
+            remove_unused_references(&mut workflow, &config.ipadapter_image_node_ids[used..]);
+            assert_eq!(dangling_links(&workflow), Vec::<String>::new());
+            let nodes = workflow.as_object().unwrap().values();
+            let joined = nodes.clone().find(|n| n["class_type"] == "KotobaCombineReferences").unwrap();
+            assert_eq!(joined["inputs"].as_object().unwrap().len(), used);
+            assert_eq!(nodes.filter(|n| n["class_type"] == "AnimaIPAdapterApply").count(), used);
+        }
+    }
 
     /// Renders a sprite through the running ComfyUI and cuts it out:
     ///   SAM2_MODEL_DIR=... LIVE_OUT=dir cargo test live_comfyui -- --ignored --nocapture

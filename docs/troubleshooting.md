@@ -65,6 +65,9 @@ python setup_comfyui.py --check
 
 Then run `python setup_comfyui.py` to install it, and restart ComfyUI.
 
+**Errors mentioning KotobaCombineReferences**: run `python setup_comfyui.py` to copy the
+app's own node into ComfyUI, then restart ComfyUI.
+
 **"Node 'Anima IP-Adapter Loader (SigLIP2)' not found"**: install the IP-Adapter pack,
 its model and SigLIP2 by running `python setup_comfyui.py`, then restart ComfyUI and the
 app.

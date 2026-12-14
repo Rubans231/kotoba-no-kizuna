@@ -134,6 +134,10 @@ comfy node install https://github.com/LuciferTC9527/ComfyUI-Anima_IP-Adapter
 > Do not install `Wenaka2004/comfyui-anima-ipadapter`. Its nodes have the same
 > names but different inputs, and the workflows fail with it.
 
+One more node ships with this project, because the IP-Adapter pack can only use one
+reference image at a time. Copy `custom_nodes/kotoba-references` from this folder to
+`ComfyUI/custom_nodes/`. `setup_comfyui.py` does this, and updates it when run again.
+
 Optional packs, not used by the app: `ComfyUI-GGUF`,
 `ComfyUI_Comfyroll_CustomNodes`, `ComfyUI-Danbooru-Gallery`, and
 `comfyui_ultimatesdupscale` (for `t2i_upscale.json`).
@@ -218,8 +222,8 @@ set `KOHYA_TRAIN_SCRIPT`.
 |---|---|---|
 | `t2i_base` | First portrait, chat scenes, all LoRA generation | Yes |
 | `single_ipa` | One reference image | Yes |
-| `double_ipa` | Two reference images | Yes |
-| `four_ipa` | Four reference images | Supported, not scheduled |
+| `four_ipa` | Two to four reference images | Yes |
+| `double_ipa` | Two reference images | No, manual use |
 | `i2i` | Image to image | Supported, not scheduled |
 | `t2i_upscale` | Upscaling | No, manual use |
 | `regional` | Regional prompting | No, manual use |
