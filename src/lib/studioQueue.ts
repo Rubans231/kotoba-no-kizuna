@@ -1,6 +1,7 @@
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { StudioState } from '../core/types/studio';
+import { hasBuiltInArt } from '../data/companionArt';
 import { resolvePersona } from './personaResolver';
 import { referenceWorkflow, renderImage } from './renderImage';
 import { getStudioState, lookOf, newStudioState, patchStudioState, saveStudioState } from './studioState';
@@ -21,7 +22,7 @@ function nextCharacter(): { persona: CompanionPersona; state: StudioState } | nu
   let withTrainingSet: { persona: CompanionPersona; state: StudioState } | null = null;
   for (const { characterId } of Object.values(companions)) {
     const persona = resolvePersona(characterId, proceduralCharacters);
-    if (!persona) continue;
+    if (!persona || hasBuiltInArt(characterId)) continue;
     let state = getStudioState(characterId);
     if (!state) {
       state = newStudioState(persona);

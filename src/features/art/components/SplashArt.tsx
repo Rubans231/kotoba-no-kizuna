@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
+import { builtInArt } from '../../../data/companionArt';
 import { artSrc } from '../../../lib/artUrl';
 import { openStudio } from '../../../lib/studioActions';
 import { needsReview } from '../../../core/types/studio';
@@ -24,7 +25,7 @@ export function SplashArt({ characterId, width }: SplashArtProps) {
   const studio = useBoundStore((s) => s.studioStates[characterId]);
   const drawing = painting || (studio !== undefined && studio.stage !== 'ready' && !studio.errorMessage);
 
-  const src = artSrc(art?.splashImagePath ?? studio?.baseImagePath);
+  const src = builtInArt(characterId)?.splash ?? artSrc(art?.splashImagePath ?? studio?.baseImagePath);
   const height = Math.round((width * SPLASH_SIZE.height) / SPLASH_SIZE.width);
 
   if (!src) {
@@ -36,7 +37,7 @@ export function SplashArt({ characterId, width }: SplashArtProps) {
           height,
           borderRadius: 8,
           background: 'repeating-linear-gradient(135deg, #1c1c1c, #1c1c1c 8px, #202020 8px, #202020 16px)',
-          color: '#666',
+          color: 'var(--muted)',
           fontSize: 11,
           display: 'flex',
           alignItems: 'center',
@@ -67,9 +68,9 @@ export function SplashArt({ characterId, width }: SplashArtProps) {
             margin: '0 auto 8px',
             padding: '4px 10px',
             borderRadius: 6,
-            border: '1px solid #ffd166',
+            border: '1px solid var(--gold)',
             background: 'transparent',
-            color: '#ffd166',
+            color: 'var(--gold)',
             fontSize: 11,
             cursor: 'pointer',
           }}

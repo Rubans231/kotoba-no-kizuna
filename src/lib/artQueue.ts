@@ -1,6 +1,7 @@
 import { useBoundStore } from '../store/useBoundStore';
 import { artSourceRank } from '../core/types/characterArt';
 import type { ArtSource } from '../core/types/characterArt';
+import { hasBuiltInArt } from '../data/companionArt';
 import { resolvePersona } from './personaResolver';
 import { generateChatScene, generateSplash, generateSprite } from './characterArt';
 import { isTrainingActive, waitForTrainingIdle } from './gpuGate';
@@ -34,8 +35,10 @@ function log(level: 'info' | 'success' | 'error', message: string): void {
  * that was drawn before a better source existed (see resolveArtIdentity). The
  * scene has no character in it, so it's generated once and never upgraded; the
  * others wait until the player has approved her images in the Studio tab.
+ * Built-in companions come with their art.
  */
 function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
+  if (hasBuiltInArt(characterId)) return [];
   const { characterArt, studioStates, settings } = useBoundStore.getState();
   const art = characterArt[characterId];
   const studio = studioStates[characterId];

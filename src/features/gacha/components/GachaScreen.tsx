@@ -7,14 +7,12 @@ import type { PullResult } from '../../../lib/gacha';
 import { upsertCompanion, saveProfile } from '../../../lib/db';
 import { defaultRelationshipStats } from '../../../lib/relationship';
 import { checkForNewUnlocks } from '../../../lib/abilityUnlocks';
-import { queueMissingArt } from '../../../lib/artQueue';
-import { processStudio } from '../../../lib/studioQueue';
 import { SplashArt } from '../../art/components/SplashArt';
 
 const RARITY_COLOR: Record<number, string> = {
   3: '#8ab4f8',
   4: '#d19cff',
-  5: '#ffd166',
+  5: 'var(--gold)',
 };
 
 export function GachaScreen() {
@@ -57,7 +55,6 @@ export function GachaScreen() {
     setLastResults(results);
 
     let refund = 0;
-    const newCharacterIds: string[] = [];
     const newInstances = Object.values(useBoundStore.getState().companions);
 
     for (const result of results) {
@@ -76,7 +73,6 @@ export function GachaScreen() {
           updatedAt: new Date().toISOString(),
         };
         newInstances.push(instance);
-        newCharacterIds.push(result.characterId);
         void upsertCompanion(instance);
       }
     }
@@ -84,13 +80,6 @@ export function GachaScreen() {
     if (refund > 0) addGems(refund);
     addShards(results.reduce((sum, result) => sum + result.shards, 0));
     setCompanions(newInstances);
-
-    // Draw each new companion's design for the player to review, and her chat
-    // scene. Her other art follows once she is approved.
-    if (newCharacterIds.length > 0) {
-      void processStudio();
-      queueMissingArt(newCharacterIds);
-    }
 
     const updatedProfile = useBoundStore.getState().profile;
     if (updatedProfile) {
@@ -108,8 +97,8 @@ export function GachaScreen() {
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', padding: 24, textAlign: 'center' }}>
       <h2 style={{ marginTop: 0 }}>{STANDARD_BANNER.title}</h2>
-      <div style={{ color: '#ffd166', marginBottom: 16 }}>{profile?.gems ?? 0} gems</div>
-      <div style={{ color: '#888', fontSize: 13, marginBottom: 20 }}>
+      <div style={{ color: 'var(--gold)', marginBottom: 16 }}>{profile?.gems ?? 0} gems</div>
+      <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 20 }}>
         {Math.round(STANDARD_BANNER.rates[5] * 100)}% five-star &middot;{' '}
         {Math.round(STANDARD_BANNER.rates[4] * 100)}% four-star &middot;{' '}
         {Math.round(STANDARD_BANNER.rates[3] * 100)}% three-star &middot; pity at{' '}
@@ -125,19 +114,19 @@ export function GachaScreen() {
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 24 }}>
         <button
           onClick={() => runPulls(1)}
-          style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: '#007acc', color: '#fff', cursor: 'pointer' }}
+          style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: 'var(--accent-strong)', color: '#fff', cursor: 'pointer' }}
         >
           Summon x1 ({STANDARD_BANNER.costPerPull})
         </button>
         <button
           onClick={() => runPulls(10)}
-          style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: '#007acc', color: '#fff', cursor: 'pointer' }}
+          style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: 'var(--accent-strong)', color: '#fff', cursor: 'pointer' }}
         >
           Summon x10 ({STANDARD_BANNER.costPerPull * 10})
         </button>
       </div>
 
-      {error && <div style={{ color: '#ff6b6b', marginBottom: 16 }}>{error}</div>}
+      {error && <div style={{ color: 'var(--danger)', marginBottom: 16 }}>{error}</div>}
 
       {lastResults && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
@@ -150,8 +139,8 @@ export function GachaScreen() {
                   width: 150,
                   padding: 12,
                   borderRadius: 10,
-                  background: '#1a1a1a',
-                  border: `1px solid ${RARITY_COLOR[r.rarity] ?? '#444'}`,
+                  background: 'var(--surface)',
+                  border: `1px solid ${RARITY_COLOR[r.rarity] ?? 'var(--border)'}`,
                 }}
               >
                 <div style={{ color: RARITY_COLOR[r.rarity] ?? '#fff', fontSize: 12, marginBottom: 4 }}>
@@ -159,10 +148,10 @@ export function GachaScreen() {
                 </div>
                 <SplashArt characterId={r.characterId} width={124} />
                 <div style={{ fontWeight: 'bold' }}>{persona.displayName}</div>
-                <div style={{ fontSize: 11, color: '#888' }}>{persona.specialty}</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{persona.specialty}</div>
                 <div style={{ fontSize: 11, color: '#8ab4f8', marginTop: 4 }}>+{r.shards} shards</div>
                 {r.isDuplicate && (
-                  <div style={{ fontSize: 11, color: '#ffd166', marginTop: 4 }}>
+                  <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 4 }}>
                     Dupe (+{Math.round(STANDARD_BANNER.costPerPull * DUPLICATE_REFUND_RATE)}g)
                   </div>
                 )}
@@ -178,7 +167,7 @@ export function GachaScreen() {
                       padding: '4px 0',
                       borderRadius: 6,
                       border: 'none',
-                      background: '#007acc',
+                      background: 'var(--accent-strong)',
                       color: '#fff',
                       fontSize: 11,
                       cursor: 'pointer',

@@ -21,7 +21,7 @@ import { queueMissingArt } from '../../../lib/artQueue';
 import { processStudio } from '../../../lib/studioQueue';
 import { SplashArt } from '../../art/components/SplashArt';
 
-const RARITY_COLOR: Record<number, string> = { 3: '#8ab4f8', 4: '#d19cff', 5: '#ffd166' };
+const RARITY_COLOR: Record<number, string> = { 3: '#8ab4f8', 4: '#d19cff', 5: 'var(--gold)' };
 
 export function RandomBannerScreen() {
   const profile = useBoundStore((s) => s.profile);
@@ -143,13 +143,13 @@ export function RandomBannerScreen() {
         <h2 style={{ margin: 0, fontSize: 18 }}>Random Banner</h2>
         <div style={{ color: '#8ab4f8' }}>{profile?.shards ?? 0} shards</div>
       </div>
-      <div style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+      <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
         One in six chance to hit. If you do, 68% three-star / 25% four-star / 7% five-star. Every
         hit invents a brand-new character no one else will have.
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <span style={{ fontSize: 13, color: rosterFull ? '#ff6b6b' : '#888' }}>
+        <span style={{ fontSize: 13, color: rosterFull ? 'var(--danger)' : 'var(--muted)' }}>
           Roster: {rosterCount}/{RANDOM_BANNER_CONFIG.rosterCap}
         </span>
         <button
@@ -159,7 +159,7 @@ export function RandomBannerScreen() {
             padding: '10px 20px',
             borderRadius: 8,
             border: 'none',
-            background: isPulling || rosterFull ? '#333' : '#007acc',
+            background: isPulling || rosterFull ? 'var(--border)' : 'var(--accent-strong)',
             color: '#fff',
             cursor: isPulling || rosterFull ? 'default' : 'pointer',
           }}
@@ -168,7 +168,7 @@ export function RandomBannerScreen() {
         </button>
       </div>
 
-      {error && <div style={{ color: '#ff6b6b', marginBottom: 16, fontSize: 13 }}>{error}</div>}
+      {error && <div style={{ color: 'var(--danger)', marginBottom: 16, fontSize: 13 }}>{error}</div>}
 
       {lastResult && (
         <div
@@ -176,8 +176,8 @@ export function RandomBannerScreen() {
             marginBottom: 20,
             padding: 14,
             borderRadius: 10,
-            background: '#1a1a1a',
-            border: `1px solid ${lastResult.hit ? (RARITY_COLOR[lastResult.rarity] ?? '#444') : '#444'}`,
+            background: 'var(--surface)',
+            border: `1px solid ${lastResult.hit ? (RARITY_COLOR[lastResult.rarity] ?? 'var(--border)') : 'var(--border)'}`,
             textAlign: 'center',
           }}
         >
@@ -192,14 +192,14 @@ export function RandomBannerScreen() {
               </div>
             </>
           ) : (
-            <div style={{ color: '#888' }}>Click. Nothing this time.</div>
+            <div style={{ color: 'var(--muted)' }}>Click. Nothing this time.</div>
           )}
         </div>
       )}
 
       {randomInstances.length > 0 && (
         <>
-          <h3 style={{ fontSize: 14, color: '#aaa', marginBottom: 8 }}>Your random roster</h3>
+          <h3 style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 8 }}>Your random roster</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {randomInstances.map((instance) => {
               const persona = proceduralCharacters[instance.characterId];
@@ -208,8 +208,8 @@ export function RandomBannerScreen() {
                 <div
                   key={instance.instanceId}
                   style={{
-                    background: '#1a1a1a',
-                    border: `1px solid ${RARITY_COLOR[persona.rarity] ?? '#333'}`,
+                    background: 'var(--surface)',
+                    border: `1px solid ${RARITY_COLOR[persona.rarity] ?? 'var(--border)'}`,
                     borderRadius: 10,
                     padding: 12,
                     display: 'flex',
@@ -222,7 +222,7 @@ export function RandomBannerScreen() {
                       {'★'.repeat(persona.rarity)}
                     </div>
                     <strong>{persona.displayName}</strong>
-                    <span style={{ marginLeft: 6, color: '#888', fontSize: 12 }}>{persona.specialty}</span>
+                    <span style={{ marginLeft: 6, color: 'var(--muted)', fontSize: 12 }}>{persona.specialty}</span>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button
@@ -232,9 +232,9 @@ export function RandomBannerScreen() {
                       style={{
                         padding: '5px 10px',
                         borderRadius: 6,
-                        border: '1px solid #ffd166',
+                        border: '1px solid var(--gold)',
                         background: 'transparent',
-                        color: '#ffd166',
+                        color: 'var(--gold)',
                         fontSize: 12,
                         cursor: wagerInProgress ? 'default' : 'pointer',
                       }}
@@ -246,9 +246,9 @@ export function RandomBannerScreen() {
                       style={{
                         padding: '5px 10px',
                         borderRadius: 6,
-                        border: '1px solid #444',
+                        border: '1px solid var(--border)',
                         background: 'transparent',
-                        color: '#888',
+                        color: 'var(--muted)',
                         fontSize: 12,
                         cursor: 'pointer',
                       }}

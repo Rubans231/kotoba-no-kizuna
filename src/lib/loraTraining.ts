@@ -7,13 +7,14 @@ import type { AppSettings } from '../core/types/settings';
 import { saveSettings } from './db';
 import { lookOf, patchStudioState } from './studioState';
 import { runTrainingExclusive } from './gpuGate';
+import { hasBuiltInArt } from '../data/companionArt';
 import { resolvePersona } from './personaResolver';
 import { queueMissingArt } from './artQueue';
 import { loraNameFromPath, renderImage } from './renderImage';
 
 /**
- * Experimental, off by default: trains a LoRA for every owned companion whose
- * training images are approved, one at a time. Pausing saves the progress and
+ * Experimental, off by default: trains a LoRA for every generated companion
+ * whose training images are approved, one at a time. Pausing saves the progress and
  * frees the GPU; see lora_training.rs for how.
  */
 
@@ -221,6 +222,7 @@ function nextToTrain(): { persona: CompanionPersona; state: StudioState } | null
   for (const { characterId } of Object.values(companions)) {
     const state = studioStates[characterId];
     const persona = resolvePersona(characterId, proceduralCharacters);
+    if (hasBuiltInArt(characterId)) continue;
     if (persona && state?.stage === 'ready' && !state.loraPath && !state.errorMessage) return { persona, state };
   }
   return null;

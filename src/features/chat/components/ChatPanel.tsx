@@ -6,7 +6,7 @@ import type { VocabIntroduced } from '../../../core/types/companion';
 import { getCurrentActivity } from '../../../lib/companionStatus';
 import { overallBondLevel } from '../../../lib/relationship';
 import { RelationshipBars } from './RelationshipBars';
-import { artSrc } from '../../../lib/artUrl';
+import { useCompanionArt } from '../../../lib/useCompanionArt';
 import './chatStage.css';
 
 interface ChatPanelProps {
@@ -42,14 +42,14 @@ function VocabCallout({ items }: { items: VocabIntroduced[] }) {
         <div key={i} style={{ marginBottom: i < items.length - 1 ? 8 : 0 }}>
           <div>
             <strong>{v.word}</strong>
-            <span style={{ color: '#999' }}> ({v.reading})</span> — {v.meaning}
+            <span style={{ color: 'var(--muted)' }}> ({v.reading})</span> — {v.meaning}
           </div>
-          {v.nuance && <div style={{ color: '#bbb', marginTop: 2 }}>{v.nuance}</div>}
+          {v.nuance && <div style={{ color: 'var(--text-2)', marginTop: 2 }}>{v.nuance}</div>}
           {v.mnemonic && (
-            <div style={{ color: '#ffd166', marginTop: 2 }}>💡 {v.mnemonic}</div>
+            <div style={{ color: 'var(--gold)', marginTop: 2 }}>💡 {v.mnemonic}</div>
           )}
           {v.related_words.length > 0 && (
-            <div style={{ color: '#888', marginTop: 2 }}>
+            <div style={{ color: 'var(--muted)', marginTop: 2 }}>
               Related: {v.related_words.join(', ')}
             </div>
           )}
@@ -69,10 +69,8 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
   const { sendMessage, isSending, error } = useCompanionChat(instanceId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Generated art for this companion (see lib/artQueue.ts) - all optional.
-  const art = useBoundStore((s) => s.characterArt[instance?.characterId ?? '']);
-  const backgroundSrc = artSrc(art?.chatBackgroundImagePath);
-  const spriteSrc = artSrc(art?.spriteImagePath);
+  // All optional: a generated companion may not have any yet.
+  const { scene: backgroundSrc, sprite: spriteSrc } = useCompanionArt(instance?.characterId ?? '');
 
   // Sprite "talks" (a short bounce) when a new companion message lands. The
   // first run for a conversation only records the last message id, so
@@ -103,8 +101,8 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
     messagesEndRef.current?.scrollIntoView({ block: 'end' });
   }, [instanceId, messages.length]);
 
-  if (!instance) return <div style={{ padding: 24, color: '#888' }}>Loading companion...</div>;
-  if (!persona) return <div style={{ padding: 24, color: '#888' }}>Loading persona...</div>;
+  if (!instance) return <div style={{ padding: 24, color: 'var(--muted)' }}>Loading companion...</div>;
+  if (!persona) return <div style={{ padding: 24, color: 'var(--muted)' }}>Loading persona...</div>;
 
   const handleSend = async () => {
     if (!draft.trim() || isSending) return;
@@ -141,7 +139,7 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
             padding: '12px 16px',
             background: 'transparent',
             border: 'none',
-            borderBottom: '1px solid #333',
+            borderBottom: '1px solid var(--border)',
             color: 'inherit',
             cursor: 'pointer',
             width: '100%',
@@ -150,11 +148,11 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
         >
           <div>
             <strong>{persona.displayName}</strong>
-            <span style={{ marginLeft: 8, color: '#888', fontSize: 13 }}>
+            <span style={{ marginLeft: 8, color: 'var(--muted)', fontSize: 13 }}>
               {persona.specialty} · Bond Lv.{overallBondLevel(instance.relationshipStats)}
             </span>
           </div>
-          <div style={{ color: '#666', fontSize: 12, marginTop: 3, fontStyle: 'italic' }}>
+          <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 3, fontStyle: 'italic' }}>
             {getCurrentActivity(persona.dailyRoutine)}
           </div>
         </button>
@@ -177,7 +175,7 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
           }}
         >
           {messages.length === 0 && (
-            <div style={{ color: '#666', fontStyle: 'italic' }}>
+            <div style={{ color: 'var(--muted)', fontStyle: 'italic' }}>
               Say hello to {persona.displayName} to start your first lesson.
             </div>
           )}
@@ -186,7 +184,7 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
               <div
                 style={{
                   alignSelf: m.sender === 'player' ? 'flex-end' : 'flex-start',
-                  background: m.sender === 'player' ? '#007acc' : '#2a2a2a',
+                  background: m.sender === 'player' ? 'var(--accent-strong)' : 'var(--surface-2)',
                   color: '#fff',
                   padding: '8px 12px',
                   borderRadius: 12,
@@ -199,16 +197,16 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
             </div>
           ))}
           {isSending && (
-            <div style={{ color: '#888', fontStyle: 'italic' }}>
+            <div style={{ color: 'var(--muted)', fontStyle: 'italic' }}>
               {persona.displayName} is typing...
             </div>
           )}
           <div ref={messagesEndRef} />
         </div>
 
-        {error && <div style={{ color: '#ff6b6b', padding: '0 16px 8px', flexShrink: 0 }}>{error}</div>}
+        {error && <div style={{ color: 'var(--danger)', padding: '0 16px 8px', flexShrink: 0 }}>{error}</div>}
 
-        <div style={{ display: 'flex', gap: 8, padding: 16, borderTop: '1px solid #333', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 8, padding: 16, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
           <input
             value={draft}
             onChange={(e) => setDraft(instanceId, e.target.value)}
@@ -218,8 +216,8 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
               flex: 1,
               padding: 10,
               borderRadius: 8,
-              border: '1px solid #444',
-              background: '#1a1a1a',
+              border: '1px solid var(--border)',
+              background: 'var(--surface)',
               color: '#fff',
             }}
           />
@@ -229,7 +227,7 @@ export function ChatPanel({ instanceId }: ChatPanelProps) {
             style={{
               padding: '10px 18px',
               borderRadius: 8,
-              background: '#007acc',
+              background: 'var(--accent-strong)',
               color: '#fff',
               border: 'none',
               cursor: isSending ? 'default' : 'pointer',

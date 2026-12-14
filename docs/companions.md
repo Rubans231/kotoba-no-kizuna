@@ -4,6 +4,8 @@
 
 A new profile owns Rin. The others come from [banners](banners.md).
 
+They come with their art, in `public/characters/`, and never need ComfyUI or a LoRA.
+
 | Name | ID | Rarity | Teaches |
 |---|---|---|---|
 | Rin | `rin_slang` | ★3 | Slang and internet culture |
@@ -40,5 +42,8 @@ copy with its own relationship stats, outfit and voice lines.
 
 ## Add a built-in companion
 
-1. Add the persona to `src/data/companions.ts`.
-2. Add its ID to the banner roster in `src/data/gachaBanner.ts`.
+1. Add the persona to `src/data/companions.ts`, and what she says around studying to
+   `src/data/buddyLines.ts`.
+2. Put `splash`, `sprite`, `scene` and `avatar` (`.webp`) in `public/characters/<id>/` and add
+   her ID to `src/data/companionArt.ts`.
+3. Add its ID to the banner roster in `src/data/gachaBanner.ts`.

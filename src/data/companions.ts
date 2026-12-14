@@ -51,7 +51,7 @@ export const COMPANIONS: Record<string, CompanionPersona> = {
       'short hair, orange hair, messy hair, hair streak, grin, one eye closed, oversized hoodie, off-shoulder, graphic tee, fingerless gloves, holding phone',
     backgroundStyle: 'splash',
     backgroundScenePrompt:
-      'A messy, cozy bedroom at night lit by monitor glow and string lights, gaming setup with scattered energy drink cans, energetic chaotic-but-comfortable atmosphere, no characters in frame, background art only.',
+      'A messy, cozy bedroom at night lit by monitor glow and string lights, gaming setup with mugs and snack bowls, energetic chaotic-but-comfortable atmosphere, no characters in frame, background art only.',
   },
   yui_kanji: {
     characterId: 'yui_kanji',

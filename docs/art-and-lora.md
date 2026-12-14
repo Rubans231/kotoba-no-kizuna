@@ -1,6 +1,8 @@
 # Character art
 
-What the app generates with ComfyUI, and when. To set it up, see
+What the app generates with ComfyUI for companions from the
+[Random banner](banners.md#random-banner), and when. The built-in companions come with their
+art. To set it up, see
 [ComfyUI setup](../src-tauri/comfyui/README.md).
 
 ## Images
@@ -85,6 +87,11 @@ wagered stay there too. Nothing is deleted from disk; a companion takes about 40
 about 1 MB for each change.
 
 ## LoRA training (experimental)
+
+Worth it mainly for full scenes. In a comparison on Aoi, four reference images matched her
+training images as well as a LoRA did (similarity 0.94 and 0.93; 0.91 from the description
+alone), but the LoRA drew better backgrounds. A LoRA needs the description too: with only the
+trigger word, hair and eye colours are lost.
 
 Off by default. Turn it on in **Settings → Character art**. It trains one companion at a
 time from her approved images. Changing the images afterwards discards the LoRA.

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { COMPANIONS } from '../../../data/companions';
+import { hasBuiltInArt } from '../../../data/companionArt';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { artSrc } from '../../../lib/artUrl';
 import { resolvePersona } from '../../../lib/personaResolver';
@@ -50,10 +51,10 @@ function Profile({ persona, state, owned }: { persona: CompanionPersona; state: 
     <section className="card">
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <h3 style={{ margin: 0 }}>
-          {persona.displayName} <span style={{ color: '#ffd166' }}>{'★'.repeat(persona.rarity)}</span>
+          {persona.displayName} <span style={{ color: 'var(--gold)' }}>{'★'.repeat(persona.rarity)}</span>
           {!owned && <span className="muted"> · no longer with you</span>}
         </h3>
-        {owned && state && (
+        {owned && state && !hasBuiltInArt(persona.characterId) && (
           <button className="btn btn--small" onClick={() => openStudio(persona.characterId)}>
             Open in Studio
           </button>

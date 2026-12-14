@@ -1,5 +1,6 @@
 import { useBoundStore } from '../../../store/useBoundStore';
 import { artSrc } from '../../../lib/artUrl';
+import { hasBuiltInArt } from '../../../data/companionArt';
 import { resolvePersona, usePersona } from '../../../lib/personaResolver';
 import { approveDesign, editDesign, reopenSet, retryStudio, stopDrawingSet } from '../../../lib/studioActions';
 import { lookOf, referenceImages } from '../../../lib/studioState';
@@ -131,7 +132,8 @@ export function StudioPanel() {
   const chosen = useBoundStore((s) => s.studioCharacterId);
   const trainingHasGpu = useBoundStore((s) => s.activeLoraTraining !== null && s.loraTrainingStatus !== null);
 
-  const ids = Object.values(companions).map((c) => c.characterId);
+  // The built-in ones come with their art.
+  const ids = Object.values(companions).map((c) => c.characterId).filter((id) => !hasBuiltInArt(id));
   const current = chosen && ids.includes(chosen) ? chosen : (ids.find((id) => needsReview(studioStates[id])) ?? ids[0] ?? '');
   const persona = usePersona(current);
   const state = studioStates[current];
@@ -146,12 +148,18 @@ export function StudioPanel() {
             <button key={id} className={`btn ${id === current ? 'btn--primary' : ''}`} onClick={() => setStudioCharacterId(id)}>
               {resolvePersona(id, proceduralCharacters)?.displayName ?? id}
               <span style={{ opacity: 0.7 }}> · {stage ? STAGE_LABELS[stage] : 'queued'}</span>
-              {needsReview(studioStates[id]) && <span style={{ color: '#ffd166' }}> ●</span>}
+              {needsReview(studioStates[id]) && <span style={{ color: 'var(--gold)' }}> ●</span>}
             </button>
           );
         })}
       </div>
-      {trainingHasGpu && (
+      {ids.length === 0 && (
+        <p className="muted">
+          This is where you decide how companions from the Random banner look. You have none yet. The built-in companions come
+          with their art.
+        </p>
+      )}
+      {trainingHasGpu && ids.length > 0 && (
         <p className="muted" style={{ marginBottom: 12 }}>
           LoRA training is using the GPU. Pause it to draw images now; otherwise they are drawn when it is done.
         </p>
