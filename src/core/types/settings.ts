@@ -41,6 +41,8 @@ export interface AppSettings {
   network: NetworkSettings;
   chatView: ChatViewSettings;
   engines: EngineSettings;
+  /** Tell the player what happened elsewhere, in the corner. Errors always show. */
+  notifications: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -56,4 +58,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
   // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
   engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5 } },
+  notifications: true,
 };

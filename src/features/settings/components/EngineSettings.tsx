@@ -3,6 +3,7 @@ import { useBoundStore } from '../../../store/useBoundStore';
 import type { EngineName, EngineStatus } from '../../../core/types/engine';
 import { changeEngineSettings, refreshEngines, stopEngine } from '../../../lib/engines';
 import { NumberInput } from './NumberInput';
+import { Toggle } from './Toggle';
 import '../../../panels.css';
 
 const ENGINES: { engine: EngineName; name: string; use: string }[] = [
@@ -35,16 +36,12 @@ export function EngineOptions() {
   return (
     <section className="card">
       <h3>Engines</h3>
-      <label className="setting">
-        <span>
-          Start and stop them as needed
-          <small>
-            Each starts when something needs it and stops after a while without work, or when another one needs the memory. Off: the app only
-            uses what you start yourself. It never stops something you started.
-          </small>
-        </span>
-        <input type="checkbox" checked={manage} onChange={(e) => changeEngineSettings({ manage: e.target.checked })} />
-      </label>
+      <Toggle
+        label="Start and stop them as needed"
+        hint="Each starts when something needs it and stops after a while without work, or when another one needs the memory. Off: the app only uses what you start yourself. It never stops something you started."
+        checked={manage}
+        onChange={(checked) => changeEngineSettings({ manage: checked })}
+      />
       {ENGINES.map(({ engine, name, use }) => {
         const status = engines[engine];
         return (

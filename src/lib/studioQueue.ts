@@ -2,6 +2,7 @@ import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { StudioState } from '../core/types/studio';
 import { hasBuiltInArt } from '../data/companionArt';
+import { notify } from './notify';
 import { resolvePersona } from './personaResolver';
 import { referenceWorkflow, renderImage } from './renderImage';
 import { getStudioState, lookOf, newStudioState, patchStudioState, saveStudioState } from './studioState';
@@ -15,6 +16,8 @@ import { DESIGN_POSE, missingImages, TRAINING_SET_SIZE, VIEW_POSES } from './tra
 function log(level: 'info' | 'success' | 'error', message: string): void {
   useBoundStore.getState().addLog(level, message);
 }
+
+const OPEN_STUDIO = { label: 'Open', run: () => useBoundStore.getState().setActiveTab('studio') };
 
 /** The next character with something to draw. New designs go first: the player is waiting for those. */
 function nextCharacter(): { persona: CompanionPersona; state: StudioState } | null {
@@ -45,6 +48,7 @@ async function drawDesign(persona: CompanionPersona, state: StudioState): Promis
   });
   patchStudioState(persona.characterId, { baseImagePath: path, stage: 'design_review' });
   log('success', `${persona.displayName}: design ready - open the Studio tab to review it`);
+  notify({ kind: 'done', title: `${persona.displayName}'s design is ready`, text: 'Have a look, and keep or change it.', action: OPEN_STUDIO });
 }
 
 /** Draws one image, so that a new design never waits for a whole set. */
@@ -58,6 +62,7 @@ async function drawNextOfSet(persona: CompanionPersona, state: StudioState): Pro
   if (viewIndex >= VIEW_POSES.length && !planned) {
     patchStudioState(characterId, { stage: 'set_review' });
     log('success', `${persona.displayName}: training images ready - open the Studio tab to review them`);
+    notify({ kind: 'done', title: `${persona.displayName}'s training images are ready`, action: OPEN_STUDIO });
     return;
   }
 
@@ -105,6 +110,7 @@ export async function processStudio(): Promise<void> {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log('error', `${persona.displayName}: FAILED - ${message}`);
+        notify({ id: 'studio-error', kind: 'error', title: `Drawing ${persona.displayName} failed`, text: message, action: OPEN_STUDIO });
         patchStudioState(persona.characterId, { errorMessage: message });
       }
     }

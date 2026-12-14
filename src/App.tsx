@@ -5,7 +5,8 @@ import { ChatPage } from './features/chat/ChatPage';
 import { HeadmasterPage } from './features/headmaster/HeadmasterPage';
 import { SubjectsPage } from './features/subjects/SubjectsPage';
 import { SubjectSuggestion } from './features/subjects/SubjectSuggestion';
-import { CommissionsPanel } from './features/commissions/components/CommissionsPanel';
+import { CommissionsPage } from './features/commissions/Commissions';
+import { Notifications } from './features/notifications/Notifications';
 import { GachaScreen } from './features/gacha/components/GachaScreen';
 import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
 import { RandomBannerScreen } from './features/randomBanner/components/RandomBannerScreen';
@@ -20,15 +21,15 @@ import { AddPage } from './features/add/AddPage';
 import { BrowsePage } from './features/browse/BrowsePage';
 import { StatsPage } from './features/stats/StatsPage';
 import { Sidebar } from './features/shell/Sidebar';
-import { today as studyToday } from './lib/studyActions';
+import { today } from './lib/today';
 import { applyNetworkSettings, ensureSubject, followSchedule } from './lib/subjectActions';
 import * as subjectDb from './lib/subjectDb';
+import { refreshCommissions } from './lib/commissions';
 import { followEngines, warmUp } from './lib/engines';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
-import { COMMISSION_DEFINITIONS } from './data/commissions';
 import { defaultRelationshipStats } from './lib/relationship';
-import { checkForNewUnlocks } from './lib/abilityUnlocks';
+import { unlockEarnedAbilities } from './lib/abilityUnlocks';
 import { processStudio } from './lib/studioQueue';
 import { processLoraTraining, statesAtStart } from './lib/loraTraining';
 import { queueMissingArt } from './lib/artQueue';
@@ -54,7 +55,7 @@ const PAGES: Partial<Record<AppTab, ComponentType>> = {
   chat: ChatPage,
   headmaster: HeadmasterPage,
   subjects: SubjectsPage,
-  commissions: CommissionsPanel,
+  commissions: CommissionsPage,
   gacha: GachaScreen,
   random: RandomBannerScreen,
   abilities: AbilitiesPanel,
@@ -77,14 +78,11 @@ function App() {
   const setConversations = useBoundStore((s) => s.setConversations);
   const setAnnotations = useBoundStore((s) => s.setAnnotations);
   const setSubjectData = useBoundStore((s) => s.setSubjectData);
-  const setCommissions = useBoundStore((s) => s.setCommissions);
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
   const setAllStudioStates = useBoundStore((s) => s.setAllStudioStates);
   const setAllCharacterArt = useBoundStore((s) => s.setAllCharacterArt);
   const setCharacterImages = useBoundStore((s) => s.setCharacterImages);
   const patchSettings = useBoundStore((s) => s.patchSettings);
-  const unlockAbility = useBoundStore((s) => s.unlockAbility);
-  const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
   const activeCompanionId = useBoundStore((s) => s.activeCompanionId);
   const companions = useBoundStore((s) => s.companions);
   const session = useBoundStore((s) => s.session);
@@ -147,7 +145,7 @@ function App() {
         setSubjectData({ subjects, materials });
         ensureSubject();
         followSchedule();
-        setPomodoro({ pomodoroToday: await studyDb.countFocusBlocks(studyToday()) });
+        setPomodoro({ pomodoroToday: await studyDb.countFocusBlocks(today()) });
 
         const proceduralCharacters = await db.loadProceduralCharacters();
         setProceduralCharacters(proceduralCharacters);
@@ -158,36 +156,11 @@ function App() {
         setAllCharacterArt(characterArt);
         setCharacterImages(await db.loadCharacterImages());
 
-        // Seed today's commissions if this is the first launch today.
-        const today = studyToday();
-        let commissions = await db.loadCommissions(today);
-        if (commissions.length === 0) {
-          commissions = COMMISSION_DEFINITIONS.map((def) => ({
-            commissionId: def.commissionId,
-            date: today,
-            target: def.target,
-            progress: 0,
-            completed: false,
-            claimed: false,
-            rewardGems: def.rewardGems,
-          }));
-          for (const c of commissions) await db.upsertCommission(c);
-        }
-        setCommissions(commissions);
+        await refreshCommissions();
 
         // Catch any abilities that already qualify from existing save data
         // (e.g. a bond level reached before this feature existed).
-        const companionsMap = companions.reduce(
-          (acc, c) => ({ ...acc, [c.instanceId]: c }),
-          {} as Record<string, (typeof companions)[number]>,
-        );
-        const newlyUnlocked = checkForNewUnlocks(companionsMap, profile.unlockedAbilities);
-        if (newlyUnlocked.length > 0) {
-          for (const abilityId of newlyUnlocked) unlockAbility(abilityId);
-          setHasUnseenAbilityUnlock(true);
-          const profileAfterUnlock = useBoundStore.getState().profile;
-          if (profileAfterUnlock) await db.saveProfile(profileAfterUnlock);
-        }
+        unlockEarnedAbilities();
 
         setReady(true);
 
@@ -240,8 +213,12 @@ function App() {
   // Also when leaving a page where switching would have been in the way.
   useEffect(() => {
     if (!ready) return;
-    followSchedule();
-    const timer = window.setInterval(followSchedule, 20_000);
+    const followClock = () => {
+      followSchedule();
+      void refreshCommissions();
+    };
+    followClock();
+    const timer = window.setInterval(followClock, 20_000);
     return () => window.clearInterval(timer);
   }, [ready, activeTab]);
 
@@ -273,6 +250,7 @@ function App() {
           );
         })}
       </div>
+      <Notifications />
     </div>
   );
 }

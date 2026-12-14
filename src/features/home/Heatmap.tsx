@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Flame } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { addDays, dayToDate, longestStreak, streak } from '../../lib/study/day';
 import { countByDay, forecast } from '../../lib/study/stats';
-import { today as studyToday } from '../../lib/studyActions';
+import { today as studyToday } from '../../lib/today';
 import '../../panels.css';
 import './home.css';
 

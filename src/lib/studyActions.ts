@@ -3,10 +3,13 @@ import type { CompanionPersona, VocabIntroduced } from '../core/types/companion'
 import type { CardContent, Deck, Rating, ReviewEntry, SessionRequest, StudyCard } from '../core/types/study';
 import type { Subject } from '../core/types/subject';
 import * as studyDb from './studyDb';
-import { saveProfile, saveSettings, upsertCommission } from './db';
+import { saveProfile, saveSettings } from './db';
 import { dayKey, endOfDay } from './study/day';
 import { subtreeIds } from './study/decks';
 import type { StudyData } from './study/queue';
+import { advanceCommission } from './commissions';
+import { notify } from './notify';
+import { today } from './today';
 
 /** Everything that changes decks and cards: first in the store, then in the database. */
 
@@ -25,10 +28,6 @@ function persist(write: () => Promise<void>): void {
     const message = err instanceof Error ? err.message : String(err);
     useBoundStore.getState().addLog('error', `Couldn't save your study data: ${message}`);
   });
-}
-
-export function today(): string {
-  return dayKey(new Date(), useBoundStore.getState().settings.dayStartHour);
 }
 
 /** What the queue needs, from the store. */
@@ -214,8 +213,10 @@ export function recordReview(card: StudyCard, rating: Rating, durationMs: number
   store.addXp(XP_PER_REVIEW);
   const { profile } = useBoundStore.getState();
   if (profile) void saveProfile(profile);
-  const commission = store.incrementCommission('daily_review', 1);
-  if (commission) void upsertCommission(commission);
+  if (profile && store.profile && profile.accountLevel > store.profile.accountLevel) {
+    notify({ id: 'level', kind: 'reward', title: `Level ${profile.accountLevel}`, text: 'Your reviews add up.' });
+  }
+  void advanceCommission('daily_review', 1);
   return entry;
 }
 

@@ -6,6 +6,7 @@ import type { StudioState } from '../core/types/studio';
 import type { AppSettings } from '../core/types/settings';
 import { saveSettings } from './db';
 import { lookOf, patchStudioState } from './studioState';
+import { notify } from './notify';
 import { runTrainingExclusive } from './gpuGate';
 import { hasBuiltInArt } from '../data/companionArt';
 import { resolvePersona } from './personaResolver';
@@ -252,11 +253,13 @@ export async function processLoraTraining(): Promise<void> {
         }
         patchStudioState(persona.characterId, { loraPath });
         log('success', `${persona.displayName}: LoRA training complete - ${loraPath}`);
+        notify({ kind: 'done', title: `${persona.displayName}'s LoRA is trained`, text: 'Her pictures are redrawn with it.' });
         await renderTestImage(persona, state, loraPath);
         queueMissingArt(persona.characterId);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log('error', `${persona.displayName}: LoRA training failed - ${message}`);
+        notify({ kind: 'error', title: `Training ${persona.displayName}'s LoRA failed`, text: message });
         patchStudioState(persona.characterId, { errorMessage: message });
       }
     }

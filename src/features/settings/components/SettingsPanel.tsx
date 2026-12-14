@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { resetDatabase } from '../../../lib/db';
 import { pauseLoraTraining, setLoraEnabled } from '../../../lib/loraTraining';
 import { useBoundStore } from '../../../store/useBoundStore';
+import { changeSettings } from '../../../lib/settings';
 import { GeneralSettings, PomodoroSettings, StudyDefaults } from './StudySettings';
 import { ChatViewOptions, NetworkOptions } from './ChatSettings';
 import { EngineOptions } from './EngineSettings';
+import { Toggle } from './Toggle';
 import { TrainingControls } from './TrainingControls';
 import '../../../panels.css';
 
@@ -22,6 +24,21 @@ function CharacterArtSettings() {
         hours of training on the GPU, and is drawn from the result once it is done. Pausing, turning this off and closing the app all keep the progress.
       </p>
       <TrainingControls />
+    </section>
+  );
+}
+
+function InterfaceSettings() {
+  const notifications = useBoundStore((s) => s.settings.notifications);
+  return (
+    <section className="card">
+      <h3>Interface</h3>
+      <Toggle
+        label="Notifications"
+        hint="Finished commissions, replies in other chats, new pictures and the like, in the corner for a few seconds. Errors always show."
+        checked={notifications}
+        onChange={(checked) => changeSettings({ notifications: checked })}
+      />
     </section>
   );
 }
@@ -93,6 +110,7 @@ export function SettingsPanel() {
       {section === 'App' && (
         <>
           <GeneralSettings />
+          <InterfaceSettings />
           <ResetProgress />
         </>
       )}

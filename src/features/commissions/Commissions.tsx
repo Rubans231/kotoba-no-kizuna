@@ -1,0 +1,50 @@
+import { useBoundStore } from '../../store/useBoundStore';
+import { COMMISSION_DEFINITIONS } from '../../data/commissions';
+import { claimCommission } from '../../lib/commissions';
+import '../../panels.css';
+import './commissions.css';
+
+function CommissionList() {
+  const commissions = useBoundStore((s) => s.commissions);
+  const gems = useBoundStore((s) => s.profile?.gems ?? 0);
+  return (
+    <>
+      <div className="row row--between">
+        <h2>Today's commissions</h2>
+        <span className="commission__gems">{gems} gems</span>
+      </div>
+      <ul className="commissions">
+        {COMMISSION_DEFINITIONS.map(({ commissionId, title, description, target, rewardGems }) => {
+          const { progress = 0, completed = false, claimed = false } = commissions[commissionId] ?? {};
+          return (
+            <li key={commissionId} className={claimed ? 'commission commission--claimed' : 'commission'}>
+              <div>
+                <strong>{title}</strong>
+                <p className="muted">{description}</p>
+                <div className="progress" role="progressbar" aria-label={title} aria-valuenow={progress} aria-valuemax={target}>
+                  <div style={{ width: `${(progress / target) * 100}%` }} />
+                </div>
+              </div>
+              <div className="commission__reward">
+                <span className="muted">
+                  {progress} / {target}
+                </span>
+                <button className="btn btn--small btn--primary" disabled={!completed || claimed} onClick={() => claimCommission(commissionId)}>
+                  {claimed ? 'Claimed' : `Claim ${rewardGems}`}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+export function CommissionsPage() {
+  return (
+    <div className="panel panel--narrow">
+      <CommissionList />
+    </div>
+  );
+}

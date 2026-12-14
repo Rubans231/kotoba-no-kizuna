@@ -1,24 +1,26 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
-import type { CompanionPersona, CompanionReply } from '../core/types/companion';
+import type { CompanionReply } from '../core/types/companion';
 import { HEADMASTER_CONVERSATION, conversationId } from '../core/types/chat';
 import type { ChatMessage, Source } from '../core/types/chat';
 import type { Subject } from '../core/types/subject';
 import { ABILITY_DEFINITIONS } from '../data/abilities';
-import { checkForNewUnlocks } from './abilityUnlocks';
-import { saveProfile, upsertCommission, upsertCompanion } from './db';
+import { unlockEarnedAbilities } from './abilityUnlocks';
+import { advanceCommission } from './commissions';
+import { upsertCompanion } from './db';
 import { charsFor, estimateTokens, newestThatFit } from './harness/budget';
 import { askModel, contextTokens } from './harness/model';
 import { runLoop } from './harness/loop';
 import { webTools } from './harness/webTools';
 import { putMessage, textForModel } from './chatMessages';
-import { askHeadmaster } from './headmaster';
+import { HEADMASTER_NAME, askHeadmaster } from './headmaster';
 import { parseModelJson } from './modelJson';
+import { notify } from './notify';
 import { resolvePersona } from './personaResolver';
 import { learnWord } from './studyActions';
 import { subtreeIds } from './study/decks';
-import { activeSubject } from './subjectActions';
+import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
 
@@ -61,9 +63,42 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
     if (conversation === HEADMASTER_CONVERSATION) await askHeadmaster((status) => setActivity(conversation, { status }));
     else await askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status }));
     setActivity(conversation, { busy: false, status: null });
+    if (!isOpen(conversation)) announceReply(conversation);
   } catch (err) {
     setActivity(conversation, { busy: false, status: null, error: err instanceof Error ? err.message : String(err) });
   }
+}
+
+/** Whether the player is looking at this chat. */
+function isOpen(conversation: string): boolean {
+  const { activeTab, activeCompanionId } = useBoundStore.getState();
+  if (conversation === HEADMASTER_CONVERSATION) return activeTab === 'headmaster';
+  return activeTab === 'chat' && activeCompanionId !== null && activeConversation(activeCompanionId) === conversation;
+}
+
+function announceReply(conversation: string): void {
+  const { conversations, companions, proceduralCharacters, setActiveTab, setActiveCompanion } = useBoundStore.getState();
+  const text = conversations[conversation]?.at(-1)?.text;
+  const [subjectId, instanceId] = conversation.split(':');
+  const headmaster = conversation === HEADMASTER_CONVERSATION;
+  const name = headmaster ? HEADMASTER_NAME : resolvePersona(companions[instanceId]?.characterId ?? '', proceduralCharacters)?.displayName;
+  if (!text || !name) return;
+  notify({
+    id: `reply:${conversation}`,
+    kind: 'message',
+    title: `${name} answered`,
+    text,
+    action: {
+      label: 'Open',
+      run: () => {
+        if (!headmaster) {
+          setActiveCompanion(instanceId);
+          if (subjectId !== activeSubject()?.id) chooseSubject(subjectId);
+        }
+        setActiveTab(headmaster ? 'headmaster' : 'chat');
+      },
+    },
+  });
 }
 
 /** Passages from the subject's material that fit the message. */
@@ -153,7 +188,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     createdAt: new Date().toISOString(),
   });
   for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);
-  recordLesson(instance.instanceId, parsed, persona);
+  recordLesson(instance.instanceId, parsed);
 }
 
 function tidy(reply: CompanionReply): CompanionReply {
@@ -167,8 +202,8 @@ function tidy(reply: CompanionReply): CompanionReply {
   };
 }
 
-/** Bond, abilities and daily tasks. */
-function recordLesson(instanceId: string, { relationship_delta: delta, vocab_introduced }: CompanionReply, persona: CompanionPersona): void {
+/** Bond, abilities and commissions. */
+function recordLesson(instanceId: string, { relationship_delta: delta, vocab_introduced }: CompanionReply): void {
   const store = useBoundStore.getState();
   store.updateAffection(instanceId, delta.affection);
   store.updateRelationshipStats(instanceId, {
@@ -180,22 +215,11 @@ function recordLesson(instanceId: string, { relationship_delta: delta, vocab_int
     studyCompatibility: delta.study_compatibility,
     sharedMemories: delta.shared_memories,
   });
-  const { companions, profile } = useBoundStore.getState();
-  if (companions[instanceId]) void upsertCompanion(companions[instanceId]);
-
-  const unlocked = profile ? checkForNewUnlocks(companions, profile.unlockedAbilities) : [];
-  if (unlocked.length > 0) {
-    for (const abilityId of unlocked) store.unlockAbility(abilityId);
-    store.setHasUnseenAbilityUnlock(true);
-    const updated = useBoundStore.getState().profile;
-    if (updated) void saveProfile(updated);
-    store.addLog('success', `${persona.displayName}: your bond unlocked an ability`);
-  }
-
-  const talked = store.incrementCommission('daily_talk', 1);
-  if (talked) void upsertCommission(talked);
-  const learned = vocab_introduced.length > 0 ? store.incrementCommission('daily_learn_words', vocab_introduced.length) : null;
-  if (learned) void upsertCommission(learned);
+  const instance = useBoundStore.getState().companions[instanceId];
+  if (instance) void upsertCompanion(instance);
+  unlockEarnedAbilities();
+  void advanceCommission('daily_talk', 1);
+  if (vocab_introduced.length > 0) void advanceCommission('daily_learn_words', vocab_introduced.length);
 }
 
 /** The chat with a companion about the active subject. */

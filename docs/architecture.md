@@ -20,6 +20,7 @@ src-tauri/src/
 | `src/features/` | One folder per screen or feature |
 | `src/lib/study/` | Scheduling, search and statistics, with tests |
 | `src/lib/` | Logic without UI: gacha, relationships, studio, art and LoRA queues, database access |
+| `src/lib/notify.ts` | Notifications in the corner, for what happens elsewhere in the app |
 | `src/data/` | Built-in companions, abilities, commissions, banner |
 | `src/store/slices/` | Zustand state, one slice per concern |
 | `src/core/types/` | Shared types and the chat prompt |

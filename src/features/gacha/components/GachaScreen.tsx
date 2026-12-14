@@ -6,7 +6,7 @@ import { pullMany, DUPLICATE_REFUND_RATE } from '../../../lib/gacha';
 import type { PullResult } from '../../../lib/gacha';
 import { upsertCompanion, saveProfile } from '../../../lib/db';
 import { defaultRelationshipStats } from '../../../lib/relationship';
-import { checkForNewUnlocks } from '../../../lib/abilityUnlocks';
+import { unlockEarnedAbilities } from '../../../lib/abilityUnlocks';
 import { SplashArt } from '../../art/components/SplashArt';
 
 const RARITY_COLOR: Record<number, string> = {
@@ -25,8 +25,6 @@ export function GachaScreen() {
   const setCompanions = useBoundStore((s) => s.setCompanions);
   const setActiveCompanion = useBoundStore((s) => s.setActiveCompanion);
   const setActiveTab = useBoundStore((s) => s.setActiveTab);
-  const unlockAbility = useBoundStore((s) => s.unlockAbility);
-  const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
 
   const [lastResults, setLastResults] = useState<PullResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,17 +79,9 @@ export function GachaScreen() {
     addShards(results.reduce((sum, result) => sum + result.shards, 0));
     setCompanions(newInstances);
 
-    const updatedProfile = useBoundStore.getState().profile;
-    if (updatedProfile) {
-      const companionsMap = useBoundStore.getState().companions;
-      const newlyUnlocked = checkForNewUnlocks(companionsMap, updatedProfile.unlockedAbilities);
-      if (newlyUnlocked.length > 0) {
-        for (const abilityId of newlyUnlocked) unlockAbility(abilityId);
-        setHasUnseenAbilityUnlock(true);
-      }
-      const finalProfile = useBoundStore.getState().profile;
-      if (finalProfile) void saveProfile(finalProfile);
-    }
+    const { profile: updated } = useBoundStore.getState();
+    if (updated) void saveProfile(updated);
+    unlockEarnedAbilities();
   };
 
   return (

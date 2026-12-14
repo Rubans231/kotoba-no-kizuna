@@ -1,7 +1,8 @@
 import { useBoundStore } from '../store/useBoundStore';
 import type { PomodoroPhase } from '../store/slices/createPomodoroSlice';
 import { insertFocusBlock } from './studyDb';
-import { today } from './studyActions';
+import { notify } from './notify';
+import { today } from './today';
 
 const MINUTE = 60_000;
 
@@ -66,6 +67,7 @@ function finishPhase(phase: PomodoroPhase): void {
   const { autoStart, blocksPerRound, focusMin, sound } = store.settings.pomodoro;
   if (sound) chime();
   if (phase !== 'focus') {
+    notify({ id: 'pomodoro', kind: 'done', title: 'The break is over' });
     enter('focus', autoStart);
     return;
   }
@@ -73,6 +75,7 @@ function finishPhase(phase: PomodoroPhase): void {
   const longBreak = round >= blocksPerRound;
   store.setPomodoro({ pomodoroRound: longBreak ? 0 : round, pomodoroToday: store.pomodoroToday + 1 });
   void insertFocusBlock(today(), focusMin);
+  notify({ id: 'pomodoro', kind: 'done', title: `${focusMin} minutes of focus done`, text: longBreak ? 'Time for a long break.' : 'Time for a short break.' });
   enter(longBreak ? 'longBreak' : 'shortBreak', autoStart);
 }
 
