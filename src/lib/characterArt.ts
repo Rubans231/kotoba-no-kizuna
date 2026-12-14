@@ -153,6 +153,8 @@ function identityOf(persona: CompanionPersona): ArtIdentity {
 export async function generateChatScene(persona: CompanionPersona): Promise<void> {
   log('info', `${persona.displayName}: painting chat scene...`);
   const path = await renderImage({
+    characterId: persona.characterId,
+    purpose: 'scene',
     kind: 't2i_base',
     prompt: buildScenePrompt(persona),
     negative: SCENE_NEGATIVE,
@@ -171,6 +173,8 @@ export async function generateSprite(persona: CompanionPersona): Promise<void> {
     log('info', `${persona.displayName}: drawing chat sprite (${identity.source}, attempt ${attempt}/${MAX_ATTEMPTS})...`);
     try {
       const path = await renderImage({
+        characterId: persona.characterId,
+        purpose: 'sprite',
         kind: identity.kind,
         prompt: buildSpritePrompt(identity),
         negative: SPRITE_NEGATIVE,
@@ -195,6 +199,8 @@ export async function generateSplash(persona: CompanionPersona): Promise<void> {
   const identity = identityOf(persona);
   log('info', `${persona.displayName}: painting splash art (${identity.source})...`);
   const path = await renderImage({
+    characterId: persona.characterId,
+    purpose: 'splash',
     kind: identity.kind,
     prompt: buildSplashPrompt(persona, identity),
     negative: SPLASH_NEGATIVE,

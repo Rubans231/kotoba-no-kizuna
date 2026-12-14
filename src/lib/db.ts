@@ -10,6 +10,7 @@ import type {
 } from '../core/types/database';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
+import type { CharacterImage } from '../core/types/characterImage';
 import type { LoraPipelineState } from '../core/types/loraPipeline';
 import { DEFAULT_SETTINGS } from '../core/types/settings';
 import type { AppSettings } from '../core/types/settings';
@@ -405,11 +406,6 @@ export async function saveProceduralCharacter(p: ProceduralCharacterPersona): Pr
   );
 }
 
-export async function deleteProceduralCharacter(characterId: string): Promise<void> {
-  const db = await getDb();
-  await db.execute('DELETE FROM procedural_characters WHERE character_id = ?', [characterId]);
-}
-
 // ---------------------------------------------------------------------------
 // Character art (generated images)
 // ---------------------------------------------------------------------------
@@ -467,6 +463,30 @@ export async function upsertCharacterArt(art: CharacterArt): Promise<void> {
       art.spriteImagePath,
       art.spriteSource,
     ],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Character images (the archive)
+// ---------------------------------------------------------------------------
+
+export async function loadCharacterImages(): Promise<CharacterImage[]> {
+  const db = await getDb();
+  const rows = await db.select<any[]>('SELECT * FROM character_images ORDER BY created_at, rowid', []);
+  return rows.map((r) => ({
+    path: r.path,
+    characterId: r.character_id,
+    kind: r.kind,
+    prompt: r.prompt,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function insertCharacterImage(image: CharacterImage): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    'INSERT OR IGNORE INTO character_images (path, character_id, kind, prompt, created_at) VALUES (?, ?, ?, ?, ?)',
+    [image.path, image.characterId, image.kind, image.prompt, image.createdAt],
   );
 }
 

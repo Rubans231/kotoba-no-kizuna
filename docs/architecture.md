@@ -73,6 +73,7 @@ When changing a shape:
 | `daily_commissions` | Task progress by date |
 | `procedural_characters` | Generated companions |
 | `character_art` | Image paths and their source |
+| `character_images` | Every generated image, including replaced ones |
 | `character_lora_pipeline` | Training stage and files |
 
 Lists and nested values are stored as JSON text. To change the schema, see

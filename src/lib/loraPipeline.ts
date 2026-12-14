@@ -26,7 +26,7 @@ export function buildTriggerWord(displayName: string, characterId: string): stri
 async function runBaseImageStage(persona: CompanionPersona): Promise<string> {
   log('info', `${persona.displayName}: generating base image...`);
   const prompt = `${persona.visualDesignPrompt}, A-pose, arms slightly raised, standing straight, blank white background, full body, neutral expression, character reference sheet`;
-  const path = await render({ kind: 't2i_base', prompt });
+  const path = await render({ characterId: persona.characterId, purpose: 'design', kind: 't2i_base', prompt });
   log('success', `${persona.displayName}: base image ready`);
   return path;
 }
@@ -34,12 +34,16 @@ async function runBaseImageStage(persona: CompanionPersona): Promise<string> {
 async function runViewProfilesStage(persona: CompanionPersona, baseImagePath: string): Promise<string[]> {
   log('info', `${persona.displayName}: generating view profile 1/2 (front)...`);
   const front = await render({
+    characterId: persona.characterId,
+    purpose: 'view',
     kind: 'single_ipa',
     prompt: `${persona.visualDesignPrompt}, front view, standing, full body, simple background`,
     references: [baseImagePath],
   });
   log('info', `${persona.displayName}: generating view profile 2/2 (back)...`);
   const back = await render({
+    characterId: persona.characterId,
+    purpose: 'view',
     kind: 'single_ipa',
     prompt: `${persona.visualDesignPrompt}, back view, standing, full body, simple background, from behind`,
     references: [baseImagePath],
@@ -104,6 +108,8 @@ async function runTrainingSetStage(
     const { framing, promptSuffix } = plan[i];
     log('info', `${persona.displayName}: training image ${i + 1}/${plan.length} (${framing})...`);
     const path = await render({
+      characterId: persona.characterId,
+      purpose: 'training',
       kind: 'four_ipa',
       prompt: `${persona.visualDesignPrompt}, ${promptSuffix}`,
       references: viewProfilePaths,

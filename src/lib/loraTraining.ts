@@ -206,6 +206,8 @@ async function renderTestImage(persona: CompanionPersona, triggerWord: string, l
   const prompt = buildLoraTestPrompt(triggerWord, persona.visualTags);
   log('info', `${persona.displayName}: generating LoRA verification image (${loraName} @ ${LORA_TEST_WEIGHT})...`);
   const path = await renderImage({
+    characterId: persona.characterId,
+    purpose: 'lora_test',
     kind: 't2i_base',
     prompt,
     lora: { name: loraName, weight: LORA_TEST_WEIGHT },

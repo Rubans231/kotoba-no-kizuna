@@ -15,7 +15,6 @@ import {
   upsertCompanion,
   deleteCompanion,
   saveProceduralCharacter,
-  deleteProceduralCharacter,
   saveProfile,
 } from '../../../lib/db';
 import { queueMissingArt } from '../../../lib/artQueue';
@@ -31,7 +30,6 @@ export function RandomBannerScreen() {
   const addShards = useBoundStore((s) => s.addShards);
   const setCompanions = useBoundStore((s) => s.setCompanions);
   const addProceduralCharacter = useBoundStore((s) => s.addProceduralCharacter);
-  const removeProceduralCharacter = useBoundStore((s) => s.removeProceduralCharacter);
   const removeCompanion = useBoundStore((s) => s.removeCompanion);
 
   const [isPulling, setIsPulling] = useState(false);
@@ -108,23 +106,20 @@ export function RandomBannerScreen() {
     }
   };
 
-  const handleDiscard = async (instanceId: string, characterId: string) => {
+  // Only the companion goes. Her persona and images stay in the archive.
+  const handleDiscard = async (instanceId: string) => {
     removeCompanion(instanceId);
-    removeProceduralCharacter(characterId);
     await deleteCompanion(instanceId);
-    await deleteProceduralCharacter(characterId);
   };
 
-  const handleWager = async (instanceId: string, characterId: string) => {
+  const handleWager = async (instanceId: string) => {
     setError(null);
     setWagerInProgress(instanceId);
     try {
       const outcome = wagerReroll();
       // Either way, the wagered character is gone - that's the stake.
       removeCompanion(instanceId);
-      removeProceduralCharacter(characterId);
       await deleteCompanion(instanceId);
-      await deleteProceduralCharacter(characterId);
 
       if (!outcome.hit) {
         setLastResult({ hit: false });
@@ -228,7 +223,7 @@ export function RandomBannerScreen() {
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button
-                      onClick={() => handleWager(instance.instanceId, instance.characterId)}
+                      onClick={() => handleWager(instance.instanceId)}
                       disabled={wagerInProgress !== null}
                       title="Bet her on one more spin - win and she's replaced by someone new, lose and she's gone"
                       style={{
@@ -244,7 +239,7 @@ export function RandomBannerScreen() {
                       {wagerInProgress === instance.instanceId ? 'Spinning...' : 'Wager'}
                     </button>
                     <button
-                      onClick={() => handleDiscard(instance.instanceId, instance.characterId)}
+                      onClick={() => handleDiscard(instance.instanceId)}
                       style={{
                         padding: '5px 10px',
                         borderRadius: 6,

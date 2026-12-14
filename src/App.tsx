@@ -39,6 +39,7 @@ function App() {
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
   const setAllLoraPipelineStates = useBoundStore((s) => s.setAllLoraPipelineStates);
   const setAllCharacterArt = useBoundStore((s) => s.setAllCharacterArt);
+  const setCharacterImages = useBoundStore((s) => s.setCharacterImages);
   const patchSettings = useBoundStore((s) => s.patchSettings);
   const unlockAbility = useBoundStore((s) => s.unlockAbility);
   const hasUnseenAbilityUnlock = useBoundStore((s) => s.hasUnseenAbilityUnlock);
@@ -113,6 +114,7 @@ function App() {
 
         const characterArt = await db.loadAllCharacterArt();
         setAllCharacterArt(characterArt);
+        setCharacterImages(await db.loadCharacterImages());
 
         // Seed today's commissions if this is the first launch today.
         const today = todayKey();
