@@ -254,3 +254,19 @@ textarea.field {
 .modal__body--small {
   width: 460px;
 }
+
+/* Half a screen, e.g. in a tiling window manager. */
+@media (max-width: 900px) {
+  .panel {
+    padding: 16px;
+  }
+
+  .card {
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+
+  .setting {
+    grid-template-columns: minmax(0, 1fr) 130px;
+  }
+}

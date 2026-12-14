@@ -39,8 +39,8 @@
 
 .stat-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0 16px;
 }
 
 .stat-card {
@@ -188,4 +188,19 @@ g:hover > rect.heat {
 
 .topic-card strong {
   font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .stat-cards,
+  .topic-cards {
+    column-gap: 12px;
+  }
+
+  .stat-card {
+    min-height: 52px;
+  }
+
+  .btn--large {
+    padding: 10px 18px;
+  }
 }

@@ -287,3 +287,22 @@
   font-size: 44px;
   font-variant-numeric: tabular-nums;
 }
+
+@media (max-width: 900px) {
+  .study-header {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+  }
+
+  .study-header__progress {
+    min-width: 60px;
+  }
+
+  .flashcard {
+    padding: 24px 18px;
+  }
+
+  .study__keys {
+    display: none;
+  }
+}
