@@ -11,8 +11,8 @@ What the app generates with ComfyUI, and when. To set it up, see
 | Sprite | 896×1152, transparent | Over the chat scene |
 | Splash art | 832×1216 | Gacha reveal |
 
-Missing images are generated at app start for companions you own, and after each
-pull. Progress appears in the **Log** panel.
+The chat scene is generated right after a pull. Sprites and splash art follow once you
+approve the companion in the [Studio](#studio). Progress appears in the **Log** panel.
 
 Sprites and splash art use the best source available, and are redrawn when a better one
 appears:
@@ -39,23 +39,48 @@ plain one. If no character is found, the image is generated again, up to 3 times
 | `src-tauri/src/ai/sam2.rs` | Finds the character |
 | `src-tauri/src/ai/cutout.rs` | Refines the edge, recovers held objects, trims |
 
-## Reference images
+## Studio
 
-Drawn at app start, one companion at a time, and continued after a restart.
+Where you decide how a companion looks. A dot on the tab means someone is waiting for you.
 
-| Stage | Output |
+| Stage | What happens |
 |---|---|
-| `base_image` | Full-body reference portrait |
-| `view_profiles` | Front and back views |
-| `training_set` | 24 images: 40% close-up, 40% upper body, 20% full body |
-| `training` | None; all images are ready |
-| `complete` | LoRA file and one test image made with only the LoRA |
-| `failed` | Error recorded; the next companion starts |
+| `design` | Her first picture is drawn |
+| `design_review` | **You** approve it, change it, or start over |
+| `training_set` | Front and back views and 24 images are drawn: 40% close-up, 40% upper body, 20% full body |
+| `set_review` | **You** approve the images, change or discard some, or start over |
+| `ready` | They are used as references for all her art |
+
+To change a picture, paint over a part, type what should change, or both:
+
+| Painted | Typed | Result |
+|---|---|---|
+| Yes | Yes | The painted part is redrawn with the change |
+| Yes | No | The painted part is redrawn |
+| No | Yes | The whole picture is redrawn with the change, using the current one as a reference |
+
+A change typed for the design also goes into her description, so later images have it. The
+model server rewrites the description; without it, the text is put in front.
+
+To start over, **Random new look** has the model server invent different hair, clothes and
+colours, and **Same look, new picture** draws the same description again.
+
+In `set_review`, select images to discard them together, then draw replacements or approve
+what is left (at least 4). A finished companion can be reopened at any time. Her sprite and
+splash art are redrawn when you approve her again.
+
+Work continues after a restart. After an error, press **Try again** or restart the app.
+
+| File | Role |
+|---|---|
+| `src/lib/studioQueue.ts` | Draws what doesn't need you |
+| `src/lib/studioActions.ts` | What the buttons do |
+| `src/lib/trainingSet.ts` | Poses and composition |
 
 ## LoRA training (experimental)
 
 Off by default. Turn it on in **Settings → Character art**. It trains one companion at a
-time from her reference images.
+time from her approved images. Changing the images afterwards discards the LoRA.
 
 **Pause** in the top bar or in Settings saves the progress and frees the GPU. It stays paused
 until you press **Resume**, also after a restart.

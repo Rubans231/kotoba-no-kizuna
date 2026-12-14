@@ -1,81 +1,112 @@
 import { useBoundStore } from '../store/useBoundStore';
+import type { CompanionPersona } from '../core/types/companion';
+import type { StudioState } from '../core/types/studio';
 import { resolvePersona } from './personaResolver';
-import { runLoraPipelineForCharacter } from './loraPipeline';
-import { upsertLoraPipelineState } from './db';
-import { queueMissingArt } from './artQueue';
-import { processLoraTraining } from './loraTraining';
-import type { LoraPipelineState } from '../core/types/loraPipeline';
-
-let isProcessing = false;
+import { referenceWorkflow, renderImage } from './renderImage';
+import { getStudioState, lookOf, newStudioState, patchStudioState, saveStudioState } from './studioState';
+import { DESIGN_POSE, missingImages, TRAINING_SET_SIZE, VIEW_POSES } from './trainingSet';
 
 /**
- * Whoever the player owns right now (curated starter + any gacha/random
- * pulls) and has no finished set of reference images yet.
+ * Draws whatever doesn't need the player: first designs, and the training
+ * images of approved ones. The player's side is studioActions.ts.
  */
-function getCharactersNeedingImages(): string[] {
-  const { companions, proceduralCharacters, loraPipelineStates } = useBoundStore.getState();
 
-  const accessibleCharacterIds = new Set<string>();
-  for (const instance of Object.values(companions)) {
-    accessibleCharacterIds.add(instance.characterId);
-  }
-
-  const needsLora: string[] = [];
-  for (const characterId of accessibleCharacterIds) {
-    const persona = resolvePersona(characterId, proceduralCharacters);
-    if (!persona) continue; // shouldn't happen, but don't crash the queue over it
-    const existing = loraPipelineStates[characterId];
-    if (existing?.stage === 'complete' || existing?.stage === 'training') continue;
-    needsLora.push(characterId);
-  }
-  return needsLora;
+function log(level: 'info' | 'success' | 'error', message: string): void {
+  useBoundStore.getState().addLog(level, message);
 }
 
-/**
- * Draws missing reference images sequentially - one character at a
- * time, not in parallel, since they'd otherwise fight over the same GPU.
- * Safe to call repeatedly (e.g. on every app start); it's a no-op if
- * already running, and skips anyone already complete. A failure on one
- * character (e.g. ComfyUI unreachable) is recorded and the queue moves on
- * to the next character rather than getting stuck.
- */
-export async function processReferenceImages(): Promise<void> {
-  if (isProcessing) return;
-  isProcessing = true;
-
-  const upsertLoraPipelineStateInStore = useBoundStore.getState().upsertLoraPipelineStateInStore;
-
-  try {
-    const queue = getCharactersNeedingImages();
-    if (queue.length === 0) {
-      useBoundStore.getState().addLog('info', 'Reference images: all caught up');
-      return;
+/** The next character with something to draw. New designs go first: the player is waiting for those. */
+function nextCharacter(): { persona: CompanionPersona; state: StudioState } | null {
+  const { companions, proceduralCharacters } = useBoundStore.getState();
+  let withTrainingSet: { persona: CompanionPersona; state: StudioState } | null = null;
+  for (const { characterId } of Object.values(companions)) {
+    const persona = resolvePersona(characterId, proceduralCharacters);
+    if (!persona) continue;
+    let state = getStudioState(characterId);
+    if (!state) {
+      state = newStudioState(persona);
+      saveStudioState(state);
     }
-    useBoundStore.getState().addLog('info', `Reference images: ${queue.length} character(s) to draw`);
+    if (state.errorMessage) continue;
+    if (state.stage === 'design') return { persona, state };
+    if (state.stage === 'training_set') withTrainingSet ??= { persona, state };
+  }
+  return withTrainingSet;
+}
 
-    for (const characterId of queue) {
-      const persona = resolvePersona(characterId, useBoundStore.getState().proceduralCharacters);
-      if (!persona) continue;
+async function drawDesign(persona: CompanionPersona, state: StudioState): Promise<void> {
+  log('info', `${persona.displayName}: drawing her design...`);
+  const path = await renderImage({
+    characterId: persona.characterId,
+    purpose: 'design',
+    kind: 't2i_base',
+    prompt: `${lookOf(persona, state).prompt}, ${DESIGN_POSE}`,
+  });
+  patchStudioState(persona.characterId, { baseImagePath: path, stage: 'design_review' });
+  log('success', `${persona.displayName}: design ready - open the Studio tab to review it`);
+}
 
-      const existingState = useBoundStore.getState().loraPipelineStates[characterId] ?? null;
+/** Draws one image, so that a new design never waits for a whole set. */
+async function drawNextOfSet(persona: CompanionPersona, state: StudioState): Promise<void> {
+  const { characterId } = persona;
+  const base = state.baseImagePath as string;
+  const look = lookOf(persona, state).prompt;
+  const viewIndex = state.viewProfilePaths.length;
+  const [planned] = missingImages(state.trainingSetPaths);
 
-      const persist = (state: LoraPipelineState) => {
-        upsertLoraPipelineStateInStore(state);
-        void upsertLoraPipelineState(state);
-      };
+  if (viewIndex >= VIEW_POSES.length && !planned) {
+    patchStudioState(characterId, { stage: 'set_review' });
+    log('success', `${persona.displayName}: training images ready - open the Studio tab to review them`);
+    return;
+  }
 
+  const drawingView = viewIndex < VIEW_POSES.length;
+  const references = drawingView ? [base] : [base, ...state.viewProfilePaths];
+  log(
+    'info',
+    drawingView
+      ? `${persona.displayName}: drawing view ${viewIndex + 1}/${VIEW_POSES.length}...`
+      : `${persona.displayName}: drawing training image ${state.trainingSetPaths.length + 1}/${TRAINING_SET_SIZE}...`,
+  );
+  const path = await renderImage({
+    characterId,
+    purpose: drawingView ? 'view' : 'training',
+    kind: referenceWorkflow(references),
+    prompt: `${look}, ${drawingView ? VIEW_POSES[viewIndex] : planned.pose}`,
+    references,
+  });
+
+  // The player may have started over, or stopped the set, in the meantime.
+  // The image is in the archive either way.
+  const now = getStudioState(characterId);
+  if (!now || now.baseImagePath !== base) return;
+  if (drawingView) patchStudioState(characterId, { viewProfilePaths: [...now.viewProfilePaths, path] });
+  else patchStudioState(characterId, { trainingSetPaths: [...now.trainingSetPaths, { path, ...planned }] });
+}
+
+let working = false;
+
+/**
+ * Safe to call at any time, e.g. after a pull or an approval: it does nothing
+ * while already running, and looks for new work after every image. A failure
+ * is recorded on the character, who is then skipped until it is retried.
+ */
+export async function processStudio(): Promise<void> {
+  if (working) return;
+  working = true;
+  try {
+    for (let next = nextCharacter(); next; next = nextCharacter()) {
+      const { persona, state } = next;
       try {
-        await runLoraPipelineForCharacter(persona, existingState, persist);
-        // Redo any sprite/splash art that was made without references.
-        queueMissingArt(characterId);
-        void processLoraTraining();
-      } catch {
-        // Already recorded in state via the pipeline's own catch block
-        // (stage: 'failed', errorMessage set) - just move on to the next
-        // character rather than aborting the whole queue.
+        if (state.stage === 'design') await drawDesign(persona, state);
+        else await drawNextOfSet(persona, state);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        log('error', `${persona.displayName}: FAILED - ${message}`);
+        patchStudioState(persona.characterId, { errorMessage: message });
       }
     }
   } finally {
-    isProcessing = false;
+    working = false;
   }
 }

@@ -8,6 +8,7 @@ import { upsertCompanion, saveProfile } from '../../../lib/db';
 import { defaultRelationshipStats } from '../../../lib/relationship';
 import { checkForNewUnlocks } from '../../../lib/abilityUnlocks';
 import { queueMissingArt } from '../../../lib/artQueue';
+import { processStudio } from '../../../lib/studioQueue';
 import { SplashArt } from '../../art/components/SplashArt';
 
 const RARITY_COLOR: Record<number, string> = {
@@ -84,9 +85,12 @@ export function GachaScreen() {
     addShards(results.reduce((sum, result) => sum + result.shards, 0));
     setCompanions(newInstances);
 
-    // Paint each new companion's splash art (plus her chat scene and sprite)
-    // in the background - the cards below fill in as the images land.
-    if (newCharacterIds.length > 0) queueMissingArt(newCharacterIds, { urgent: true });
+    // Draw each new companion's design for the player to review, and her chat
+    // scene. Her other art follows once she is approved.
+    if (newCharacterIds.length > 0) {
+      void processStudio();
+      queueMissingArt(newCharacterIds);
+    }
 
     const updatedProfile = useBoundStore.getState().profile;
     if (updatedProfile) {

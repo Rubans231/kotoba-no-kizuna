@@ -18,7 +18,7 @@ src-tauri/src/
 | Path | Contents |
 |---|---|
 | `src/features/` | One folder per screen or feature |
-| `src/lib/` | Logic without UI: gacha, relationships, art and LoRA queues, database access |
+| `src/lib/` | Logic without UI: gacha, relationships, studio, art and LoRA queues, database access |
 | `src/data/` | Built-in companions, abilities, commissions, banner |
 | `src/store/slices/` | Zustand state, one slice per concern |
 | `src/core/types/` | Shared types and the chat prompt |
@@ -74,7 +74,7 @@ When changing a shape:
 | `procedural_characters` | Generated companions |
 | `character_art` | Image paths and their source |
 | `character_images` | Every generated image, including replaced ones |
-| `character_lora_pipeline` | Training stage and files |
+| `character_lora_pipeline` | Studio stage, design, training images and LoRA |
 
 Lists and nested values are stored as JSON text. To change the schema, see
 [Add a database migration](development.md#add-a-database-migration).

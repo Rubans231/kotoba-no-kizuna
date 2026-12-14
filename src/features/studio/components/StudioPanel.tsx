@@ -1,0 +1,162 @@
+import { useBoundStore } from '../../../store/useBoundStore';
+import { artSrc } from '../../../lib/artUrl';
+import { resolvePersona, usePersona } from '../../../lib/personaResolver';
+import { approveDesign, editDesign, reopenSet, retryStudio, stopDrawingSet } from '../../../lib/studioActions';
+import { lookOf, referenceImages } from '../../../lib/studioState';
+import { MIN_TRAINING_IMAGES, TRAINING_SET_SIZE } from '../../../lib/trainingSet';
+import { needsReview } from '../../../core/types/studio';
+import type { StudioState } from '../../../core/types/studio';
+import type { CompanionPersona } from '../../../core/types/companion';
+import { ImageEditor } from './ImageEditor';
+import { SetReview } from './SetReview';
+import { StartOverButtons } from './StartOverButtons';
+import '../../../panels.css';
+import './studio.css';
+
+const STAGE_LABELS: Record<StudioState['stage'], string> = {
+  design: 'drawing her design',
+  design_review: 'design to review',
+  training_set: 'drawing training images',
+  set_review: 'images to review',
+  ready: 'ready',
+};
+
+function CharacterStudio({ persona, state }: { persona: CompanionPersona; state: StudioState }) {
+  const { characterId, stage } = state;
+  const job = useBoundStore((s) => s.studioJobs[characterId]);
+  const loraEnabled = useBoundStore((s) => s.settings.loraEnabled);
+  const busy = Boolean(job?.label);
+  const jobStatus = (
+    <>
+      {job?.label && <p className="muted">{job.label}...</p>}
+      {job?.error && <p className="error-text">{job.error}</p>}
+    </>
+  );
+
+  return (
+    <>
+      {state.errorMessage && (
+        <div className="card">
+          <p className="error-text" style={{ marginBottom: 8 }}>
+            Stopped: {state.errorMessage}
+          </p>
+          <button className="btn" onClick={() => retryStudio(characterId)}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {stage === 'design' && (
+        <div className="studio-placeholder">{state.errorMessage ? 'No picture yet' : 'Drawing her design...'}</div>
+      )}
+
+      {stage === 'design_review' && state.baseImagePath && (
+        <ImageEditor
+          key={characterId}
+          path={state.baseImagePath}
+          job={job}
+          onEdit={(edit) => void editDesign(characterId, edit)}
+        >
+          <h3 style={{ marginTop: 0 }}>Do you like her?</h3>
+          <p className="muted" style={{ marginBottom: 12 }}>
+            {lookOf(persona, state).prompt}
+          </p>
+          <div className="row" style={{ marginBottom: 8 }}>
+            <button className="btn btn--primary" disabled={busy} onClick={() => approveDesign(characterId)}>
+              Yes, draw her training images
+            </button>
+          </div>
+          <StartOverButtons characterId={characterId} disabled={busy} confirm={false} />
+        </ImageEditor>
+      )}
+
+      {stage === 'training_set' && (
+        <>
+          <div className="row">
+            <span>
+              {state.trainingSetPaths.length} of {TRAINING_SET_SIZE} drawn. You can review them when they are done.
+            </span>
+            <button
+              className="btn btn--small"
+              disabled={state.trainingSetPaths.length < MIN_TRAINING_IMAGES}
+              onClick={() => stopDrawingSet(characterId)}
+            >
+              Stop here and review
+            </button>
+          </div>
+          <SetReview state={state} editable={false} />
+        </>
+      )}
+
+      {stage === 'set_review' && (
+        <>
+          {jobStatus}
+          <SetReview key={characterId} state={state} editable />
+        </>
+      )}
+
+      {stage === 'ready' && (
+        <div className="card">
+          <h3>{persona.displayName} is ready</h3>
+          <p className="muted" style={{ marginBottom: 12 }}>
+            Her art is drawn from these reference images
+            {loraEnabled && (state.loraPath ? ', and from her trained LoRA' : '; her LoRA is waiting to be trained')}.
+          </p>
+          <div className="image-grid" style={{ marginBottom: 16 }}>
+            {referenceImages(state).map((path) => (
+              <div key={path} className="image-tile">
+                <img src={artSrc(path) ?? ''} alt="" draggable={false} />
+              </div>
+            ))}
+          </div>
+          <div className="row">
+            <button className="btn" disabled={busy} onClick={() => void reopenSet(characterId)}>
+              Change her training images
+            </button>
+            <StartOverButtons characterId={characterId} disabled={busy} confirm />
+          </div>
+          {jobStatus}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Where the player approves or changes how a companion looks. */
+export function StudioPanel() {
+  const companions = useBoundStore((s) => s.companions);
+  const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
+  const studioStates = useBoundStore((s) => s.studioStates);
+  const setStudioCharacterId = useBoundStore((s) => s.setStudioCharacterId);
+  const chosen = useBoundStore((s) => s.studioCharacterId);
+  const trainingHasGpu = useBoundStore((s) => s.activeLoraTraining !== null && s.loraTrainingStatus !== null);
+
+  const ids = Object.values(companions).map((c) => c.characterId);
+  const current = chosen && ids.includes(chosen) ? chosen : (ids.find((id) => needsReview(studioStates[id])) ?? ids[0] ?? '');
+  const persona = usePersona(current);
+  const state = studioStates[current];
+
+  return (
+    <div className="panel">
+      <h2>Studio</h2>
+      <div className="row" style={{ marginBottom: 20 }}>
+        {ids.map((id) => {
+          const stage = studioStates[id]?.stage;
+          return (
+            <button key={id} className={`btn ${id === current ? 'btn--primary' : ''}`} onClick={() => setStudioCharacterId(id)}>
+              {resolvePersona(id, proceduralCharacters)?.displayName ?? id}
+              <span style={{ opacity: 0.7 }}> · {stage ? STAGE_LABELS[stage] : 'queued'}</span>
+              {needsReview(studioStates[id]) && <span style={{ color: '#ffd166' }}> ●</span>}
+            </button>
+          );
+        })}
+      </div>
+      {trainingHasGpu && (
+        <p className="muted" style={{ marginBottom: 12 }}>
+          LoRA training is using the GPU. Pause it to draw images now; otherwise they are drawn when it is done.
+        </p>
+      )}
+      {persona && state && <CharacterStudio persona={persona} state={state} />}
+    </div>
+  );
+}

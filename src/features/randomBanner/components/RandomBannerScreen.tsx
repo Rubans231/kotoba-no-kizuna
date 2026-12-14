@@ -18,6 +18,7 @@ import {
   saveProfile,
 } from '../../../lib/db';
 import { queueMissingArt } from '../../../lib/artQueue';
+import { processStudio } from '../../../lib/studioQueue';
 import { SplashArt } from '../../art/components/SplashArt';
 
 const RARITY_COLOR: Record<number, string> = { 3: '#8ab4f8', 4: '#d19cff', 5: '#ffd166' };
@@ -67,8 +68,10 @@ export function RandomBannerScreen() {
     const updated = { ...useBoundStore.getState().companions, [instance.instanceId]: instance };
     setCompanions(Object.values(updated));
     await upsertCompanion(instance);
-    // Splash art (plus chat scene + sprite) paints in the background.
-    queueMissingArt(persona.characterId, { urgent: true });
+    // Draw her design for the player to review, and her chat scene. Her other
+    // art follows once she is approved.
+    void processStudio();
+    queueMissingArt(persona.characterId);
     return persona;
   };
 

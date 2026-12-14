@@ -54,7 +54,8 @@ same.
 
 ## Character art
 
-**"Couldn't reach ComfyUI"**: start it with `comfy launch`, then restart the app.
+**"Couldn't reach ComfyUI"**: start it with `comfy launch`, then press **Try again** in the
+Studio or restart the app.
 If it uses another address, set `COMFYUI_BASE_URL`.
 
 **"ComfyUI rejected the workflow"**: a node, option or model is missing. With ComfyUI
@@ -93,6 +94,9 @@ ComfyUI's output folder.
 **"SAM2 model not installed"**: run `./scripts/download-sam2.sh`, then restart the app.
 
 **"Couldn't isolate the character" after 3 attempts**: restart the app to try again.
+
+**No sprite or splash art**: approve the companion's design and images in the
+[Studio](art-and-lora.md#studio).
 
 **Out of memory**: the model server and ComfyUI share the GPU. Use a smaller chat
 model or stop the server while art generates.

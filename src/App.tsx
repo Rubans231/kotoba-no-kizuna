@@ -6,6 +6,7 @@ import { CommissionsPanel } from './features/commissions/components/CommissionsP
 import { GachaScreen } from './features/gacha/components/GachaScreen';
 import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
 import { RandomBannerScreen } from './features/randomBanner/components/RandomBannerScreen';
+import { StudioPanel } from './features/studio/components/StudioPanel';
 import { SettingsPanel } from './features/settings/components/SettingsPanel';
 import { ActivityLogToggle } from './features/activityLog/components/ActivityLogToggle';
 import { useBoundStore } from './store/useBoundStore';
@@ -14,7 +15,8 @@ import { COMMISSION_DEFINITIONS, todayKey } from './data/commissions';
 import { defaultRelationshipStats } from './lib/relationship';
 import { checkForNewUnlocks } from './lib/abilityUnlocks';
 import { resolvePersona } from './lib/personaResolver';
-import { processReferenceImages } from './lib/loraQueue';
+import { needsReview } from './core/types/studio';
+import { processStudio } from './lib/studioQueue';
 import { processLoraTraining, statesAtStart } from './lib/loraTraining';
 import { TrainingControls } from './features/settings/components/TrainingControls';
 import { queueMissingArt } from './lib/artQueue';
@@ -23,7 +25,7 @@ import * as db from './lib/db';
 const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
-const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'settings', 'sandbox'];
+const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'studio', 'settings', 'sandbox'];
 
 function App() {
   const [ready, setReady] = useState(false);
@@ -37,10 +39,13 @@ function App() {
   const setCommissions = useBoundStore((s) => s.setCommissions);
   const setVocabDictionary = useBoundStore((s) => s.setVocabDictionary);
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
-  const setAllLoraPipelineStates = useBoundStore((s) => s.setAllLoraPipelineStates);
+  const setAllStudioStates = useBoundStore((s) => s.setAllStudioStates);
   const setAllCharacterArt = useBoundStore((s) => s.setAllCharacterArt);
   const setCharacterImages = useBoundStore((s) => s.setCharacterImages);
   const patchSettings = useBoundStore((s) => s.patchSettings);
+  const hasDesignToReview = useBoundStore((s) =>
+    Object.values(s.companions).some((c) => needsReview(s.studioStates[c.characterId])),
+  );
   const unlockAbility = useBoundStore((s) => s.unlockAbility);
   const hasUnseenAbilityUnlock = useBoundStore((s) => s.hasUnseenAbilityUnlock);
   const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
@@ -109,8 +114,7 @@ function App() {
 
         patchSettings(await db.loadSettings());
 
-        const loraPipelineStates = await statesAtStart(await db.loadAllLoraPipelineStates());
-        setAllLoraPipelineStates(loraPipelineStates);
+        setAllStudioStates(await statesAtStart(await db.loadStudioStates()));
 
         const characterArt = await db.loadAllCharacterArt();
         setAllCharacterArt(characterArt);
@@ -149,10 +153,10 @@ function App() {
 
         setReady(true);
 
-        // Fire-and-forget: draw missing reference images, and train LoRAs
+        // Fire-and-forget: draw designs and training images, and train LoRAs
         // if that's turned on. Never blocks the UI - if ComfyUI or the
         // training script isn't set up, characters just fail and get skipped.
-        void processReferenceImages();
+        void processStudio();
         void processLoraTraining();
 
         // Likewise for art: paint any missing chat scenes / sprites / splash
@@ -209,12 +213,13 @@ function App() {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: 12,
           padding: 12,
           borderBottom: '1px solid #333',
           flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', gap: 4 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           {TABS.map((t) => (
             <button
               key={t}
@@ -234,7 +239,7 @@ function App() {
               }}
             >
               {t}
-              {t === 'abilities' && hasUnseenAbilityUnlock && (
+              {((t === 'abilities' && hasUnseenAbilityUnlock) || (t === 'studio' && hasDesignToReview)) && (
                 <span
                   style={{
                     position: 'absolute',
@@ -250,7 +255,7 @@ function App() {
             </button>
           ))}
         </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap' }}>
           <TrainingControls compact />
           <ActivityLogToggle />
           <div style={{ display: 'flex', gap: 12, color: '#ffd166', fontSize: 14 }}>
@@ -319,6 +324,9 @@ function App() {
         </div>
         <div style={{ display: activeTab === 'abilities' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
           <AbilitiesPanel />
+        </div>
+        <div style={{ display: activeTab === 'studio' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
+          <StudioPanel />
         </div>
         <div style={{ display: activeTab === 'settings' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
           <SettingsPanel />

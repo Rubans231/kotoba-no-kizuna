@@ -29,7 +29,7 @@ Defined by `CompanionPersona` in `src/core/types/companion.ts`.
 | `characterId`, `displayName`, `archetype`, `specialty`, `rarity` | Identity |
 | `personality`, `teachingPhilosophy`, `speechStyle` | Chat prompt |
 | `dailyRoutine` | [Time-of-day line](teaching.md#daily-routine) |
-| `visualDesignPrompt` | Image prompt, in plain language |
+| `visualDesignPrompt` | Image prompt, in plain language. Changes made in the [Studio](art-and-lora.md#studio) replace it |
 | `visualTags` | LoRA captions and LoRA prompts, as Danbooru tags |
 | `backgroundStyle`, `backgroundScenePrompt` | Chat scene and splash art |
 

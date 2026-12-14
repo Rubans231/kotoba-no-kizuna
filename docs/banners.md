@@ -22,7 +22,8 @@ Pulls a [built-in companion](companions.md#built-in-companions). Configured in
 
 ## Random banner
 
-Generates a new [companion](companions.md#generated-companions). Configured in
+Generates a new [companion](companions.md#generated-companions), whose design you then
+review in the [Studio](art-and-lora.md#studio). Configured in
 `src/lib/randomBanner.ts`.
 
 | | |

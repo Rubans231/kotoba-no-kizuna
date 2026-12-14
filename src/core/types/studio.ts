@@ -1,39 +1,40 @@
-export type LoraPipelineStage =
-  | 'not_started'
-  | 'base_image'
-  | 'view_profiles'
-  | 'training_set'
-  | 'training'
-  | 'complete'
-  | 'failed';
+/**
+ * Where a character is on the way from text to pictures.
+ *  - design:        her first picture is being drawn
+ *  - design_review: waiting for the player to approve or change it
+ *  - training_set:  front and back views and training images are being drawn
+ *  - set_review:    waiting for the player to approve or change those
+ *  - ready:         approved; used as references for all her art
+ */
+export type StudioStage = 'design' | 'design_review' | 'training_set' | 'set_review' | 'ready';
 
-export interface TrainingSetImage {
+export type Framing = 'close_up' | 'upper_body' | 'full_body';
+
+export interface TrainingImage {
   path: string;
-  framing: 'close_up' | 'upper_body' | 'full_body';
+  framing: Framing;
+  /** The pose it was drawn with. Missing on images made before poses were saved. */
+  pose?: string;
 }
 
-export interface LoraPipelineState {
+export interface StudioState {
   characterId: string;
-  stage: LoraPipelineStage;
+  stage: StudioStage;
+  /** Unique per design, so a LoRA of an earlier design is never mistaken for hers. */
   triggerWord: string;
+  /** The player's changes to her look. Null means the persona's own. */
+  designPrompt: string | null;
+  designTags: string | null;
   baseImagePath: string | null;
+  /** Front, then back. */
   viewProfilePaths: string[];
-  trainingSetPaths: TrainingSetImage[];
+  trainingSetPaths: TrainingImage[];
   loraPath: string | null;
+  /** Why the current stage, or LoRA training, stopped. */
   errorMessage: string | null;
   updatedAt: string;
 }
 
-export function newPipelineState(characterId: string, triggerWord: string): LoraPipelineState {
-  return {
-    characterId,
-    stage: 'not_started',
-    triggerWord,
-    baseImagePath: null,
-    viewProfilePaths: [],
-    trainingSetPaths: [],
-    loraPath: null,
-    errorMessage: null,
-    updatedAt: new Date().toISOString(),
-  };
+export function needsReview(state: StudioState | undefined): boolean {
+  return state?.stage === 'design_review' || state?.stage === 'set_review';
 }

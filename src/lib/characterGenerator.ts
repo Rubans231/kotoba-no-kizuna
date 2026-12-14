@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { parseModelJson } from './modelJson';
 import type { Rarity } from '../core/types/companion';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 
@@ -58,14 +59,7 @@ export async function generateProceduralCharacter(
 ): Promise<ProceduralCharacterPersona> {
   const systemPrompt = buildCharacterGenPrompt(rarity, existingSpecialties);
   const raw = await invoke<string>('generate_character_concept', { systemPrompt });
-
-  const cleaned = raw
-    .trim()
-    .replace(/^```json/i, '')
-    .replace(/^```/, '')
-    .replace(/```$/, '')
-    .trim();
-  const parsed: RawCharacterConcept = JSON.parse(cleaned);
+  const parsed = parseModelJson<RawCharacterConcept>(raw);
 
   const characterId = `proc_${crypto.randomUUID()}`;
 

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CharacterImageKind } from '../core/types/characterImage';
 import { insertCharacterImage } from './db';
+import { waitForTrainingIdle } from './gpuGate';
 
 export const BASE_NEGATIVE = 'lowres, blurry, bad anatomy, extra limbs, watermark, signature, text, jpeg artifacts';
 
@@ -15,20 +16,26 @@ export interface RenderRequest {
   negative?: string;
   /** What the character looks like. four_ipa takes two to four, single_ipa one. */
   references?: string[];
+  /** For inpaint: the image, and a PNG of its size that is white where it should be redrawn. */
+  editedImage?: { path: string; mask: Uint8Array };
   lora?: { name: string; weight: number } | null;
   size?: { width: number; height: number };
   cutout?: boolean;
 }
 
-/** Renders one image in ComfyUI, records it in the archive and returns its path. */
+/**
+ * Renders one image in ComfyUI, records it in the archive and returns its
+ * path. Waits while LoRA training has the GPU.
+ */
 export async function renderImage(request: RenderRequest): Promise<string> {
+  await waitForTrainingIdle();
   const path = await invoke<string>('generate_character_image', {
     kind: request.kind,
     positivePrompt: request.prompt,
     negativePrompt: request.negative ?? BASE_NEGATIVE,
     referenceImagePaths: request.references ?? [],
-    inputImagePath: null,
-    maskPng: null,
+    inputImagePath: request.editedImage?.path ?? null,
+    maskPng: request.editedImage ? Array.from(request.editedImage.mask) : null,
     loraName: request.lora?.name ?? null,
     loraWeight: request.lora?.weight ?? null,
     width: request.size?.width ?? null,

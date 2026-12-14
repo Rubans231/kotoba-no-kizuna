@@ -11,7 +11,7 @@ import type {
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
 import type { CharacterImage } from '../core/types/characterImage';
-import type { LoraPipelineState } from '../core/types/loraPipeline';
+import type { StudioState } from '../core/types/studio';
 import { DEFAULT_SETTINGS } from '../core/types/settings';
 import type { AppSettings } from '../core/types/settings';
 import { defaultRelationshipStats } from '../lib/relationship';
@@ -491,37 +491,18 @@ export async function insertCharacterImage(image: CharacterImage): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
-// LoRA training pipeline state
+// Studio state (design, training images, LoRA)
 // ---------------------------------------------------------------------------
 
-export async function loadLoraPipelineState(characterId: string): Promise<LoraPipelineState | null> {
-  const db = await getDb();
-  const rows = await db.select<any[]>(
-    'SELECT * FROM character_lora_pipeline WHERE character_id = ?',
-    [characterId],
-  );
-  if (!rows.length) return null;
-  const r = rows[0];
-  return {
-    characterId: r.character_id,
-    stage: r.stage,
-    triggerWord: r.trigger_word,
-    baseImagePath: r.base_image_path,
-    viewProfilePaths: JSON.parse(r.view_profile_paths || '[]'),
-    trainingSetPaths: JSON.parse(r.training_set_paths || '[]'),
-    loraPath: r.lora_path,
-    errorMessage: r.error_message,
-    updatedAt: r.updated_at,
-  };
-}
-
-export async function loadAllLoraPipelineStates(): Promise<LoraPipelineState[]> {
+export async function loadStudioStates(): Promise<StudioState[]> {
   const db = await getDb();
   const rows = await db.select<any[]>('SELECT * FROM character_lora_pipeline', []);
   return rows.map((r) => ({
     characterId: r.character_id,
     stage: r.stage,
     triggerWord: r.trigger_word,
+    designPrompt: r.design_prompt,
+    designTags: r.design_tags,
     baseImagePath: r.base_image_path,
     viewProfilePaths: JSON.parse(r.view_profile_paths || '[]'),
     trainingSetPaths: JSON.parse(r.training_set_paths || '[]'),
@@ -531,15 +512,17 @@ export async function loadAllLoraPipelineStates(): Promise<LoraPipelineState[]> 
   }));
 }
 
-export async function upsertLoraPipelineState(state: LoraPipelineState): Promise<void> {
+export async function upsertStudioState(state: StudioState): Promise<void> {
   const db = await getDb();
   await db.execute(
     `INSERT INTO character_lora_pipeline
-       (character_id, stage, trigger_word, base_image_path, view_profile_paths, training_set_paths, lora_path, error_message, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       (character_id, stage, trigger_word, design_prompt, design_tags, base_image_path, view_profile_paths, training_set_paths, lora_path, error_message, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
      ON CONFLICT(character_id) DO UPDATE SET
        stage = excluded.stage,
        trigger_word = excluded.trigger_word,
+       design_prompt = excluded.design_prompt,
+       design_tags = excluded.design_tags,
        base_image_path = excluded.base_image_path,
        view_profile_paths = excluded.view_profile_paths,
        training_set_paths = excluded.training_set_paths,
@@ -550,6 +533,8 @@ export async function upsertLoraPipelineState(state: LoraPipelineState): Promise
       state.characterId,
       state.stage,
       state.triggerWord,
+      state.designPrompt,
+      state.designTags,
       state.baseImagePath,
       JSON.stringify(state.viewProfilePaths),
       JSON.stringify(state.trainingSetPaths),

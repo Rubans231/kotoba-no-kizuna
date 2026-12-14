@@ -2,7 +2,8 @@ import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
 import { emptyCharacterArt } from '../core/types/characterArt';
-import type { LoraPipelineState, TrainingSetImage } from '../core/types/loraPipeline';
+import type { StudioState } from '../core/types/studio';
+import { lookOf, referenceImages } from './studioState';
 import { BASE_NEGATIVE, loraNameFromPath, referenceWorkflow, renderImage } from './renderImage';
 import { upsertCharacterArt } from './db';
 
@@ -11,7 +12,7 @@ export const SCENE_SIZE = { width: 1344, height: 768 } as const; // wide: chat b
 export const SPRITE_SIZE = { width: 896, height: 1152 } as const; // portrait: layered character
 export const SPLASH_SIZE = { width: 832, height: 1216 } as const; // tall: gacha reveal
 
-/** Same strength the pipeline's own LoRA verification image uses. */
+/** Same strength the LoRA verification image uses (loraTraining.ts). */
 const CHARACTER_LORA_WEIGHT = 0.8;
 
 /**
@@ -43,52 +44,40 @@ export interface ArtIdentity {
 }
 
 /**
- * The images that show what she looks like, most important first: her full
- * reference portrait, the front view, then a face and an upper-body picture
- * from the training images. Four is the most the workflow takes.
- */
-export function referenceImages(pipeline: LoraPipelineState): string[] {
-  const firstWith = (framing: TrainingSetImage['framing']) =>
-    pipeline.trainingSetPaths.find((image) => image.framing === framing)?.path;
-  return [pipeline.baseImagePath, pipeline.viewProfilePaths[0], firstWith('close_up'), firstWith('upper_body')].filter(
-    (path): path is string => Boolean(path),
-  );
-}
-
-/**
  * Best identity source available for a character at this moment:
  *   LoRA (trained, if the experiment is on)  >  reference images  >  text only.
  *
- * A freshly pulled character has neither yet, so her first art is drawn from
- * text and replaced later - see artQueue.ts.
+ * Her art is only drawn once the player has approved her training images (see
+ * artQueue.ts), so in practice there are always references.
  */
 export function resolveArtIdentity(
   persona: CompanionPersona,
-  pipeline: LoraPipelineState | undefined,
+  studio: StudioState | undefined,
   loraEnabled: boolean,
 ): ArtIdentity {
-  if (loraEnabled && pipeline?.loraPath) {
+  const look = lookOf(persona, studio);
+  if (loraEnabled && studio?.loraPath) {
     return {
       source: 'lora',
       kind: 't2i_base',
       referenceImagePaths: [],
-      lora: { name: loraNameFromPath(pipeline.loraPath), weight: CHARACTER_LORA_WEIGHT },
+      lora: { name: loraNameFromPath(studio.loraPath), weight: CHARACTER_LORA_WEIGHT },
       // Mirrors the training captions (trigger + visual tags) - style tokens
       // would fight the LoRA, so none are added here.
-      subject: `${pipeline.triggerWord}, 1girl, solo, ${persona.visualTags}`,
+      subject: `${studio.triggerWord}, 1girl, solo, ${look.tags}`,
     };
   }
-  const references = pipeline ? referenceImages(pipeline) : [];
+  const references = studio ? referenceImages(studio) : [];
   if (references.length > 0) {
     return {
       source: 'ipadapter',
       kind: referenceWorkflow(references),
       referenceImagePaths: references,
       lora: null,
-      subject: persona.visualDesignPrompt,
+      subject: look.prompt,
     };
   }
-  return { source: 'prompt', kind: 't2i_base', referenceImagePaths: [], lora: null, subject: persona.visualDesignPrompt };
+  return { source: 'prompt', kind: 't2i_base', referenceImagePaths: [], lora: null, subject: look.prompt };
 }
 
 // ---------------------------------------------------------------------------
@@ -144,9 +133,16 @@ function commitArt(characterId: string, patch: Partial<CharacterArt>): void {
   void upsertCharacterArt(next);
 }
 
+/** Has her sprite and splash art redrawn by the next queueMissingArt; until then the old ones stay. */
+export function markArtOutdated(characterId: string): void {
+  if (useBoundStore.getState().characterArt[characterId]) {
+    commitArt(characterId, { spriteSource: 'none', splashSource: 'none' });
+  }
+}
+
 function identityOf(persona: CompanionPersona): ArtIdentity {
-  const { loraPipelineStates, settings } = useBoundStore.getState();
-  return resolveArtIdentity(persona, loraPipelineStates[persona.characterId], settings.loraEnabled);
+  const { studioStates, settings } = useBoundStore.getState();
+  return resolveArtIdentity(persona, studioStates[persona.characterId], settings.loraEnabled);
 }
 
 /** The scene behind her in chat. No character, so no identity source - generated once. */

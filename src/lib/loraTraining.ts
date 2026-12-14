@@ -2,9 +2,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
-import type { LoraPipelineState } from '../core/types/loraPipeline';
+import type { StudioState } from '../core/types/studio';
 import type { AppSettings } from '../core/types/settings';
-import { saveSettings, upsertLoraPipelineState } from './db';
+import { saveSettings } from './db';
+import { lookOf, patchStudioState } from './studioState';
 import { runTrainingExclusive } from './gpuGate';
 import { resolvePersona } from './personaResolver';
 import { queueMissingArt } from './artQueue';
@@ -12,7 +13,7 @@ import { loraNameFromPath, renderImage } from './renderImage';
 
 /**
  * Experimental, off by default: trains a LoRA for every owned companion whose
- * training images are ready, one at a time. Pausing saves the progress and
+ * training images are approved, one at a time. Pausing saves the progress and
  * frees the GPU; see lora_training.rs for how.
  */
 
@@ -27,15 +28,6 @@ function setStatus(status: string | null): void {
 function mayTrain(): boolean {
   const { loraEnabled, loraPaused } = useBoundStore.getState().settings;
   return loraEnabled && !loraPaused;
-}
-
-function patchState(characterId: string, patch: Partial<LoraPipelineState>): void {
-  const store = useBoundStore.getState();
-  const current = store.loraPipelineStates[characterId];
-  if (!current) return;
-  const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
-  store.upsertLoraPipelineStateInStore(next);
-  void upsertLoraPipelineState(next);
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +136,7 @@ async function train(persona: CompanionPersona, triggerWord: string): Promise<st
 }
 
 /** Returns the LoRA's path, or null when paused. */
-async function trainCharacter(persona: CompanionPersona, state: LoraPipelineState): Promise<string | null> {
+async function trainCharacter(persona: CompanionPersona, state: StudioState): Promise<string | null> {
   // Restored from a backup, or left by an earlier run.
   const existing = await invoke<string | null>('find_trained_lora', { triggerWord: state.triggerWord });
   if (existing) {
@@ -155,7 +147,7 @@ async function trainCharacter(persona: CompanionPersona, state: LoraPipelineStat
   await invoke('assemble_lora_dataset', {
     images: state.trainingSetPaths.map((t): [string, string] => [t.path, t.framing]),
     triggerWord: state.triggerWord,
-    visualTags: persona.visualTags,
+    visualTags: lookOf(persona, state).tags,
     // Train against the Aesthetic checkpoint, whose training data had quality
     // tags stripped - so omit them here (Base would need true).
     useQualityTags: false,
@@ -201,9 +193,9 @@ export function buildLoraTestPrompt(triggerWord: string, visualTags: string): st
  * like the character, the training itself is the problem, not any
  * downstream workflow or prompt.
  */
-async function renderTestImage(persona: CompanionPersona, triggerWord: string, loraPath: string): Promise<void> {
+async function renderTestImage(persona: CompanionPersona, state: StudioState, loraPath: string): Promise<void> {
   const loraName = loraNameFromPath(loraPath);
-  const prompt = buildLoraTestPrompt(triggerWord, persona.visualTags);
+  const prompt = buildLoraTestPrompt(state.triggerWord, lookOf(persona, state).tags);
   log('info', `${persona.displayName}: generating LoRA verification image (${loraName} @ ${LORA_TEST_WEIGHT})...`);
   const path = await renderImage({
     characterId: persona.characterId,
@@ -223,13 +215,13 @@ async function renderTestImage(persona: CompanionPersona, triggerWord: string, l
 // Queue
 // ---------------------------------------------------------------------------
 
-function nextToTrain(): { persona: CompanionPersona; state: LoraPipelineState } | null {
+function nextToTrain(): { persona: CompanionPersona; state: StudioState } | null {
   if (!mayTrain()) return null;
-  const { companions, proceduralCharacters, loraPipelineStates } = useBoundStore.getState();
+  const { companions, proceduralCharacters, studioStates } = useBoundStore.getState();
   for (const { characterId } of Object.values(companions)) {
-    const state = loraPipelineStates[characterId];
+    const state = studioStates[characterId];
     const persona = resolvePersona(characterId, proceduralCharacters);
-    if (persona && state?.stage === 'training' && !state.loraPath && !state.errorMessage) return { persona, state };
+    if (persona && state?.stage === 'ready' && !state.loraPath && !state.errorMessage) return { persona, state };
   }
   return null;
 }
@@ -255,14 +247,14 @@ export async function processLoraTraining(): Promise<void> {
           log('info', `${persona.displayName}: LoRA training paused, progress saved`);
           continue;
         }
-        patchState(persona.characterId, { loraPath, stage: 'complete' });
+        patchStudioState(persona.characterId, { loraPath });
         log('success', `${persona.displayName}: LoRA training complete - ${loraPath}`);
-        await renderTestImage(persona, state.triggerWord, loraPath);
+        await renderTestImage(persona, state, loraPath);
         queueMissingArt(persona.characterId);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log('error', `${persona.displayName}: LoRA training failed - ${message}`);
-        patchState(persona.characterId, { errorMessage: message });
+        patchStudioState(persona.characterId, { errorMessage: message });
       }
     }
   } finally {
@@ -274,17 +266,16 @@ export async function processLoraTraining(): Promise<void> {
 
 /**
  * The saved states as they should be at app start. Errors are cleared, so that
- * whatever failed is tried once more. Characters whose LoRA file is gone (e.g.
- * after reinstalling ComfyUI) go back to the training stage. Their training
- * images are kept, so only the training itself is repeated.
+ * whatever failed is tried once more. A LoRA whose file is gone (e.g. after
+ * reinstalling ComfyUI) counts as not trained yet.
  */
-export async function statesAtStart(states: LoraPipelineState[]): Promise<LoraPipelineState[]> {
+export async function statesAtStart(states: StudioState[]): Promise<StudioState[]> {
   return Promise.all(
     states.map(async (saved) => {
       const state = { ...saved, errorMessage: null };
       if (!state.loraPath || (await invoke<boolean>('lora_file_exists', { path: state.loraPath }))) return state;
       log('error', `${state.characterId}: trained LoRA not found at ${state.loraPath}`);
-      return { ...state, stage: 'training', loraPath: null };
+      return { ...state, loraPath: null };
     }),
   );
 }

@@ -17,8 +17,8 @@ import { createProceduralCharacterSlice } from './slices/createProceduralCharact
 import type { ProceduralCharacterSlice } from './slices/createProceduralCharacterSlice';
 import { createCharacterArtSlice } from './slices/createCharacterArtSlice';
 import type { CharacterArtSlice } from './slices/createCharacterArtSlice';
-import { createLoraPipelineSlice } from './slices/createLoraPipelineSlice';
-import type { LoraPipelineSlice } from './slices/createLoraPipelineSlice';
+import { createStudioSlice } from './slices/createStudioSlice';
+import type { StudioSlice } from './slices/createStudioSlice';
 import { createLogSlice } from './slices/createLogSlice';
 import type { LogSlice } from './slices/createLogSlice';
 import { createSettingsSlice } from './slices/createSettingsSlice';
@@ -33,7 +33,7 @@ type BoundStoreState = ProfileSlice &
   VocabDictionarySlice &
   ProceduralCharacterSlice &
   CharacterArtSlice &
-  LoraPipelineSlice &
+  StudioSlice &
   LogSlice &
   SettingsSlice;
 
@@ -47,7 +47,7 @@ export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createVocabDictionarySlice(...a),
   ...createProceduralCharacterSlice(...a),
   ...createCharacterArtSlice(...a),
-  ...createLoraPipelineSlice(...a),
+  ...createStudioSlice(...a),
   ...createLogSlice(...a),
   ...createSettingsSlice(...a),
 }));

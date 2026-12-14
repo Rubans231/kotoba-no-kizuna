@@ -32,16 +32,17 @@ function log(level: 'info' | 'success' | 'error', message: string): void {
 /**
  * What a character still needs: anything missing, plus sprite/splash art
  * that was drawn before a better source existed (see resolveArtIdentity). The
- * scene has no character in it, so it's generated once and never upgraded.
+ * scene has no character in it, so it's generated once and never upgraded; the
+ * others wait until the player has approved her images in the Studio tab.
  */
 function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
-  const { characterArt, loraPipelineStates, settings } = useBoundStore.getState();
+  const { characterArt, studioStates, settings } = useBoundStore.getState();
   const art = characterArt[characterId];
-  const pipeline = loraPipelineStates[characterId];
-  const best: ArtSource =
-    settings.loraEnabled && pipeline?.loraPath ? 'lora' : pipeline?.baseImagePath ? 'ipadapter' : 'prompt';
+  const studio = studioStates[characterId];
+  const approved = studio?.stage === 'ready';
+  const best: ArtSource = settings.loraEnabled && studio?.loraPath ? 'lora' : 'ipadapter';
   const needsRedraw = (path: string | null | undefined, source: ArtSource | undefined) =>
-    !path || artSourceRank(source ?? 'none') < artSourceRank(best);
+    approved && (!path || artSourceRank(source ?? 'none') < artSourceRank(best));
 
   const splash: ArtJob[] = needsRedraw(art?.splashImagePath, art?.splashSource) ? [{ characterId, kind: 'splash' }] : [];
   const scene: ArtJob[] = art?.chatBackgroundImagePath ? [] : [{ characterId, kind: 'scene' }];
@@ -52,8 +53,8 @@ function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
 
 /**
  * Queue whatever art these characters are missing. `urgent` puts the work at
- * the front of the line and draws the splash first - used right after a pull,
- * when the player is waiting to see it.
+ * the front of the line and draws the splash first - used when the player has
+ * just approved her images and is waiting to see it.
  */
 export function queueMissingArt(characterIds: string | string[], opts: { urgent?: boolean } = {}): void {
   const ids = Array.isArray(characterIds) ? characterIds : [characterIds];
@@ -83,6 +84,8 @@ function dropPending(): void {
 async function runJob(job: ArtJob): Promise<void> {
   const persona = resolvePersona(job.characterId, useBoundStore.getState().proceduralCharacters);
   if (!persona) return; // discarded while queued
+  // Reopened or started over while queued: she is drawn once approved again.
+  if (job.kind !== 'scene' && useBoundStore.getState().studioStates[job.characterId]?.stage !== 'ready') return;
   if (job.kind === 'scene') await generateChatScene(persona);
   else if (job.kind === 'sprite') await generateSprite(persona);
   else await generateSplash(persona);
