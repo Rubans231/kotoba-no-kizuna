@@ -11,6 +11,8 @@ import type {
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
 import type { LoraPipelineState } from '../core/types/loraPipeline';
+import { DEFAULT_SETTINGS } from '../core/types/settings';
+import type { AppSettings } from '../core/types/settings';
 import { defaultRelationshipStats } from '../lib/relationship';
 
 // Must match the "sqlite:kotoba.db" identifier registered with the
@@ -44,6 +46,26 @@ export async function resetDatabase(): Promise<void> {
   // One statement list, so that it happens in full or not at all.
   const deletes = tables.map(({ name }) => `DELETE FROM "${name}";`).join(' ');
   await db.execute(`BEGIN; ${deletes} COMMIT;`);
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export async function loadSettings(): Promise<AppSettings> {
+  const db = await getDb();
+  const rows = await db.select<{ key: string; value: string }[]>('SELECT key, value FROM app_settings', []);
+  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)])) };
+}
+
+export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
+  const db = await getDb();
+  for (const [key, value] of Object.entries(patch)) {
+    await db.execute(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [key, JSON.stringify(value)],
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

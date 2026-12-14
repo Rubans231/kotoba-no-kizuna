@@ -21,6 +21,8 @@ import { createLoraPipelineSlice } from './slices/createLoraPipelineSlice';
 import type { LoraPipelineSlice } from './slices/createLoraPipelineSlice';
 import { createLogSlice } from './slices/createLogSlice';
 import type { LogSlice } from './slices/createLogSlice';
+import { createSettingsSlice } from './slices/createSettingsSlice';
+import type { SettingsSlice } from './slices/createSettingsSlice';
 
 type BoundStoreState = ProfileSlice &
   CompanionSlice &
@@ -32,7 +34,8 @@ type BoundStoreState = ProfileSlice &
   ProceduralCharacterSlice &
   CharacterArtSlice &
   LoraPipelineSlice &
-  LogSlice;
+  LogSlice &
+  SettingsSlice;
 
 export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createProfileSlice(...a),
@@ -46,4 +49,5 @@ export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createCharacterArtSlice(...a),
   ...createLoraPipelineSlice(...a),
   ...createLogSlice(...a),
+  ...createSettingsSlice(...a),
 }));

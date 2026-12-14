@@ -64,6 +64,7 @@ When changing a shape:
 
 | Table | Contents |
 |---|---|
+| `app_settings` | Choices made in the Settings tab |
 | `user_profile` | Currency, pity counter, abilities |
 | `companions` | Owned companions and relationship stats |
 | `conversation_logs` | Chat history |

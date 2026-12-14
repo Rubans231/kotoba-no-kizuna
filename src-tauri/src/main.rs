@@ -372,6 +372,12 @@ fn main() {
             sql: include_str!("../migrations/011_character_art_sprites.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 12,
+            description: "app_settings",
+            sql: include_str!("../migrations/012_app_settings.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
