@@ -195,8 +195,9 @@ Linux (or WSL2 running the whole app) and an NVIDIA GPU.
    llama-server -m /path/to/model.gguf --jinja --device none --port 8080
    ```
 
-4. Keep the app open. The **Log** button shows the percentage. Each companion can take
-   several hours, and closing the app stops the current run, which then starts over.
+4. The **Log** button shows the percentage. Each companion can take several hours.
+   Closing the app saves the progress, and the next start continues from there. Saved
+   progress needs up to 1 GB of disk while a companion is training.
 
 5. Back up the finished files in `ComfyUI/models/loras/`. Reinstalling ComfyUI deletes
    them.

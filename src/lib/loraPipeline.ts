@@ -187,8 +187,11 @@ async function waitForGpuMemory(persona: CompanionPersona): Promise<void> {
   setLoraTrainingStatus(null);
 }
 
-/** Runs the trainer, reporting progress on the Log button and every few percent in the log. */
-async function train(persona: CompanionPersona, triggerWord: string): Promise<string> {
+/**
+ * Runs the trainer, reporting progress on the Log button and every few percent
+ * in the log. Null if it was paused; the next call continues where it stopped.
+ */
+async function train(persona: CompanionPersona, triggerWord: string): Promise<string | null> {
   const { setLoraTrainingStatus } = useBoundStore.getState();
   let nextLogAt = 0;
   setLoraTrainingStatus('LoRA loading');
@@ -200,7 +203,7 @@ async function train(persona: CompanionPersona, triggerWord: string): Promise<st
     log('info', `${persona.displayName}: LoRA training ${percent}% (step ${step}/${total}, ${remaining} left)`);
   });
   try {
-    return await invoke<string>('train_character_lora', {
+    return await invoke<string | null>('train_character_lora', {
       characterId: persona.characterId,
       characterName: persona.characterId,
       triggerWord,
@@ -247,14 +250,19 @@ async function runTrainingStage(
   // Wait with art still running, then check again with it paused: an art
   // job may have loaded its models into the freed memory in the meantime.
   // Held exclusively so art jobs (artQueue.ts) sit out the whole run.
-  let loraPath: string | null = null;
-  while (!loraPath) {
+  let result: { loraPath: string | null } | null = null;
+  while (!result) {
     await waitForGpuMemory(persona);
-    loraPath = await runTrainingExclusive(async () => {
+    result = await runTrainingExclusive(async () => {
       if (await gpuShortage()) return null;
-      log('info', `${persona.displayName}: training LoRA (this takes hours; keep the app open)...`);
-      return train(persona, triggerWord);
+      log('info', `${persona.displayName}: training LoRA (this takes hours; closing the app pauses it)...`);
+      return { loraPath: await train(persona, triggerWord) };
     });
+  }
+  const { loraPath } = result;
+  if (!loraPath) {
+    log('info', `${persona.displayName}: LoRA training paused, progress saved`);
+    return null;
   }
   log('success', `${persona.displayName}: LoRA training complete - ${loraPath}`);
   return loraPath;

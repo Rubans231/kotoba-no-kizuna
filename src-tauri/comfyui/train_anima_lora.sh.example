@@ -17,6 +17,11 @@
 # Prints the final .safetensors path as its last line of stdout on success
 # (the app falls back to scanning output_dir if it doesn't).
 #
+# Optional, for the app's pause button: when the file <dataset_dir>/pause
+# appears, save and exit with status 75; continue from there on the next run.
+# $KOTOBA_APP_PID is the app's process, for doing the same if the app crashes.
+# A script that ignores this is killed on pause and starts over next time.
+#
 # NOTE: This project trains against anima-aesthetic-v1.1 (the same checkpoint
 # the generation workflows use at inference), so the dataset is built with
 # use_quality_tags=false. The working DEFAULT script is train_anima_lora.sh

@@ -166,8 +166,8 @@ async fn assemble_lora_dataset(
 
 /// Invokes the user-supplied training script (KOHYA_TRAIN_SCRIPT env var)
 /// against a dataset already assembled by assemble_lora_dataset for this
-/// character_id, and returns the resulting LoRA's path. output_dir
-/// defaults to ComfyUI's own models/loras directory when not overridden -
+/// character_id, and returns the resulting LoRA's path, or null if it was
+/// paused; calling again continues. output_dir defaults to ComfyUI's own models/loras directory when not overridden -
 /// intentionally NOT under app_data_dir, since that's a genuinely
 /// different location (the ComfyUI installation itself).
 #[tauri::command]
@@ -177,17 +177,31 @@ async fn train_character_lora(
     character_name: String,
     trigger_word: String,
     output_dir: Option<String>,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let dataset_dir = lora_dataset_dir(&app_handle, &character_id)?;
     let resolved_output_dir = output_dir.unwrap_or_else(loras_dir);
     // The trainer redraws its progress bar constantly; only pass on new steps.
     let last_step = std::sync::atomic::AtomicU32::new(u32::MAX);
-    ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word, |progress| {
+    let outcome = ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word, |progress| {
         if last_step.swap(progress.step, std::sync::atomic::Ordering::Relaxed) != progress.step {
             let _ = app_handle.emit("lora-training-progress", progress);
         }
     })
-    .await
+    .await?;
+    Ok(match outcome {
+        ai::lora_training::TrainingOutcome::Finished(path) => Some(path),
+        ai::lora_training::TrainingOutcome::Paused => None,
+    })
+}
+
+/// Saves the running training and stops it, freeing the GPU.
+/// `train_character_lora` then returns null. Does nothing if none is running.
+#[tauri::command]
+fn pause_lora_training(app_handle: tauri::AppHandle, character_id: String) -> Result<(), String> {
+    if !ai::lora_training::is_training() {
+        return Ok(());
+    }
+    ai::lora_training::request_pause(&lora_dataset_dir(&app_handle, &character_id)?)
 }
 
 fn loras_dir() -> String {
@@ -213,6 +227,9 @@ struct TrainingGpuStatus {
 /// first if it's idle. None means there's nothing to wait for.
 #[tauri::command]
 async fn training_gpu_status() -> Option<TrainingGpuStatus> {
+    if ai::lora_training::is_training() {
+        return None; // the memory is in use by the training itself
+    }
     let (mut free_mb, needed_mb) = ai::lora_training::gpu_memory().await?;
     if free_mb < needed_mb && ai::comfyui::unload_models_if_idle().await {
         free_mb = ai::lora_training::gpu_memory().await?.0;
@@ -368,6 +385,7 @@ fn main() {
             generate_character_image,
             assemble_lora_dataset,
             train_character_lora,
+            pause_lora_training,
             lora_training_preflight,
             lora_file_exists,
             find_trained_lora,

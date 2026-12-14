@@ -39,7 +39,8 @@ src-tauri/src/
 | `generate_character_concept` | Invent a companion |
 | `generate_character_image` | Render an image; optional size and cutout |
 | `assemble_lora_dataset` | Build a training dataset |
-| `train_character_lora` | Run the training script |
+| `train_character_lora` | Run the training script, or continue a paused run |
+| `pause_lora_training` | Save the running training and free the GPU |
 | `lora_training_preflight` | Check that the training script exists |
 | `training_gpu_status` | Report free GPU memory, unloading ComfyUI's models if needed |
 | `lora_file_exists`, `find_trained_lora` | Look for trained LoRA files |

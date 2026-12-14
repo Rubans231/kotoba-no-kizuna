@@ -54,6 +54,11 @@ Training starts when the GPU has enough free memory, and a companion whose LoRA 
 missing is trained again. The full output of the last run is in `training.log` in her
 dataset folder.
 
+Training can be interrupted at any time. Closing the app, a crash or Ctrl+C makes the
+trainer save after its current step and stop; the next run continues from there. Power
+loss costs at most 50 steps. The saved state is in `checkpoints/` in the dataset folder.
+It is deleted when training finishes, or when the training images change.
+
 If the training script is missing, the app stops before `training` and continues
 from there once it is available. Image generation pauses while training runs.
 
