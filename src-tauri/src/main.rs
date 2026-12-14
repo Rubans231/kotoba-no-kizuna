@@ -46,6 +46,14 @@ async fn generate_character_concept(system_prompt: String) -> Result<String, Str
     ai::client::generate_character(&system_prompt).await
 }
 
+/// Writes only a character's looks: a new design, or the current one with a
+/// requested change. Returns the raw JSON string; the frontend writes the
+/// instructions and parses it.
+#[tauri::command]
+async fn generate_character_look(system_prompt: String, creative: bool) -> Result<String, String> {
+    ai::client::generate_look(&system_prompt, creative).await
+}
+
 /// Generates one image via ComfyUI using the named workflow config. Returns
 /// the local file path of the saved PNG. `kind` selects which config in
 /// src-tauri/comfyui/configs/ to use - see src-tauri/comfyui/README.md.
@@ -386,6 +394,7 @@ fn main() {
             tokenize_japanese_text,
             send_chat_message,
             generate_character_concept,
+            generate_character_look,
             generate_character_image,
             assemble_lora_dataset,
             train_character_lora,

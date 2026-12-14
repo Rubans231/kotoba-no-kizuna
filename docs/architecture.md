@@ -37,7 +37,8 @@ src-tauri/src/
 |---|---|
 | `send_chat_message` | Send a chat turn and return the structured reply |
 | `generate_character_concept` | Invent a companion |
-| `generate_character_image` | Render an image; optional size and cutout |
+| `generate_character_look` | Write a new visual design, or apply a change to one |
+| `generate_character_image` | Render an image; optional size, cutout, or mask to redraw |
 | `assemble_lora_dataset` | Build a training dataset |
 | `train_character_lora` | Run the training script, or continue a paused run |
 | `pause_lora_training` | Save the running training and free the GPU |

@@ -42,7 +42,15 @@ hex ::= [0-9a-fA-F]
 ws ::= [ \t\n]*
 "#;
 
-// The same two shapes as JSON schemas, for servers without GBNF support
+// Only a character's looks: a new design, or an existing one after an edit.
+const LOOK_GRAMMAR: &str = r#"
+root ::= "{" ws "\"visual_design_prompt\":" ws english-string "," ws "\"visual_tags\":" ws english-string ws "}"
+english-string ::= "\"" english-char* "\""
+english-char ::= [^"\\\x00-\x1F\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF00-\uFFEF] | "\\" ["\\/bfnrt]
+ws ::= [ \t\n]*
+"#;
+
+// The same shapes as JSON schemas, for servers without GBNF support
 // (Ollama). Keep them in step with the grammars above. Field order matters:
 // the model writes fields in this order, so a word must precede its meaning.
 // (serde_json's preserve_order feature keeps it.)
@@ -111,6 +119,10 @@ fn character_schema() -> Value {
     ])
 }
 
+fn look_schema() -> Value {
+    object_schema(vec![("visual_design_prompt", english_schema()), ("visual_tags", english_schema())])
+}
+
 /// One output shape, in both forms a server might understand.
 struct OutputShape {
     grammar: &'static str,
@@ -119,6 +131,7 @@ struct OutputShape {
 
 const REPLY: OutputShape = OutputShape { grammar: REPLY_GRAMMAR, schema: reply_schema };
 const CHARACTER: OutputShape = OutputShape { grammar: CHARACTER_GRAMMAR, schema: character_schema };
+const LOOK: OutputShape = OutputShape { grammar: LOOK_GRAMMAR, schema: look_schema };
 
 impl OutputShape {
     /// The request fields that enforce this shape. Only one form may be
@@ -296,6 +309,15 @@ pub async fn generate_character(system_prompt: &str) -> Result<String, String> {
     call_local_llm(messages, &CHARACTER, 1.05).await
 }
 
+/// Writes a character's visual design. Returns the raw JSON string matching
+/// LOOK_GRAMMAR's shape. `creative` is for inventing a new look; applying a
+/// requested change should keep everything else as it is.
+pub async fn generate_look(system_prompt: &str, creative: bool) -> Result<String, String> {
+    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string() };
+    let messages = vec![message("system", system_prompt), message("user", "Write the design now.")];
+    call_local_llm(messages, &LOOK, if creative { 1.05 } else { 0.3 }).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,7 +341,7 @@ mod tests {
 
     #[test]
     fn schemas_have_the_grammars_fields_in_the_same_order() {
-        for shape in [REPLY, CHARACTER] {
+        for shape in [REPLY, CHARACTER, LOOK] {
             let schema = (shape.schema)();
             let root = shape.grammar.lines().find(|l| l.starts_with("root")).unwrap();
             let in_grammar: Vec<&str> = root.split("\\\"").skip(1).step_by(2).collect();
@@ -347,6 +369,13 @@ mod tests {
             println!("{mode}: {concept}");
             let concept: Value = serde_json::from_str(&concept).unwrap();
             assert!(!has_japanese(&concept["personality"]));
+
+            let prompt = "A character has long blue hair and a white dress. Change the hair to short and red. \
+                          Write visual_design_prompt (a sentence) and visual_tags (comma-separated) as JSON.";
+            let look = generate_look(prompt, false).await.unwrap();
+            println!("{mode}: {look}");
+            let look: Value = serde_json::from_str(&look).unwrap();
+            assert!(look["visual_tags"].as_str().unwrap().to_lowercase().contains("red"));
         }
     }
 }
