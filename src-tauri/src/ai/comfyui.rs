@@ -29,6 +29,8 @@ pub struct WorkflowConfig {
     pub ipadapter_image_node_ids: Vec<String>,
     /// Node ID (a LoadImage) that should receive the I2I source image, if this is an I2I workflow.
     pub input_image_node_id: Option<String>,
+    /// Node ID (a LoadImageMask reading the red channel) that should receive the area to redraw, if this is an inpaint workflow.
+    pub mask_image_node_id: Option<String>,
     /// Node ID (an `easy int`) that feeds the latent image width. Only
     /// needed for workflows that should support a caller-chosen output size
     /// (banners/splash art are not the default 896x1152 portrait).
@@ -154,9 +156,12 @@ async fn upload_image(client: &reqwest::Client, local_path: &str) -> Result<Stri
         .file_name()
         .map(|f| f.to_string_lossy().to_string())
         .unwrap_or_else(|| format!("{}.png", Uuid::new_v4()));
+    upload_image_bytes(client, bytes, filename).await
+}
 
+async fn upload_image_bytes(client: &reqwest::Client, bytes: Vec<u8>, filename: String) -> Result<String, String> {
     let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name(filename.clone())
+        .file_name(filename)
         .mime_str("image/png")
         .map_err(|e| e.to_string())?;
     let form = reqwest::multipart::Form::new().part("image", part);
@@ -471,7 +476,8 @@ pub struct LoraInjection<'a> {
 /// the same order as the config's `ipadapter_image_node_ids`; extras beyond
 /// the configured node count are ignored, and unfilled slots are removed from
 /// the workflow. A workflow with references needs at least one.
-/// `input_image_path` is the I2I source image. `lora` is optional and only
+/// `input_image_path` is the I2I source image. `mask_png` (same size, white =
+/// redraw) is required by inpaint workflows and refused by others. `lora` is optional and only
 /// meaningful once a character has a trained LoRA. `size` is an optional
 /// (width, height) override and requires the config to declare
 /// `width_node_id`/`height_node_id`; without it the workflow's own default
@@ -482,6 +488,7 @@ pub async fn generate_image(
     negative_prompt: &str,
     reference_image_paths: &[String],
     input_image_path: Option<&str>,
+    mask_png: Option<Vec<u8>>,
     lora: Option<LoraInjection<'_>>,
     size: Option<(u32, u32)>,
     output_dir: &str,
@@ -508,6 +515,15 @@ pub async fn generate_image(
     if let (Some(node_id), Some(path)) = (&config.input_image_node_id, input_image_path) {
         let filename = upload_image(&client, path).await?;
         patch_image_node(&mut workflow, node_id, &filename);
+    }
+    match (&config.mask_image_node_id, mask_png) {
+        (Some(node_id), Some(mask)) => {
+            let filename = upload_image_bytes(&client, mask, format!("kotoba_mask_{}.png", Uuid::new_v4())).await?;
+            patch_image_node(&mut workflow, node_id, &filename);
+        }
+        (None, None) => {}
+        (Some(_), None) => return Err(format!("The {kind} workflow needs a mask")),
+        (None, Some(_)) => return Err(format!("comfyui/configs/{kind}.json doesn't declare mask_image_node_id")),
     }
     if let Some(node_id) = &config.lora_tag_node_id {
         patch_lora_list(&mut workflow, node_id, lora.map(|l| (l.name, l.weight)));
@@ -671,6 +687,27 @@ mod tests {
     }
 
     #[test]
+    fn workflows_have_every_node_their_config_names() {
+        for kind in ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i", "inpaint"] {
+            let config = load_config(kind).unwrap();
+            let workflow = load_workflow(&config).unwrap();
+            assert_eq!(dangling_links(&workflow), Vec::<String>::new(), "{kind}");
+            let ids = [
+                &config.positive_prompt_node_id,
+                &config.negative_prompt_node_id,
+                &config.input_image_node_id,
+                &config.mask_image_node_id,
+                &config.width_node_id,
+                &config.height_node_id,
+                &config.lora_tag_node_id,
+            ];
+            for id in ids.into_iter().flatten().chain(&config.ipadapter_image_node_ids).chain([&config.output_node_id]) {
+                assert!(workflow.get(id).is_some(), "{kind}: no node {id}");
+            }
+        }
+    }
+
+    #[test]
     fn removes_unfilled_reference_slots() {
         let config = load_config("four_ipa").unwrap();
         for used in 1..=4 {
@@ -696,7 +733,7 @@ mod tests {
         let kind = if references.is_empty() { "t2i_base" } else { "single_ipa" };
         let prompt = "1girl, solo, short brown hair, school uniform, upper body, standing, looking at viewer, \
                       simple background, green background, flat color";
-        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, Some((896, 1152)), &out)
+        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), &out)
             .await
             .unwrap();
         println!("rendered {image}");

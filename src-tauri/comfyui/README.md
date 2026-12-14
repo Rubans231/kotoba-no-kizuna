@@ -224,6 +224,7 @@ set `KOHYA_TRAIN_SCRIPT`.
 | `single_ipa` | One reference image | Yes |
 | `four_ipa` | Two to four reference images | Yes |
 | `double_ipa` | Two reference images | No, manual use |
+| `inpaint` | Redraw the painted part of an image | Yes |
 | `i2i` | Image to image | Supported, not scheduled |
 | `t2i_upscale` | Upscaling | No, manual use |
 | `regional` | Regional prompting | No, manual use |
@@ -240,6 +241,7 @@ To replace a workflow:
 | `lora_tag_node_id` | Lora Loader (LoraManager). The app replaces its LoRA list on every run |
 | `width_node_id`, `height_node_id` | `easy int`. Required for custom sizes |
 | `ipadapter_image_node_ids`, `input_image_node_id` | LoadImage |
+| `mask_image_node_id` | LoadImageMask, red channel: white is redrawn |
 | `output_node_id`, `output_filename_node_id`, `output_path_node_id` | Image Saver Simple |
 
 ## See also

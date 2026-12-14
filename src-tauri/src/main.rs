@@ -59,6 +59,8 @@ async fn generate_character_concept(system_prompt: String) -> Result<String, Str
 /// transparent PNG instead (for character sprites that get layered over a
 /// scene). Any background works. It fails before rendering if the SAM2
 /// weights aren't installed, and after if no character could be found.
+/// `mask_png` is for the inpaint workflow: white where `input_image_path`
+/// should be redrawn.
 #[tauri::command]
 async fn generate_character_image(
     app_handle: tauri::AppHandle,
@@ -67,6 +69,7 @@ async fn generate_character_image(
     negative_prompt: String,
     reference_image_paths: Vec<String>,
     input_image_path: Option<String>,
+    mask_png: Option<Vec<u8>>,
     lora_name: Option<String>,
     lora_weight: Option<f32>,
     width: Option<u32>,
@@ -101,6 +104,7 @@ async fn generate_character_image(
         &negative_prompt,
         &reference_image_paths,
         input_image_path.as_deref(),
+        mask_png,
         lora,
         size,
         &output_dir.to_string_lossy(),
