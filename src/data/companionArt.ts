@@ -21,6 +21,12 @@ export function builtInArt(characterId: string): CompanionArtUrls | null {
   return { splash: file('splash'), sprite: file('sprite'), scene: file('scene'), avatar: file('avatar') };
 }
 
+export const HEADMASTER_ART = {
+  sprite: '/characters/headmaster/sprite.webp',
+  scene: '/characters/headmaster/scene.webp',
+  avatar: '/characters/headmaster/avatar.webp',
+};
+
 export function hasBuiltInArt(characterId: string): boolean {
   return BUILT_IN.includes(characterId);
 }
