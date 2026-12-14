@@ -8,6 +8,7 @@ import { useBoundStore } from '../../store/useBoundStore';
 import type { AppTab } from '../../store/slices/createUiSlice';
 import { needsReview } from '../../core/types/studio';
 import { countCards, useTodayCards } from '../../lib/useToday';
+import { claimable } from '../../lib/commissions';
 import { openSubject } from '../../lib/subjectActions';
 import { openDeck, startSession } from '../../lib/studyActions';
 import { trickyCards } from '../../lib/study/stats';
@@ -39,7 +40,7 @@ const MAIN: NavItem[] = [
   { tab: 'settings', label: 'Settings', icon: Settings },
 ];
 const MORE: NavItem[] = [
-  { tab: 'commissions', label: 'Daily tasks', icon: ClipboardCheck },
+  { tab: 'commissions', label: 'Commissions', icon: ClipboardCheck },
   { tab: 'random', label: 'Random banner', icon: Dices },
   { tab: 'abilities', label: 'Abilities', icon: Zap },
   { tab: 'studio', label: 'Studio', icon: Palette },
@@ -65,13 +66,21 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
   const hasDesignToReview = useBoundStore((s) =>
     Object.values(s.companions).some((c) => needsReview(s.studioStates[c.characterId])),
   );
+  const commissionsIn = useBoundStore((s) => s.settings.commissionsIn);
+  const hasReward = useBoundStore((s) => claimable(s.commissions) > 0);
   const { byDeck, all } = useTodayCards();
   const [moreOpen, setMoreOpen] = useState(false);
   const [filter, setFilter] = useState<string | null>(null);
   const [addingDeck, setAddingDeck] = useState(false);
 
-  const dots: Partial<Record<AppTab, boolean>> = { abilities: hasUnseenAbility, studio: hasDesignToReview };
-  const showMore = moreOpen || MORE.some((item) => item.tab === activeTab);
+  const commissionsHere = commissionsIn === 'page';
+  const more = MORE.filter((item) => item.tab !== 'commissions' || commissionsHere);
+  const dots: Partial<Record<AppTab, boolean>> = {
+    abilities: hasUnseenAbility,
+    studio: hasDesignToReview,
+    [commissionsHere ? 'commissions' : 'chat']: hasReward,
+  };
+  const showMore = moreOpen || more.some((item) => item.tab === activeTab);
   const dueCount = countCards(all);
   const tricky = trickyCards(Object.values(cards), TRICKY_COUNT);
 
@@ -135,9 +144,9 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
             <Ellipsis size={18} />
             {!narrow && <span>More</span>}
             {!narrow && <ChevronRight size={16} className={`chevron ${showMore ? 'chevron--open' : ''}`} />}
-            {!showMore && (hasUnseenAbility || hasDesignToReview) && <i className="nav-item__dot" />}
+            {!showMore && more.some((item) => dots[item.tab]) && <i className="nav-item__dot" />}
           </button>
-          {showMore && MORE.map(navButton)}
+          {showMore && more.map(navButton)}
         </nav>
 
         {!narrow && (

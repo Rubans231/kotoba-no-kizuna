@@ -33,3 +33,7 @@
   align-items: center;
   min-width: 92px;
 }
+
+.commissions-button {
+  position: relative;
+}

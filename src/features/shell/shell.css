@@ -347,7 +347,7 @@ button.deck-row__toggle {
   margin-left: auto;
 }
 
-.companion-tabs button {
+.companion-tabs > button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -360,7 +360,7 @@ button.deck-row__toggle {
   cursor: pointer;
 }
 
-.companion-tabs button[aria-pressed='true'] {
+.companion-tabs > button[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--text);
 }

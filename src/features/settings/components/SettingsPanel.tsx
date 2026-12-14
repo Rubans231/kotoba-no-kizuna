@@ -29,7 +29,7 @@ function CharacterArtSettings() {
 }
 
 function InterfaceSettings() {
-  const notifications = useBoundStore((s) => s.settings.notifications);
+  const { notifications, commissionsIn } = useBoundStore((s) => s.settings);
   return (
     <section className="card">
       <h3>Interface</h3>
@@ -39,6 +39,13 @@ function InterfaceSettings() {
         checked={notifications}
         onChange={(checked) => changeSettings({ notifications: checked })}
       />
+      <label className="setting">
+        <span>Commissions</span>
+        <select className="field" value={commissionsIn} onChange={(e) => changeSettings({ commissionsIn: e.target.value as 'chat' | 'page' })}>
+          <option value="chat">A popup in the chat</option>
+          <option value="page">A page in the sidebar, under More</option>
+        </select>
+      </label>
     </section>
   );
 }

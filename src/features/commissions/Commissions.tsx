@@ -1,6 +1,9 @@
+import { useState } from 'react';
+import { ClipboardCheck } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { COMMISSION_DEFINITIONS } from '../../data/commissions';
-import { claimCommission } from '../../lib/commissions';
+import { claimCommission, claimable } from '../../lib/commissions';
+import { Modal } from '../shell/Modal';
 import '../../panels.css';
 import './commissions.css';
 
@@ -41,10 +44,43 @@ function CommissionList() {
   );
 }
 
+/** As a page of its own, if Settings say so. */
 export function CommissionsPage() {
   return (
     <div className="panel panel--narrow">
       <CommissionList />
     </div>
+  );
+}
+
+/** Opens them over the chat. */
+export function CommissionsButton() {
+  const commissions = useBoundStore((s) => s.commissions);
+  const [open, setOpen] = useState(false);
+  const all = Object.values(commissions);
+  const done = all.filter((c) => c.completed).length;
+  const waiting = claimable(commissions);
+  return (
+    <>
+      <button
+        className="btn btn--small commissions-button"
+        aria-haspopup="dialog"
+        title={waiting > 0 ? `Commissions: ${waiting} to claim` : 'Commissions'}
+        onClick={() => setOpen(true)}
+      >
+        <ClipboardCheck size={15} /> Commissions {done}/{all.length}
+        {waiting > 0 && <i className="nav-item__dot" />}
+      </button>
+      {open && (
+        <Modal label="Today's commissions" small onClose={() => setOpen(false)}>
+          <CommissionList />
+          <div className="row row--end">
+            <button className="btn" onClick={() => setOpen(false)}>
+              Close
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }

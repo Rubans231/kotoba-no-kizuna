@@ -43,6 +43,8 @@ export interface AppSettings {
   engines: EngineSettings;
   /** Tell the player what happened elsewhere, in the corner. Errors always show. */
   notifications: boolean;
+  /** A popup in the chat, or a page in the sidebar. */
+  commissionsIn: 'chat' | 'page';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -59,4 +61,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
   engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5 } },
   notifications: true,
+  commissionsIn: 'chat',
 };

@@ -1,5 +1,6 @@
 import { useBoundStore } from '../../store/useBoundStore';
 import { resolvePersona } from '../../lib/personaResolver';
+import { CommissionsButton } from '../commissions/Commissions';
 import { Avatar } from '../shell/Avatar';
 import { SubjectSuggestion } from '../subjects/SubjectSuggestion';
 import { SubjectSwitcher } from '../subjects/SubjectSwitcher';
@@ -11,6 +12,7 @@ export function ChatPage() {
   const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
   const activeCompanionId = useBoundStore((s) => s.activeCompanionId);
   const setActiveCompanion = useBoundStore((s) => s.setActiveCompanion);
+  const commissionsHere = useBoundStore((s) => s.settings.commissionsIn === 'chat');
   const subject = useBoundStore((s) => s.subjects.find((x) => x.id === s.activeSubjectId) ?? s.subjects[0]);
 
   return (
@@ -22,7 +24,8 @@ export function ChatPage() {
             {resolvePersona(c.characterId, proceduralCharacters)?.displayName ?? c.characterId}
           </button>
         ))}
-        <span className="companion-tabs__subject">
+        <span className="companion-tabs__subject row">
+          {commissionsHere && <CommissionsButton />}
           <SubjectSwitcher />
         </span>
       </div>
