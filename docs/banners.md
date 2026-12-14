@@ -5,7 +5,7 @@ A new profile starts with 300 gems and 60 shards.
 | Currency | Spent on | Earned from |
 |---|---|---|
 | Gems | Standard Summon | [Commissions](commissions.md), duplicate refunds |
-| Shards | Random banner | Nothing yet; see [Known gap](#known-gap) |
+| Shards | Random banner | Every [Standard Summon](#standard-summon) pull |
 
 ## Standard Summon
 
@@ -17,6 +17,7 @@ Pulls a [built-in companion](companions.md#built-in-companions). Configured in
 | Cost | 100 gems |
 | Rates | ★3 70%, ★4 25%, ★5 5% |
 | Pity | Every 10th pull without a ★5 is a guaranteed ★5 |
+| Shards per pull | ★3 5, ★4 15, ★5 45, also for duplicates |
 | Duplicate | Refunds 20 gems |
 
 ## Random banner
@@ -30,7 +31,3 @@ Generates a new [companion](companions.md#generated-companions). Configured in
 | Chance of a companion | 1 in 6 |
 | Rarity when successful | ★3 68%, ★4 25%, ★5 7% |
 | Limit | 12 generated companions. Discard or wager one to make room |
-
-## Known gap
-
-Nothing awards shards yet. The starting 60 cover four attempts.

@@ -21,6 +21,7 @@ export function GachaScreen() {
   const companions = useBoundStore((s) => s.companions);
   const spendGems = useBoundStore((s) => s.spendGems);
   const addGems = useBoundStore((s) => s.addGems);
+  const addShards = useBoundStore((s) => s.addShards);
   const setPityCounter = useBoundStore((s) => s.setPityCounter);
   const setCompanions = useBoundStore((s) => s.setCompanions);
   const setActiveCompanion = useBoundStore((s) => s.setActiveCompanion);
@@ -80,6 +81,7 @@ export function GachaScreen() {
     }
 
     if (refund > 0) addGems(refund);
+    addShards(results.reduce((sum, result) => sum + result.shards, 0));
     setCompanions(newInstances);
 
     // Paint each new companion's splash art (plus her chat scene and sprite)
@@ -109,6 +111,11 @@ export function GachaScreen() {
         {Math.round(STANDARD_BANNER.rates[3] * 100)}% three-star &middot; pity at{' '}
         {STANDARD_BANNER.hardPityAt} pulls
         {profile ? ` (${profile.pityCounter}/${STANDARD_BANNER.hardPityAt} since last 5-star)` : ''}
+      </div>
+
+      <div style={{ color: '#8ab4f8', fontSize: 13, marginTop: -12, marginBottom: 20 }}>
+        Every pull also gives shards: {STANDARD_BANNER.shardRewards[3]} for a three-star,{' '}
+        {STANDARD_BANNER.shardRewards[4]} for a four-star, {STANDARD_BANNER.shardRewards[5]} for a five-star
       </div>
 
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 24 }}>
@@ -149,6 +156,7 @@ export function GachaScreen() {
                 <SplashArt characterId={r.characterId} width={124} />
                 <div style={{ fontWeight: 'bold' }}>{persona.displayName}</div>
                 <div style={{ fontSize: 11, color: '#888' }}>{persona.specialty}</div>
+                <div style={{ fontSize: 11, color: '#8ab4f8', marginTop: 4 }}>+{r.shards} shards</div>
                 {r.isDuplicate && (
                   <div style={{ fontSize: 11, color: '#ffd166', marginTop: 4 }}>
                     Dupe (+{Math.round(STANDARD_BANNER.costPerPull * DUPLICATE_REFUND_RATE)}g)

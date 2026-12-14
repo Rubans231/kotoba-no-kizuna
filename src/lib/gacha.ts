@@ -6,6 +6,8 @@ export interface PullResult {
   rarity: Rarity;
   /** true if this character was already owned - duplicate pulls refund gems instead. */
   isDuplicate: boolean;
+  /** Shards earned by this pull, on top of the character. */
+  shards: number;
 }
 
 function rollRarity(banner: BannerDefinition, pityCounter: number): Rarity {
@@ -58,6 +60,7 @@ export function pullOnce(
       characterId: persona.characterId,
       rarity: persona.rarity,
       isDuplicate: ownedCharacterIds.has(persona.characterId),
+      shards: banner.shardRewards[persona.rarity],
     },
     nextPityCounter,
   };
