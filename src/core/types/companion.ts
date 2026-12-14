@@ -69,6 +69,8 @@ export interface RelationshipDelta {
 
 export interface CompanionReply {
   speech: string;
+  /** How she says it, in English. */
+  delivery: string;
   translation: string;
   vocab_introduced: VocabIntroduced[];
   relationship_delta: RelationshipDelta;
@@ -132,7 +134,9 @@ function subjectBlock({ subject, references }: PromptContext): string {
   ].join('');
 }
 
-const REPLY_SHAPE = `{"speech": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}}`;
+const DELIVERY_EXAMPLES = "'delighted, almost laughing' or 'gentle and slow, reassuring'";
+
+const REPLY_SHAPE = `{"speech": "", "delivery": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}}`;
 
 /** The same person teaching something else: another language, or any other subject. */
 function buildSubjectPrompt(persona: CompanionPersona, ctx: PromptContext): string {
@@ -157,6 +161,7 @@ ONE TURN: teach one idea, in 2 to 6 sentences, then let the player respond, ofte
 
 REPLY with only this JSON: ${REPLY_SHAPE}
 - speech: what you say, ${language ? `mostly in ${language} that fits the level` : 'in English'}. Plain text without markdown.
+- delivery: how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}.
 - translation: ${language ? 'the speech in natural English' : 'an empty string'}.
 - vocab_introduced: 0 to 3 ${item} that you really taught in this turn and that are worth a flashcard. word: the ${language ? 'word' : 'term'}. reading: ${language ? 'its pronunciation if the script needs it, else empty' : 'an empty string'}. meaning: a short definition in English. nuance: ${deep ? 'when it applies, or what it is easily confused with' : 'an empty string'}. mnemonic: ${deep ? 'a memory hook' : 'an empty string'}.
 - relationship_delta: small integers, mostly 0; at most two of them 1 or 2 when the moment deserves it.`;
@@ -211,6 +216,7 @@ LANGUAGE RULE: "speech" is your in-character line and should be mostly Japanese 
 RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape:
 {
   "speech": "your in-character Japanese dialogue (a little English is fine if it fits your personality)",
+  "delivery": "how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}",
   "translation": "a natural English translation of the speech",
   "vocab_introduced": [
     {

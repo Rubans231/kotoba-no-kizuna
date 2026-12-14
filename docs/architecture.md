@@ -28,6 +28,7 @@ src-tauri/src/
 | `src-tauri/src/ai/client.rs` | Model server client and output constraints |
 | `src-tauri/src/engines/` | Starts and stops llama-server, ComfyUI and the voice server as needed |
 | `src-tauri/src/audio.rs` | Plays sound |
+| `src-tauri/src/ai/voice.rs`, `src/lib/voice/` | Speech: the client, and splitting, playing and choosing voices |
 | `src-tauri/src/ai/comfyui.rs` | ComfyUI client |
 | `src-tauri/src/ai/sam2.rs`, `cutout.rs` | Sprite cutout |
 | `src-tauri/src/ai/lora_training.rs` | Dataset assembly and training |
@@ -55,7 +56,7 @@ src-tauri/src/
 | `pause_lora_training` | Save the running training and free the GPU |
 | `lora_training_preflight` | Check that the training script exists |
 | `training_gpu_status` | Report free GPU memory, stopping idle engines if needed |
-| `play_chime` | The timer's sound |
+| `prepare_speech`, `play_speech`, `stop_speech`, `play_chime` | Sound. Played here because the webview on Linux needs extra packages for it |
 | `configure_engines`, `engine_status`, `warm_up_engine`, `stop_engine` | Settings > Engines |
 | `lora_file_exists`, `find_trained_lora` | Look for trained LoRA files |
 | `tokenize_japanese_text` | Split Japanese text into words |

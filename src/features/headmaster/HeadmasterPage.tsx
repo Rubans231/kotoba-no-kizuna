@@ -5,7 +5,7 @@ import { HEADMASTER_ART } from '../../data/companionArt';
 import { HEADMASTER_NAME } from '../../lib/headmaster';
 import { sendDraft } from '../../lib/chat';
 import { Conversation } from '../chat/components/Conversation';
-import { ReadingSwitches } from '../chat/components/ReadingSwitches';
+import { ChatSwitches } from '../chat/components/ChatSwitches';
 import { useReadingAids } from '../chat/useReadingAids';
 import '../chat/components/chat.css';
 
@@ -44,7 +44,7 @@ export function HeadmasterPage() {
               )}
             </small>
           </div>
-          {subject && <ReadingSwitches subject={subject} />}
+          {subject && <ChatSwitches subject={subject} />}
         </header>
         <Conversation
           id={HEADMASTER_CONVERSATION}

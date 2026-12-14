@@ -1,0 +1,66 @@
+import { useBoundStore } from '../../store/useBoundStore';
+import { HEADMASTER_CONVERSATION } from '../../core/types/chat';
+import type { ChatMessage } from '../../core/types/chat';
+import type { ProceduralCharacterPersona } from '../../core/types/proceduralCharacter';
+import type { StudyCard } from '../../core/types/study';
+import type { Voice, VoiceSettings } from '../../core/types/voice';
+import type { EngineSlice } from '../../store/slices/createEngineSlice';
+import { ARCHETYPE_VOICES, BUILT_IN_VOICES, HEADMASTER_VOICE, cardVoice } from '../../data/voices';
+import { resolvePersona } from '../personaResolver';
+import { changeSettings } from '../settings';
+import { subtreeIds } from '../study/decks';
+import { speak, stopSpeaking } from './player';
+
+/** A character's voice: the player's choice, else her own, else one that suits her kind. */
+export function voiceOf(characterId: string, chosen: Record<string, Voice>, generated: Record<string, ProceduralCharacterPersona>): Voice {
+  const own = chosen[characterId] ?? BUILT_IN_VOICES[characterId];
+  if (own) return own;
+  return ARCHETYPE_VOICES[resolvePersona(characterId, generated)?.archetype ?? 'professor'];
+}
+
+export function changeVoiceSettings(patch: Partial<VoiceSettings>): void {
+  changeSettings({ voice: { ...useBoundStore.getState().settings.voice, ...patch } });
+}
+
+/** Whether there is anything to speak with. */
+function canSpeak({ engines: { voice } }: Pick<EngineSlice, 'engines'>): boolean {
+  return Boolean(voice && (!voice.problem || voice.state === 'external'));
+}
+export const useCanSpeak = () => useBoundStore(canSpeak);
+
+/** Whether replies are spoken as they arrive. */
+export function readsReplies(): boolean {
+  const state = useBoundStore.getState();
+  return state.settings.voice.autoRead && state.settings.voice.autoReadSwitch && canSpeak(state);
+}
+
+/** Speaks a message in the voice of who wrote it. */
+export function speakMessage(message: ChatMessage): void {
+  const { settings, companions, subjects, proceduralCharacters } = useBoundStore.getState();
+  const [subjectId, instanceId] = message.conversationId.split(':');
+  const headmaster = message.conversationId === HEADMASTER_CONVERSATION;
+  const characterId = headmaster ? HEADMASTER_VOICE : companions[instanceId]?.characterId;
+  if (!characterId) return;
+  void speak({
+    id: message.id,
+    text: message.text,
+    voice: voiceOf(characterId, settings.voice.voices, proceduralCharacters),
+    language: headmaster ? '' : (subjects.find((s) => s.id === subjectId)?.language ?? ''),
+    delivery: message.details.delivery,
+  });
+}
+
+/** The side in the language that is learned, by a native speaker. */
+export function speakCard(card: StudyCard): void {
+  const { subjects, decks } = useBoundStore.getState();
+  const language = subjects.find((s) => subtreeIds(decks, s.deckId).has(card.deckId))?.language ?? '';
+  // Kanji can have several readings; kana have one.
+  const text = language === 'ja' && card.reading ? card.reading : card.front;
+  void speak({ id: card.id, text, voice: cardVoice(language), language });
+}
+
+/** For a button that starts and stops. */
+export function toggleSpeech(id: string, start: () => void): void {
+  if (useBoundStore.getState().speaking?.id === id) stopSpeaking();
+  else start();
+}

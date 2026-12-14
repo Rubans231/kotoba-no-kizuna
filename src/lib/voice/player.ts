@@ -1,0 +1,69 @@
+import { invoke } from '@tauri-apps/api/core';
+import { useBoundStore } from '../../store/useBoundStore';
+import type { SpokenLine, Voice } from '../../core/types/voice';
+import { notify } from '../notify';
+import { splitForSpeech, spokenLanguage } from './speech';
+
+/** Fixed, so that a character sounds the same every time. */
+const SEED = 20;
+
+/** Goes up whenever something else is to be spoken, or nothing. */
+let turn = 0;
+
+const prepare = (line: SpokenLine) => invoke<void>('prepare_speech', { line });
+
+export interface Speech {
+  /** Of what is spoken, for the button that stops it. */
+  id: string;
+  text: string;
+  voice: Voice;
+  /** The subject's, e.g. "ja"; empty if it isn't a language. */
+  language: string;
+  /** How this text in particular is said. */
+  delivery?: string;
+}
+
+/** Speaks a text, instead of what is being spoken now. */
+export async function speak({ id, text, voice, language, delivery = '' }: Speech): Promise<void> {
+  stopSpeaking();
+  const mine = turn;
+  const { setSpeaking } = useBoundStore.getState();
+  const lines = splitForSpeech(text).map(
+    (part): SpokenLine => ({
+      text: part,
+      speaker: voice.speaker,
+      language: spokenLanguage(part, language),
+      delivery: [voice.style, delivery].map((words) => words.trim()).filter(Boolean).join(' '),
+      seed: SEED,
+    }),
+  );
+  if (lines.length === 0) return;
+  setSpeaking({ id, state: 'preparing' });
+  try {
+    let ready = prepare(lines[0]);
+    for (const [i, line] of lines.entries()) {
+      await ready;
+      if (turn !== mine) return;
+      if (i + 1 < lines.length) {
+        ready = prepare(lines[i + 1]);
+        // Reported when it is its turn.
+        ready.catch(() => {});
+      }
+      setSpeaking({ id, state: 'playing' });
+      await invoke('play_speech', { line, volume: useBoundStore.getState().settings.voice.volume });
+      if (turn !== mine) return;
+    }
+    setSpeaking(null);
+  } catch (err) {
+    if (turn !== mine) return;
+    setSpeaking(null);
+    notify({ id: 'voice', kind: 'error', title: "Couldn't speak", text: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+export function stopSpeaking(): void {
+  turn++;
+  if (!useBoundStore.getState().speaking) return;
+  useBoundStore.getState().setSpeaking(null);
+  void invoke('stop_speech');
+}

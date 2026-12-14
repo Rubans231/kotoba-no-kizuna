@@ -8,6 +8,7 @@ import { ChatViewOptions, NetworkOptions } from './ChatSettings';
 import { EngineOptions } from './EngineSettings';
 import { Toggle } from './Toggle';
 import { TrainingControls } from './TrainingControls';
+import { VoiceOptions } from './VoiceSettings';
 import '../../../panels.css';
 
 function CharacterArtSettings() {
@@ -94,7 +95,7 @@ function ResetProgress() {
   );
 }
 
-const SECTIONS = ['Study', 'Timer', 'Chat', 'Network', 'Companions', 'Engines', 'App'] as const;
+const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Engines', 'App'] as const;
 
 export function SettingsPanel() {
   const [section, setSection] = useState<(typeof SECTIONS)[number]>('Study');
@@ -111,6 +112,7 @@ export function SettingsPanel() {
       {section === 'Study' && <StudyDefaults />}
       {section === 'Timer' && <PomodoroSettings />}
       {section === 'Chat' && <ChatViewOptions />}
+      {section === 'Voices' && <VoiceOptions />}
       {section === 'Network' && <NetworkOptions />}
       {section === 'Companions' && <CharacterArtSettings />}
       {section === 'Engines' && <EngineOptions />}

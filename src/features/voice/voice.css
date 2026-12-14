@@ -1,0 +1,28 @@
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.voice-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.voice-row__choice {
+  display: grid;
+  gap: 8px;
+}
+
+.voice-row__name {
+  display: block;
+  margin-bottom: 4px;
+}

@@ -4,6 +4,8 @@ import { useBoundStore } from '../../../store/useBoundStore';
 import type { Annotation, ChatMessage } from '../../../core/types/chat';
 import type { VocabIntroduced } from '../../../core/types/companion';
 import { useShallow } from 'zustand/react/shallow';
+import { speakMessage } from '../../../lib/voice/voices';
+import { SpeakButton } from '../../voice/SpeakButton';
 import { MessageText } from './MessageText';
 import type { HoverTarget, ReadingAids } from './MessageText';
 import { ProposalCard } from './ProposalCard';
@@ -91,6 +93,7 @@ export function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply
           <button aria-label="Reply to this message" title="Reply" onClick={() => onReply(message)}>
             <Reply size={15} />
           </button>
+          {message.sender === 'companion' && <SpeakButton id={message.id} label="Listen" onSpeak={() => speakMessage(message)} />}
           {message.translation && (
             <button aria-label="Show the translation" aria-pressed={translated} title="Translation" onClick={() => setTranslated((v) => !v)}>
               <Languages size={15} />

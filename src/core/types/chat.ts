@@ -27,6 +27,8 @@ export interface ChatMessage {
   details: {
     vocab?: VocabIntroduced[];
     quote?: Quote;
+    /** How it is said, in words, for the voice. */
+    delivery?: string;
     sources?: Source[];
     proposals?: Proposal[];
   };

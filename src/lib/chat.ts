@@ -22,6 +22,7 @@ import { learnWord } from './studyActions';
 import { subtreeIds } from './study/decks';
 import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
+import { readsReplies, speakMessage } from './voice/voices';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
 
 /** What backend calls set aside for a companion's reply. */
@@ -63,7 +64,9 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
     if (conversation === HEADMASTER_CONVERSATION) await askHeadmaster((status) => setActivity(conversation, { status }));
     else await askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status }));
     setActivity(conversation, { busy: false, status: null });
+    const answer = useBoundStore.getState().conversations[conversation]?.at(-1);
     if (!isOpen(conversation)) announceReply(conversation);
+    else if (answer && readsReplies()) speakMessage(answer);
   } catch (err) {
     setActivity(conversation, { busy: false, status: null, error: err instanceof Error ? err.message : String(err) });
   }
@@ -184,7 +187,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     sender: 'companion',
     text: parsed.speech,
     translation: parsed.translation,
-    details: { vocab: parsed.vocab_introduced, ...(sources.length > 0 && { sources }) },
+    details: { vocab: parsed.vocab_introduced, delivery: parsed.delivery, ...(sources.length > 0 && { sources }) },
     createdAt: new Date().toISOString(),
   });
   for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);

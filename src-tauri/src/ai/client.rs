@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 // "just follow the format instruction," so this constrains sampling itself
 // rather than hoping the prompt is obeyed.
 const REPLY_GRAMMAR: &str = r#"
-root ::= "{" ws "\"speech\":" ws string "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta ws "}"
+root ::= "{" ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta ws "}"
 relationship-delta ::= "{" ws "\"affection\":" ws integer "," ws "\"trust\":" ws integer "," ws "\"respect\":" ws integer "," ws "\"comfort\":" ws integer "," ws "\"friendship\":" ws integer "," ws "\"study_compatibility\":" ws integer "," ws "\"shared_memories\":" ws integer ws "}"
 vocab-array ::= "[" ws "]" | "[" ws vocab-item (ws "," ws vocab-item)* ws "]"
 vocab-item ::= "{" ws "\"word\":" ws string "," ws "\"reading\":" ws string "," ws "\"meaning\":" ws english-string "," ws "\"nuance\":" ws string "," ws "\"mnemonic\":" ws string "," ws "\"related_words\":" ws string-array ws "}"
@@ -109,6 +109,7 @@ fn reply_schema() -> Value {
     ]);
     object_schema(vec![
         ("speech", text()),
+        ("delivery", english_schema()),
         ("translation", english_schema()),
         ("vocab_introduced", json!({ "type": "array", "items": vocab_item })),
         (

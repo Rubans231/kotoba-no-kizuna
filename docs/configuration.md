@@ -42,11 +42,13 @@ know where they are. Anything you start yourself is used as it is and never stop
 | `COMFYUI_PYTHON` | a `.venv`, `venv` or `comfy-env` in or next to that folder | The Python that ComfyUI runs with |
 | `COMFYUI_ARGS` | none | More options, e.g. `--lowvram` |
 
+For the voice server, see [Voices](voices.md#another-server).
+
 When each one runs:
 
 - It starts on first use. The language model also starts when you open a chat.
-- It stops after its idle time, 10 minutes for the language model and 2 for ComfyUI, and
-  when the app closes.
+- It stops after its idle time, 10 minutes for the language model, 2 for ComfyUI and 5
+  for the voices, and when the app closes.
 - If the graphics card is full, engines without work are stopped for the next one. Work
   is never interrupted. Pictures drawn in the background wait until a conversation has
   paused for 3 minutes.
@@ -100,4 +102,5 @@ listed at the top of `src-tauri/comfyui/train_anima_lora.sh`.
 | `generated_images/` | data | Character art |
 | `lora_datasets/` | data | Training images and captions |
 | `models/sam2/` | data | SAM2 model |
+| `engines/speech/` | data | The voices |
 | `logs/` | data | Output of the engines, from their last start |

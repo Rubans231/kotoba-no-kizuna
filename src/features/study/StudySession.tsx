@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { EyeOff, Moon, Pencil, Undo2, X } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
+import { speakCard } from '../../lib/voice/voices';
+import { SpeakButton } from '../voice/SpeakButton';
 import { buddyLines } from '../../data/buddyLines';
 import type { BuddyLine } from '../../data/buddyLines';
 import { deckPath } from '../../lib/study/decks';
@@ -84,6 +86,9 @@ function AnswerClock({ seconds, startedAt, onTimeUp }: { seconds: number; starte
     </div>
   );
 }
+
+/** Not before the answer, if the card asks for this side. */
+const canHear = (reversed: boolean, revealed: boolean) => !reversed || revealed;
 
 function Face({ card, side, typed }: { card: StudyCard; side: 'question' | 'answer'; typed?: string }) {
   return (
@@ -199,6 +204,7 @@ export function StudySession({ request }: { request: SessionRequest }) {
       event.preventDefault();
       setEditing(true);
     }
+    if (event.key === 'r' && card && canHear(reversed, revealed)) speakCard(card);
     if (event.key === 'b') bury();
     if (event.key === 's') suspend();
   };
@@ -373,6 +379,7 @@ export function StudySession({ request }: { request: SessionRequest }) {
           <button className="btn btn--ghost btn--small" disabled={!session.canUndo} onClick={undo} title="Undo (Ctrl+Z)">
             <Undo2 size={14} /> Undo
           </button>
+          {canHear(reversed, revealed) && <SpeakButton id={card.id} label="Listen (r)" className="btn btn--ghost btn--small" onSpeak={() => speakCard(card)} />}
           <button className="btn btn--ghost btn--small" onClick={() => setEditing(true)} title="Edit (e)">
             <Pencil size={14} /> Edit
           </button>

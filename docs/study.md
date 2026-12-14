@@ -45,6 +45,7 @@ add cards:
 | Key | Does |
 |---|---|
 | Space, Enter | Show the answer; then rate it Good |
+| r | Hear the card, with [voices](voices.md) installed |
 | 1-4 | Again, Hard, Good, Easy |
 | Ctrl+Z | Undo |
 | E, B, S | Edit; hide until tomorrow; suspend |

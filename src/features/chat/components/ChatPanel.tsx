@@ -9,7 +9,7 @@ import { usePersona } from '../../../lib/personaResolver';
 import { overallBondLevel } from '../../../lib/relationship';
 import { useCompanionArt } from '../../../lib/useCompanionArt';
 import { Conversation } from './Conversation';
-import { ReadingSwitches } from './ReadingSwitches';
+import { ChatSwitches } from './ChatSwitches';
 import { useReadingAids } from '../useReadingAids';
 import { RelationshipBars } from './RelationshipBars';
 import './chat.css';
@@ -60,7 +60,7 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
             </span>
             <small>{getCurrentActivity(persona.dailyRoutine)}</small>
           </button>
-          <ReadingSwitches subject={subject} />
+          <ChatSwitches subject={subject} />
         </header>
         {showBond && <RelationshipBars stats={instance.relationshipStats} />}
         <Conversation

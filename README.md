@@ -55,6 +55,7 @@ Ollama needs three settings:
 - [Banners and currency](docs/banners.md)
 - [Daily commissions](docs/commissions.md)
 - [Character art](docs/art-and-lora.md)
+- [Voices](docs/voices.md)
 
 **Contributing**
 

@@ -26,6 +26,7 @@ import { applyNetworkSettings, ensureSubject, followSchedule } from './lib/subje
 import * as subjectDb from './lib/subjectDb';
 import { refreshCommissions } from './lib/commissions';
 import { followEngines, warmUp } from './lib/engines';
+import { readsReplies } from './lib/voice/voices';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { defaultRelationshipStats } from './lib/relationship';
@@ -202,7 +203,9 @@ function App() {
 
   // The model takes some seconds to start, so begin when a message is likely.
   useEffect(() => {
-    if (ready && (activeTab === 'chat' || activeTab === 'headmaster')) warmUp('llm');
+    if (!ready || (activeTab !== 'chat' && activeTab !== 'headmaster')) return;
+    warmUp('llm');
+    if (readsReplies()) warmUp('voice');
   }, [ready, activeTab]);
 
   useEffect(() => {

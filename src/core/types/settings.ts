@@ -1,6 +1,7 @@
 import { DEFAULT_POMODORO, DEFAULT_STUDY_OPTIONS } from './study';
 import type { PomodoroOptions, StudyOptions } from './study';
 import type { EngineSettings } from './engine';
+import type { VoiceSettings } from './voice';
 import type { SubjectChoice } from '../../lib/schedule';
 
 /** What may leave this computer. Nothing, unless `enabled`. */
@@ -41,6 +42,7 @@ export interface AppSettings {
   network: NetworkSettings;
   chatView: ChatViewSettings;
   engines: EngineSettings;
+  voice: VoiceSettings;
   /** Tell the player what happened elsewhere, in the corner. Errors always show. */
   notifications: boolean;
   /** A popup in the chat, or a page in the sidebar. */
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
   // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
   engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5 } },
+  voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, voices: {} },
   notifications: true,
   commissionsIn: 'chat',
 };

@@ -120,6 +120,25 @@ async fn youtube_transcript(url: String, language: String) -> Result<net::Page, 
     net::transcript(&url, &language).await
 }
 
+/// Has a line ready for `play_speech`, so that there is no gap between lines.
+#[tauri::command]
+async fn prepare_speech(line: ai::voice::Line) -> Result<(), String> {
+    ai::voice::speak(&line).await.map(drop)
+}
+
+/// Returns when the line has been spoken, or `stop_speech` was called.
+#[tauri::command]
+async fn play_speech(line: ai::voice::Line, volume: f32) -> Result<(), String> {
+    let stops = audio::stop_count();
+    let sound = ai::voice::speak(&line).await?;
+    run_blocking(move || audio::play_voice(sound, volume, stops)).await
+}
+
+#[tauri::command]
+fn stop_speech() {
+    audio::stop_voice();
+}
+
 #[tauri::command]
 async fn play_chime() -> Result<(), String> {
     run_blocking(audio::chime).await
@@ -553,6 +572,9 @@ fn main() {
             model_context_size,
             explain_text,
             set_network_policy,
+            prepare_speech,
+            play_speech,
+            stop_speech,
             play_chime,
             configure_engines,
             engine_status,
