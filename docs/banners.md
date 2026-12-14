@@ -31,4 +31,4 @@ review in the [Studio](art-and-lora.md#studio). Configured in
 | Cost | 15 shards, refunded if generation fails |
 | Chance of a companion | 1 in 6 |
 | Rarity when successful | ★3 68%, ★4 25%, ★5 7% |
-| Limit | 12 generated companions. Discard or wager one to make room |
+| Limit | 12 generated companions. Discard or wager one to make room; they stay in the [Archive](art-and-lora.md#archive) |

@@ -77,6 +77,13 @@ Work continues after a restart. After an error, press **Try again** or restart t
 | `src/lib/studioActions.ts` | What the buttons do |
 | `src/lib/trainingSet.ts` | Poses and composition |
 
+## Archive
+
+The **Archive** tab keeps everything made for a companion: her profile and every image with
+its prompt, including replaced, rejected and discarded ones. Companions you discarded or
+wagered stay there too. Nothing is deleted from disk; a companion takes about 40 MB, plus
+about 1 MB for each change.
+
 ## LoRA training (experimental)
 
 Off by default. Turn it on in **Settings → Character art**. It trains one companion at a

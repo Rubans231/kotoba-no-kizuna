@@ -7,6 +7,7 @@ import { GachaScreen } from './features/gacha/components/GachaScreen';
 import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
 import { RandomBannerScreen } from './features/randomBanner/components/RandomBannerScreen';
 import { StudioPanel } from './features/studio/components/StudioPanel';
+import { ArchivePanel } from './features/archive/components/ArchivePanel';
 import { SettingsPanel } from './features/settings/components/SettingsPanel';
 import { ActivityLogToggle } from './features/activityLog/components/ActivityLogToggle';
 import { useBoundStore } from './store/useBoundStore';
@@ -25,7 +26,7 @@ import * as db from './lib/db';
 const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
-const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'studio', 'settings', 'sandbox'];
+const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'studio', 'archive', 'settings', 'sandbox'];
 
 function App() {
   const [ready, setReady] = useState(false);
@@ -327,6 +328,9 @@ function App() {
         </div>
         <div style={{ display: activeTab === 'studio' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
           <StudioPanel />
+        </div>
+        <div style={{ display: activeTab === 'archive' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
+          <ArchivePanel />
         </div>
         <div style={{ display: activeTab === 'settings' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
           <SettingsPanel />
