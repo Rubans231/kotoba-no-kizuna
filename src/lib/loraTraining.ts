@@ -77,8 +77,8 @@ async function gpuShortage(): Promise<GpuStatus | null> {
 }
 
 /**
- * Training needs most of the GPU, which the model server usually occupies.
- * Wait for room rather than fail - it can take the user a while to notice.
+ * Training needs most of the GPU. The backend stops idle engines for it; wait
+ * for those in use, and for whatever else the player runs.
  * Returns early when training is paused or turned off.
  */
 async function waitForGpuMemory(persona: CompanionPersona): Promise<void> {
@@ -87,7 +87,7 @@ async function waitForGpuMemory(persona: CompanionPersona): Promise<void> {
   log(
     'error',
     `${persona.displayName}: LoRA training is waiting for GPU memory (${shortage.freeMb} MB free, ${shortage.neededMb} MB needed). ` +
-      'Stop the model server, or restart it on the CPU, and training starts by itself.',
+      'It starts by itself once the engines have been idle for a few minutes, or you close what else uses the graphics card.',
   );
   setStatus('LoRA waiting for GPU');
   while (shortage && mayTrain()) {
@@ -201,6 +201,7 @@ async function renderTestImage(persona: CompanionPersona, state: StudioState, lo
   const path = await renderImage({
     characterId: persona.characterId,
     purpose: 'lora_test',
+    background: true,
     kind: 't2i_base',
     prompt,
     lora: { name: loraName, weight: LORA_TEST_WEIGHT },

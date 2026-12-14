@@ -151,6 +151,7 @@ export async function generateChatScene(persona: CompanionPersona): Promise<void
   const path = await renderImage({
     characterId: persona.characterId,
     purpose: 'scene',
+    background: true,
     kind: 't2i_base',
     prompt: buildScenePrompt(persona),
     negative: SCENE_NEGATIVE,
@@ -171,6 +172,7 @@ export async function generateSprite(persona: CompanionPersona): Promise<void> {
       const path = await renderImage({
         characterId: persona.characterId,
         purpose: 'sprite',
+        background: true,
         kind: identity.kind,
         prompt: buildSpritePrompt(identity),
         negative: SPRITE_NEGATIVE,
@@ -197,6 +199,7 @@ export async function generateSplash(persona: CompanionPersona): Promise<void> {
   const path = await renderImage({
     characterId: persona.characterId,
     purpose: 'splash',
+    background: true,
     kind: identity.kind,
     prompt: buildSplashPrompt(persona, identity),
     negative: SPLASH_NEGATIVE,

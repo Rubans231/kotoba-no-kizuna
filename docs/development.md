@@ -94,6 +94,9 @@ cargo test live_server -- --ignored --nocapture
 # Web search, a page, and a YouTube transcript
 cargo test live_web -- --ignored --nocapture
 
+# Start, swap and stop the real llama-server and ComfyUI
+cargo test live_engines -- --ignored --nocapture
+
 # Render through the running ComfyUI and cut the result out
 SAM2_MODEL_DIR=~/.local/share/com.rubans231.kotobanokizuna/models/sam2 \
 LIVE_OUT=/path/to/output cargo test live_comfyui -- --ignored --nocapture

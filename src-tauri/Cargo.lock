@@ -2304,6 +2304,7 @@ dependencies = [
  "dotenvy",
  "flate2",
  "image",
+ "libc",
  "lindera",
  "ort",
  "reqwest 0.12.28",

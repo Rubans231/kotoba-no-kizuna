@@ -1,3 +1,4 @@
+use crate::engines::{self, Engine, Urgency};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -116,7 +117,7 @@ fn load_workflow(config: &WorkflowConfig) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| format!("Invalid JSON in {}: {e}", path.display()))
 }
 
-fn base_url() -> String {
+pub fn base_url() -> String {
     std::env::var("COMFYUI_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8188".to_string())
 }
 
@@ -492,7 +493,9 @@ pub async fn generate_image(
     lora: Option<LoraInjection<'_>>,
     size: Option<(u32, u32)>,
     output_dir: &str,
+    urgency: Urgency,
 ) -> Result<String, String> {
+    let _lease = engines::acquire(Engine::Comfy, urgency).await?;
     let config = load_config(kind)?;
     let mut workflow = load_workflow(&config)?;
     let client = reqwest::Client::new();
@@ -733,7 +736,7 @@ mod tests {
         let kind = if references.is_empty() { "t2i_base" } else { "single_ipa" };
         let prompt = "1girl, solo, short brown hair, school uniform, upper body, standing, looking at viewer, \
                       simple background, green background, flat color";
-        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), &out)
+        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), &out, Urgency::Now)
             .await
             .unwrap();
         println!("rendered {image}");

@@ -23,3 +23,6 @@ url = "2"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # ONNX Runtime, for SAM2 character segmentation (CPU). Pinned: 2.0 release candidates break API between versions.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

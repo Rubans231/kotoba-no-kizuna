@@ -1,0 +1,807 @@
+//! Starts the programs the app needs when it needs them, and stops them again:
+//! the model server, ComfyUI and the voice server.
+//!
+//! They rarely fit on one graphics card together, and an idle one still keeps
+//! its memory, which makes the others slow. So:
+//!
+//! - Whoever uses an engine holds a `Lease`. The first lease starts it.
+//! - Without leases for a while, it is stopped.
+//! - If the card is full, idle engines make room. Work the player waits for
+//!   takes precedence over work in the background, but nothing is interrupted.
+//! - An engine that was already running, started by the player, is used and
+//!   never stopped.
+
+pub mod specs;
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs::File;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    Llm,
+    Comfy,
+    Voice,
+}
+
+pub const ALL: [Engine; 3] = [Engine::Llm, Engine::Comfy, Engine::Voice];
+
+/// Whether the player is waiting for the result.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Urgency {
+    Now,
+    Background,
+}
+
+/// How to run an engine.
+#[derive(Clone, Debug)]
+pub struct Spec {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    /// Added when the card is taken for hours by training. None: can't do without it.
+    pub cpu_args: Option<Vec<String>>,
+    pub dir: Option<PathBuf>,
+    pub env: Vec<(String, String)>,
+    /// A guess, until it has been measured.
+    pub memory_mb: u64,
+    pub log: PathBuf,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Stopped,
+    Starting,
+    /// Started by the app.
+    Running,
+    /// Started by someone else.
+    External,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub engine: Engine,
+    pub state: State,
+    pub busy: bool,
+    /// Why it can't be started by the app, if so.
+    pub problem: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    /// Off: engines are only used if they are running.
+    pub manage: bool,
+    pub idle_minutes: HashMap<Engine, f64>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        // Nothing is started before the frontend has passed on the settings.
+        Config { manage: false, idle_minutes: HashMap::new() }
+    }
+}
+
+struct Slot {
+    child: Option<Child>,
+    /// Started while training had the card.
+    on_cpu: bool,
+    state: State,
+    leases: u32,
+    last_used: Instant,
+    measured_mb: Option<u64>,
+}
+
+struct Inner {
+    slots: HashMap<Engine, Slot>,
+    config: Config,
+}
+
+type SpecOf = dyn Fn(Engine) -> Result<Spec, String> + Send + Sync;
+type HealthUrl = dyn Fn(Engine) -> String + Send + Sync;
+type Memory = dyn Fn() -> Option<u64> + Send + Sync;
+
+pub struct Manager {
+    inner: Mutex<Inner>,
+    /// Only one engine starts at a time, or two would count on the same memory.
+    starting: tokio::sync::Mutex<()>,
+    spec_of: Box<SpecOf>,
+    /// Answers once the engine is ready. 503 means "still loading".
+    health_url: Box<HealthUrl>,
+    /// Free memory of the card in MB; None if it can't be told.
+    free_memory: Box<Memory>,
+    /// Whether something else needs the card for a long time.
+    card_is_taken: Box<dyn Fn() -> bool + Send + Sync>,
+    on_change: Box<dyn Fn(Vec<Status>) + Send + Sync>,
+    http: reqwest::Client,
+}
+
+/// Keeps an engine running while it is held.
+pub struct Lease {
+    manager: Arc<Manager>,
+    engine: Engine,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let mut inner = self.manager.lock();
+        let slot = inner.slots.get_mut(&self.engine).expect("every engine has a slot");
+        slot.leases -= 1;
+        slot.last_used = Instant::now();
+        drop(inner);
+        self.manager.report();
+    }
+}
+
+const START_TIMEOUT: Duration = Duration::from_secs(180);
+const POLL: Duration = Duration::from_millis(250);
+/// How long background work leaves an engine alone after its last use, so that
+/// a conversation isn't interrupted between two messages.
+const CONVERSATION_PAUSE: Duration = Duration::from_secs(180);
+/// After this, background work gives up for now.
+const BACKGROUND_WAIT: Duration = Duration::from_secs(4 * 3600);
+/// The longest render, and a bit.
+const FOREGROUND_WAIT: Duration = Duration::from_secs(330);
+/// How long an engine may be too busy to answer before it counts as stuck.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Health {
+    Ready,
+    /// Something is there, but it is loading or too busy to answer.
+    NotYet,
+    Gone,
+}
+
+enum Room {
+    Card,
+    CpuOnly,
+    /// Something has to finish first.
+    Wait,
+}
+
+impl Manager {
+    pub fn new(
+        spec_of: impl Fn(Engine) -> Result<Spec, String> + Send + Sync + 'static,
+        health_url: impl Fn(Engine) -> String + Send + Sync + 'static,
+        free_memory: impl Fn() -> Option<u64> + Send + Sync + 'static,
+        card_is_taken: impl Fn() -> bool + Send + Sync + 'static,
+        on_change: impl Fn(Vec<Status>) + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        let slot = || Slot { child: None, on_cpu: false, state: State::Stopped, leases: 0, last_used: Instant::now(), measured_mb: None };
+        Arc::new(Manager {
+            inner: Mutex::new(Inner { slots: ALL.into_iter().map(|e| (e, slot())).collect(), config: Config::default() }),
+            starting: tokio::sync::Mutex::new(()),
+            spec_of: Box::new(spec_of),
+            health_url: Box::new(health_url),
+            free_memory: Box::new(free_memory),
+            card_is_taken: Box::new(card_is_taken),
+            on_change: Box::new(on_change),
+            http: reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(2)).build().unwrap_or_default(),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn configure(&self, config: Config) {
+        self.lock().config = config;
+        self.report();
+    }
+
+    pub fn status(&self) -> Vec<Status> {
+        let inner = self.lock();
+        ALL.into_iter()
+            .map(|engine| {
+                let slot = &inner.slots[&engine];
+                Status { engine, state: slot.state, busy: slot.leases > 0, problem: (self.spec_of)(engine).err() }
+            })
+            .collect()
+    }
+
+    fn report(&self) {
+        (self.on_change)(self.status());
+    }
+
+    fn set_state(&self, engine: Engine, state: State) {
+        let slot_changed = {
+            let mut inner = self.lock();
+            let slot = inner.slots.get_mut(&engine).expect("every engine has a slot");
+            std::mem::replace(&mut slot.state, state) != state
+        };
+        if slot_changed {
+            self.report();
+        }
+    }
+
+    async fn health(&self, engine: Engine) -> Health {
+        match self.http.get((self.health_url)(engine)).send().await {
+            Ok(response) if response.status() != reqwest::StatusCode::SERVICE_UNAVAILABLE => Health::Ready,
+            Ok(_) => Health::NotYet,
+            Err(e) if e.is_timeout() && !e.is_connect() => Health::NotYet,
+            Err(_) => Health::Gone,
+        }
+    }
+
+    /// Looks for engines that came or went without the app's doing.
+    pub async fn refresh(&self) {
+        for engine in ALL {
+            let not_ours = || self.lock().slots[&engine].child.is_none();
+            if not_ours() {
+                let state = if self.health(engine).await == Health::Gone { State::Stopped } else { State::External };
+                // Unless it was started while asking.
+                if not_ours() {
+                    self.set_state(engine, state);
+                }
+            }
+        }
+    }
+
+    /// Makes sure the engine runs, and keeps it running while the lease is
+    /// held. If the app can't start it, the lease is given anyway: the request
+    /// then fails with the error for an engine that can't be reached.
+    pub async fn acquire(self: &Arc<Self>, engine: Engine, urgency: Urgency) -> Result<Lease, String> {
+        {
+            let mut inner = self.lock();
+            let slot = inner.slots.get_mut(&engine).expect("every engine has a slot");
+            slot.leases += 1;
+        }
+        // From here on, so that an early return gives it back.
+        let lease = Lease { manager: self.clone(), engine };
+        self.report();
+
+        let Ok(spec) = (self.spec_of)(engine) else {
+            let state = if self.health(engine).await == Health::Gone { State::Stopped } else { State::External };
+            self.set_state(engine, state);
+            return Ok(lease);
+        };
+        let limit = Instant::now() + if urgency == Urgency::Now { FOREGROUND_WAIT } else { BACKGROUND_WAIT };
+        let mut silent_since: Option<Instant> = None;
+        loop {
+            {
+                // Released between attempts: who waits for room must not keep others from starting.
+                let _starting = self.starting.lock().await;
+                let health = self.health(engine).await;
+                let (ours, alone, slow_for_no_reason) = {
+                    let inner = self.lock();
+                    let slot = &inner.slots[&engine];
+                    (slot.child.is_some(), slot.leases == 1, slot.on_cpu && slot.leases == 1 && !(self.card_is_taken)())
+                };
+                silent_since = (health == Health::NotYet).then(|| silent_since.unwrap_or_else(Instant::now));
+                let stuck = silent_since.is_some_and(|since| since.elapsed() > PATIENCE);
+                match health {
+                    Health::Ready if !slow_for_no_reason => {
+                        self.set_state(engine, if ours { State::Running } else { State::External });
+                        return Ok(lease);
+                    }
+                    // Someone else's, or at work for someone else: the request has to wait for it.
+                    Health::NotYet if stuck && !(ours && alone) => return Ok(lease),
+                    Health::NotYet if !stuck => {}
+                    _ if !self.lock().config.manage => {
+                        self.set_state(engine, if ours { State::Running } else { State::Stopped });
+                        return Ok(lease);
+                    }
+                    _ => {
+                        self.stop(engine).await;
+                        match self.make_room(engine, &spec, urgency).await {
+                            Room::Wait => {}
+                            room => {
+                                self.start(engine, &spec, matches!(room, Room::CpuOnly)).await?;
+                                return Ok(lease);
+                            }
+                        }
+                    }
+                }
+            }
+            if Instant::now() > limit {
+                return Err("The graphics card is busy with other work. Try again when it is done.".to_string());
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    }
+
+    /// Stops idle engines until the next one fits.
+    async fn make_room(&self, engine: Engine, spec: &Spec, urgency: Urgency) -> Room {
+        if (self.card_is_taken)() {
+            return if spec.cpu_args.is_some() { Room::CpuOnly } else { Room::Wait };
+        }
+        let needed = self.lock().slots[&engine].measured_mb.unwrap_or(spec.memory_mb);
+        loop {
+            let free = self.memory_now().await;
+            if free.is_some_and(|free| free >= needed) {
+                return Room::Card;
+            }
+            let (next, others_are_busy) = {
+                let inner = self.lock();
+                let running = inner.slots.iter().filter(|(other, slot)| {
+                    // Without a way to ask for the free memory: only ComfyUI is known to need the card for itself.
+                    let in_the_way = free.is_some() || engine == Engine::Comfy || **other == Engine::Comfy;
+                    **other != engine && slot.child.is_some() && !slot.on_cpu && in_the_way
+                });
+                let (idle, busy): (Vec<_>, Vec<_>) = running.partition(|(_, slot)| {
+                    slot.leases == 0 && (urgency == Urgency::Now || slot.last_used.elapsed() >= CONVERSATION_PAUSE)
+                });
+                // ComfyUI first: it takes the most, and is missed the least.
+                let next = idle.iter().max_by_key(|(other, _)| **other == Engine::Comfy).map(|(other, _)| **other);
+                (next, !busy.is_empty())
+            };
+            match next {
+                Some(idle) => self.stop(idle).await,
+                None if others_are_busy => return Room::Wait,
+                // Nothing of ours is in the way. They cope with less, only slower.
+                None => return Room::Card,
+            }
+        }
+    }
+
+    async fn memory_now(&self) -> Option<u64> {
+        tokio::task::block_in_place(|| (self.free_memory)())
+    }
+
+    async fn start(&self, engine: Engine, spec: &Spec, cpu_only: bool) -> Result<(), String> {
+        let before = self.memory_now().await;
+        self.set_state(engine, State::Starting);
+        let mut command = Command::new(&spec.program);
+        command.args(&spec.args).envs(spec.env.iter().cloned()).stdin(Stdio::null());
+        if cpu_only {
+            command.args(spec.cpu_args.iter().flatten());
+        }
+        if let Some(dir) = &spec.dir {
+            command.current_dir(dir);
+        }
+        let started = open_log(&spec.log).and_then(|(out, err)| {
+            command.stdout(out).stderr(err);
+            spawn(command).map_err(|e| format!("Couldn't start {}: {e}", spec.program.display()))
+        });
+        match started {
+            Ok(child) => {
+                let mut inner = self.lock();
+                let slot = inner.slots.get_mut(&engine).expect("every engine has a slot");
+                slot.child = Some(child);
+                slot.on_cpu = cpu_only;
+            }
+            Err(e) => {
+                self.set_state(engine, State::Stopped);
+                return Err(e);
+            }
+        }
+
+        let limit = Instant::now() + START_TIMEOUT;
+        while self.health(engine).await != Health::Ready {
+            let exited = {
+                let mut inner = self.lock();
+                let child = inner.slots.get_mut(&engine).and_then(|slot| slot.child.as_mut());
+                // None: stopped in the meantime.
+                child.is_none_or(|child| !matches!(child.try_wait(), Ok(None)))
+            };
+            if exited || Instant::now() > limit {
+                self.stop(engine).await;
+                let why = if exited { "stopped while starting" } else { "didn't get ready" };
+                return Err(format!("Couldn't start {}: it {why}. {}", spec.program.display(), log_tail(&spec.log)));
+            }
+            tokio::time::sleep(POLL).await;
+        }
+        if let (false, Some(before), Some(after)) = (cpu_only, before, self.memory_now().await) {
+            // ComfyUI loads its models later, so never less than the guess for it.
+            let used = before.saturating_sub(after) + 300;
+            let measured = if engine == Engine::Comfy { used.max(spec.memory_mb) } else { used };
+            self.lock().slots.get_mut(&engine).expect("every engine has a slot").measured_mb = Some(measured);
+        }
+        self.set_state(engine, State::Running);
+        Ok(())
+    }
+
+    /// Stops an engine the app started. Others are left alone.
+    pub async fn stop(&self, engine: Engine) {
+        let child = self.lock().slots.get_mut(&engine).and_then(|slot| slot.child.take());
+        if let Some(child) = child {
+            let _ = tokio::task::spawn_blocking(move || end(child)).await;
+            // The driver needs a moment to give the memory back.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        self.set_state(engine, State::Stopped);
+    }
+
+    /// Stops what hasn't been used for its time. Call every few seconds.
+    pub async fn stop_idle(&self) {
+        self.notice_crashes();
+        let idle: Vec<Engine> = {
+            let inner = self.lock();
+            let time_is_up = |engine: &Engine, slot: &Slot| {
+                let minutes = inner.config.idle_minutes.get(engine).copied().unwrap_or(10.0);
+                slot.child.is_some() && slot.leases == 0 && slot.last_used.elapsed().as_secs_f64() > minutes * 60.0
+            };
+            inner.slots.iter().filter(|(engine, slot)| time_is_up(engine, slot)).map(|(engine, _)| *engine).collect()
+        };
+        for engine in idle {
+            // Not while someone is just about to use it.
+            let _starting = self.starting.lock().await;
+            if self.lock().slots[&engine].leases == 0 {
+                self.stop(engine).await;
+            }
+        }
+    }
+
+    fn notice_crashes(&self) {
+        let mut crashed = false;
+        for slot in self.lock().slots.values_mut().filter(|slot| slot.state == State::Running) {
+            if slot.child.as_mut().is_some_and(|child| !matches!(child.try_wait(), Ok(None))) {
+                slot.child = None;
+                slot.state = State::Stopped;
+                crashed = true;
+            }
+        }
+        if crashed {
+            self.report();
+        }
+    }
+
+    /// Before training, which takes the card for hours.
+    pub async fn make_room_for_training(&self) {
+        let idle: Vec<Engine> = {
+            let inner = self.lock();
+            let idle = |slot: &Slot| slot.child.is_some() && slot.leases == 0 && slot.last_used.elapsed() >= CONVERSATION_PAUSE;
+            inner.slots.iter().filter(|(_, slot)| idle(slot)).map(|(engine, _)| *engine).collect()
+        };
+        for engine in idle {
+            self.stop(engine).await;
+        }
+    }
+
+    /// When the app closes.
+    pub fn stop_all(&self) {
+        let children: Vec<Child> = self.lock().slots.values_mut().filter_map(|slot| slot.child.take()).collect();
+        let threads: Vec<_> = children.into_iter().map(|child| std::thread::spawn(move || end(child))).collect();
+        for thread in threads {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn open_log(path: &PathBuf) -> Result<(File, File), String> {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let failed = |e: std::io::Error| format!("Couldn't write {}: {e}", path.display());
+    let out = File::create(path).map_err(failed)?;
+    let err = out.try_clone().map_err(failed)?;
+    Ok((out, err))
+}
+
+fn log_tail(path: &PathBuf) -> String {
+    let log = std::fs::read(path).unwrap_or_default();
+    let log = String::from_utf8_lossy(&log);
+    let lines: Vec<&str> = log.lines().filter(|line| !line.trim().is_empty()).collect();
+    format!("Log: {}\n{}", path.display(), lines[lines.len().saturating_sub(5)..].join("\n"))
+}
+
+/// Starts a process that ends with the app, also when the app crashes.
+fn spawn(mut command: Command) -> std::io::Result<Child> {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        use std::sync::mpsc;
+        // Linux ends the child with the *thread* that started it, so that has to be one that stays.
+        type Job = (Command, mpsc::Sender<std::io::Result<Child>>);
+        static STARTER: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
+        let starter = STARTER.get_or_init(|| {
+            let (sender, jobs) = mpsc::channel::<Job>();
+            std::thread::spawn(move || {
+                for (mut command, answer) in jobs {
+                    let _ = answer.send(command.spawn());
+                }
+            });
+            Mutex::new(sender)
+        });
+        // SAFETY: prctl is a plain system call and safe between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                Ok(())
+            });
+        }
+        let (answer, result) = mpsc::channel();
+        let gone = || std::io::Error::other("the starter thread is gone");
+        starter.lock().unwrap_or_else(|e| e.into_inner()).send((command, answer)).map_err(|_| gone())?;
+        result.recv().map_err(|_| gone())?
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        command.spawn()
+    }
+}
+
+/// Asks politely, then insists.
+fn end(mut child: Child) {
+    #[cfg(unix)]
+    {
+        // SAFETY: the child hasn't been waited for, so its ID is still its own.
+        unsafe { libc::killpg(child.id() as i32, libc::SIGTERM) };
+        for _ in 0..50 {
+            if !matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+// ---------------------------------------------------------------------------
+// The one the app uses
+// ---------------------------------------------------------------------------
+
+static MANAGER: OnceLock<Arc<Manager>> = OnceLock::new();
+
+/// Call once at startup.
+pub fn init(manager: Arc<Manager>) {
+    if MANAGER.set(manager.clone()).is_ok() {
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                manager.stop_idle().await;
+            }
+        });
+    }
+}
+
+pub fn manager() -> Option<&'static Arc<Manager>> {
+    MANAGER.get()
+}
+
+/// None without a manager, as in tests.
+pub async fn acquire(engine: Engine, urgency: Urgency) -> Result<Option<Lease>, String> {
+    match manager() {
+        Some(manager) => manager.acquire(engine, urgency).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const CARD_MB: u64 = 12_000;
+
+    fn free_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    struct Setup {
+        manager: Arc<Manager>,
+        training: Arc<AtomicBool>,
+        specs: HashMap<Engine, Spec>,
+        ports: HashMap<Engine, u16>,
+        dir: PathBuf,
+    }
+
+    /// Small web servers stand in for the engines. Each "uses" memory while its port is open.
+    fn setup(sizes: [u64; 3]) -> Setup {
+        let dir = std::env::temp_dir().join(format!("kotoba-engines-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ports: HashMap<Engine, u16> = ALL.into_iter().map(|engine| (engine, free_port())).collect();
+        let specs: HashMap<Engine, Spec> = ALL
+            .into_iter()
+            .zip(sizes)
+            .map(|(engine, memory_mb)| {
+                let port = ports[&engine];
+                let spec = Spec {
+                    program: "python3".into(),
+                    args: ["-m", "http.server", "--bind", "127.0.0.1", &port.to_string()].map(String::from).to_vec(),
+                    cpu_args: (engine != Engine::Comfy).then(Vec::new),
+                    dir: Some(dir.clone()),
+                    env: vec![],
+                    memory_mb,
+                    log: dir.join(format!("{engine:?}.log")),
+                };
+                (engine, spec)
+            })
+            .collect();
+        let training = Arc::new(AtomicBool::new(false));
+        let (for_spec, for_memory, for_training) = (specs.clone(), specs.clone(), training.clone());
+        let (memory_ports, health_ports) = (ports.clone(), ports.clone());
+        let in_use = move || -> u64 {
+            let open = |engine: &Engine| std::net::TcpStream::connect(("127.0.0.1", memory_ports[engine])).is_ok();
+            for_memory.iter().filter(|(engine, _)| open(engine)).map(|(_, spec)| spec.memory_mb).sum()
+        };
+        let taken = training.clone();
+        let manager = Manager::new(
+            move |engine| Ok(for_spec[&engine].clone()),
+            move |engine| format!("http://127.0.0.1:{}/", health_ports[&engine]),
+            move || Some(CARD_MB.saturating_sub(in_use() + if taken.load(Ordering::SeqCst) { 8000 } else { 0 })),
+            move || for_training.load(Ordering::SeqCst),
+            |_| {},
+        );
+        manager.configure(Config { manage: true, idle_minutes: HashMap::new() });
+        Setup { manager, training, specs, ports, dir }
+    }
+
+    impl Setup {
+        fn state(&self, engine: Engine) -> State {
+            self.manager.status().into_iter().find(|s| s.engine == engine).unwrap().state
+        }
+        fn forget_use(&self, engine: Engine) {
+            self.manager.lock().slots.get_mut(&engine).unwrap().last_used = Instant::now() - Duration::from_secs(3600);
+        }
+        fn finish(self) {
+            self.manager.stop_all();
+            std::fs::remove_dir_all(self.dir).unwrap();
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn starts_on_use_and_stops_when_idle() {
+        let s = setup([5500, 7000, 2000]);
+        assert_eq!(s.state(Engine::Llm), State::Stopped);
+        let lease = s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap();
+        assert_eq!(s.state(Engine::Llm), State::Running);
+        s.forget_use(Engine::Llm);
+        s.manager.stop_idle().await;
+        assert_eq!(s.state(Engine::Llm), State::Running, "it is in use");
+        drop(lease);
+        s.manager.stop_idle().await;
+        assert_eq!(s.state(Engine::Llm), State::Running, "it was just used");
+        s.forget_use(Engine::Llm);
+        s.manager.stop_idle().await;
+        assert_eq!(s.state(Engine::Llm), State::Stopped);
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn keeps_what_fits_and_closes_what_is_in_the_way() {
+        let s = setup([5500, 7000, 2000]);
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        drop(s.manager.acquire(Engine::Voice, Urgency::Now).await.unwrap());
+        assert_eq!((s.state(Engine::Llm), s.state(Engine::Voice)), (State::Running, State::Running), "they fit together");
+        drop(s.manager.acquire(Engine::Comfy, Urgency::Now).await.unwrap());
+        assert_eq!(s.state(Engine::Comfy), State::Running);
+        assert_eq!(s.state(Engine::Llm), State::Stopped);
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn waits_for_work_in_progress_and_for_a_pause_in_the_conversation() {
+        let s = setup([8000, 8000, 2000]);
+        let talking = s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap();
+        let manager = s.manager.clone();
+        let drawing = tokio::spawn(async move { manager.acquire(Engine::Comfy, Urgency::Background).await });
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(s.state(Engine::Llm), State::Running, "a reply is being written");
+        drop(talking);
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(s.state(Engine::Llm), State::Running, "the player may answer any moment");
+        // Waiting in the background must not keep others from starting.
+        drop(s.manager.acquire(Engine::Voice, Urgency::Now).await.unwrap());
+        s.forget_use(Engine::Llm);
+        s.forget_use(Engine::Voice);
+        let lease = drawing.await.unwrap().unwrap();
+        assert_eq!((s.state(Engine::Comfy), s.state(Engine::Llm)), (State::Running, State::Stopped));
+
+        let manager = s.manager.clone();
+        let talking = tokio::spawn(async move { manager.acquire(Engine::Llm, Urgency::Now).await });
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(s.state(Engine::Comfy), State::Running, "a picture is being drawn");
+        drop(lease);
+        drop(talking.await.unwrap().unwrap());
+        assert_eq!((s.state(Engine::Comfy), s.state(Engine::Llm)), (State::Stopped, State::Running));
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn never_stops_what_the_player_started() {
+        let s = setup([5500, 11_000, 2000]);
+        let spec = &s.specs[&Engine::Llm];
+        let mut own = Command::new(&spec.program).args(&spec.args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        while s.manager.health(Engine::Llm).await != Health::Ready {
+            tokio::time::sleep(POLL).await;
+        }
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        assert_eq!(s.state(Engine::Llm), State::External);
+        drop(s.manager.acquire(Engine::Comfy, Urgency::Now).await.unwrap());
+        s.forget_use(Engine::Llm);
+        s.manager.stop_idle().await;
+        s.manager.stop(Engine::Llm).await;
+        assert!(matches!(own.try_wait(), Ok(None)), "still running");
+        own.kill().unwrap();
+        own.wait().unwrap();
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn notices_engines_it_cannot_start() {
+        let s = setup([1, 1, 1]);
+        let port = s.ports[&Engine::Llm];
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        let manager = Manager::new(|_| Err("not set up".into()), move |_| format!("http://127.0.0.1:{port}/"), || None, || false, |_| {});
+        manager.refresh().await;
+        assert_eq!(manager.status()[0].state, State::External);
+        s.manager.stop(Engine::Llm).await;
+        drop(manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        assert_eq!(manager.status()[0].state, State::Stopped);
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn uses_the_processor_during_training() {
+        let s = setup([5500, 7000, 2000]);
+        s.training.store(true, Ordering::SeqCst);
+        let lease = s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap();
+        assert_eq!(s.state(Engine::Llm), State::Running);
+        assert_eq!(s.manager.lock().slots[&Engine::Llm].measured_mb, None, "that says nothing about the card");
+        drop(lease);
+        s.training.store(false, Ordering::SeqCst);
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        assert!(!s.manager.lock().slots[&Engine::Llm].on_cpu, "back on the card");
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn starts_again_after_a_crash() {
+        let s = setup([5500, 7000, 2000]);
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        s.manager.lock().slots.get_mut(&Engine::Llm).unwrap().child.as_mut().unwrap().kill().unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        s.manager.stop_idle().await;
+        assert_eq!(s.state(Engine::Llm), State::Stopped);
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        assert_eq!(s.state(Engine::Llm), State::Running);
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn explains_a_failed_start_and_does_nothing_when_off() {
+        let s = setup([1, 1, 1]);
+        s.manager.configure(Config { manage: false, idle_minutes: HashMap::new() });
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        assert_eq!(s.state(Engine::Llm), State::Stopped);
+
+        let mut broken = s.specs[&Engine::Llm].clone();
+        broken.args = vec!["-c".into(), "raise SystemExit('no such model')".into()];
+        let manager = Manager::new(move |_| Ok(broken.clone()), |_| "http://127.0.0.1:9/".into(), || None, || false, |_| {});
+        manager.configure(Config { manage: true, idle_minutes: HashMap::new() });
+        let error = manager.acquire(Engine::Llm, Urgency::Now).await.err().unwrap();
+        assert!(error.contains("stopped while starting") && error.contains("no such model"), "{error}");
+        assert_eq!(manager.lock().slots[&Engine::Llm].leases, 0);
+        s.finish();
+    }
+
+    /// The real llama-server and ComfyUI, as configured in src-tauri/.env:
+    ///   cargo test live_engines -- --ignored --nocapture
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "starts llama-server and ComfyUI"]
+    async fn live_engines() {
+        let _ = dotenvy::from_path(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env"));
+        let dir = std::env::temp_dir().join("kotoba-live-engines");
+        let data_dir = dir.clone();
+        let manager = Manager::new(move |engine| specs::spec(engine, &data_dir), specs::health_url, specs::free_memory_mb, || false, |_| {});
+        manager.configure(Config { manage: true, idle_minutes: HashMap::new() });
+        for engine in [Engine::Llm, Engine::Comfy, Engine::Llm] {
+            let begin = Instant::now();
+            let lease = manager.acquire(engine, Urgency::Now).await.unwrap();
+            println!("{engine:?} ready after {:.1?}, {:?} MB free", begin.elapsed(), specs::free_memory_mb());
+            println!("{:?}", manager.status());
+            assert!(manager.status().iter().any(|s| s.engine == engine && s.state == State::Running));
+            drop(lease);
+        }
+        manager.stop_all();
+        std::thread::sleep(Duration::from_secs(1));
+        println!("stopped, {:?} MB free", specs::free_memory_mb());
+    }
+}

@@ -25,6 +25,7 @@ src-tauri/src/
 | `src/core/types/` | Shared types and the chat prompt |
 | `src-tauri/src/main.rs` | Commands, migrations, startup |
 | `src-tauri/src/ai/client.rs` | Model server client and output constraints |
+| `src-tauri/src/engines/` | Starts and stops llama-server, ComfyUI and the voice server as needed |
 | `src-tauri/src/ai/comfyui.rs` | ComfyUI client |
 | `src-tauri/src/ai/sam2.rs`, `cutout.rs` | Sprite cutout |
 | `src-tauri/src/ai/lora_training.rs` | Dataset assembly and training |
@@ -51,7 +52,8 @@ src-tauri/src/
 | `train_character_lora` | Run the training script, or continue a paused run |
 | `pause_lora_training` | Save the running training and free the GPU |
 | `lora_training_preflight` | Check that the training script exists |
-| `training_gpu_status` | Report free GPU memory, unloading ComfyUI's models if needed |
+| `training_gpu_status` | Report free GPU memory, stopping idle engines if needed |
+| `configure_engines`, `engine_status`, `warm_up_engine`, `stop_engine` | Settings > Engines |
 | `lora_file_exists`, `find_trained_lora` | Look for trained LoRA files |
 | `tokenize_japanese_text` | Split Japanese text into words |
 

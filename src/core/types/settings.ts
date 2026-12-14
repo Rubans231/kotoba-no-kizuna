@@ -1,5 +1,6 @@
 import { DEFAULT_POMODORO, DEFAULT_STUDY_OPTIONS } from './study';
 import type { PomodoroOptions, StudyOptions } from './study';
+import type { EngineSettings } from './engine';
 import type { SubjectChoice } from '../../lib/schedule';
 
 /** What may leave this computer. Nothing, unless `enabled`. */
@@ -39,6 +40,7 @@ export interface AppSettings {
   subjectChoice: SubjectChoice | null;
   network: NetworkSettings;
   chatView: ChatViewSettings;
+  engines: EngineSettings;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -52,4 +54,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   subjectChoice: null,
   network: { enabled: false, web: true, youtube: true, searxngUrl: '' },
   chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
+  // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
+  engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5 } },
 };

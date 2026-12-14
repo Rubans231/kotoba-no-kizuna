@@ -116,8 +116,8 @@ async function runArtQueue(): Promise<void> {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log('error', `Art (${job.kind}) for ${job.characterId} failed: ${message}`);
-        if (/couldn't reach comfyui/i.test(message)) {
-          log('info', 'Art: ComfyUI is unreachable - skipping the remaining art jobs this session');
+        if (/couldn't (reach comfyui|start)/i.test(message)) {
+          log('info', "Art: ComfyUI isn't available - skipping the remaining art jobs this session");
           dropPending();
         }
       } finally {

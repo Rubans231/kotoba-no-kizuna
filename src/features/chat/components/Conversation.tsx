@@ -46,6 +46,9 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
   const draft = useBoundStore((s) => s.drafts[id] ?? '');
   const quote = useBoundStore((s) => s.quotes[id] ?? null);
   const { busy, status, error } = useBoundStore((s) => s.activity[id] ?? IDLE);
+  const modelIsOff = useBoundStore(({ settings, engines: { llm } }) =>
+    Boolean(settings.engines.manage && llm && !llm.problem && (llm.state === 'stopped' || llm.state === 'starting')),
+  );
   const setDraft = useBoundStore((s) => s.setDraft);
   const setQuote = useBoundStore((s) => s.setQuote);
   const [card, setCard] = useState<OpenCard | null>(null);
@@ -154,7 +157,7 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
         ))}
         {busy && (
           <p className="conversation__status" aria-live="polite">
-            {status ?? `${name} is writing`}...
+            {status ?? (modelIsOff ? 'Starting the language model' : `${name} is writing`)}...
           </p>
         )}
         <div ref={bottom} />

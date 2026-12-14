@@ -61,6 +61,10 @@
   justify-content: space-between;
 }
 
+.row--end {
+  justify-content: flex-end;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -163,6 +167,21 @@ textarea.field {
   justify-self: end;
   width: 20px;
   height: 20px;
+}
+
+.setting small.setting__problem {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.setting__minutes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setting__minutes > .field {
+  width: 76px;
 }
 
 .segmented {

@@ -107,6 +107,9 @@ curl http://localhost:8080/v1/models
 
 Start the app.
 
+If you have the model as a file, the app can also start and stop llama-server itself: see
+[Engines started by the app](configuration.md#engines-started-by-the-app).
+
 ### Option B: Ollama
 
 1. Install Ollama.

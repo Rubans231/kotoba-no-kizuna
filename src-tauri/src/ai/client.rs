@@ -1,3 +1,4 @@
+use crate::engines::{self, Engine, Urgency};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -277,7 +278,7 @@ async fn call_local_llm(
         .ok_or_else(|| "Local model server returned no choices".to_string())
 }
 
-fn base_url() -> String {
+pub fn base_url() -> String {
     std::env::var("LOCAL_LLM_BASE_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
 }
 
@@ -286,6 +287,7 @@ fn model_name() -> String {
 }
 
 async fn post_completion(body: &impl Serialize) -> Result<Value, String> {
+    let _lease = engines::acquire(Engine::Llm, Urgency::Now).await?;
     let url = completions_url(&base_url());
     let mut req = reqwest::Client::new().post(&url).json(body);
     if let Ok(key) = std::env::var("LOCAL_LLM_API_KEY") {
@@ -329,6 +331,7 @@ pub async fn chat_with_tools(messages: Value, tools: Value, max_tokens: u32) -> 
 
 /// Only llama-server tells; None for others.
 pub async fn context_size() -> Option<u32> {
+    let _lease = engines::acquire(Engine::Llm, Urgency::Now).await.ok()?;
     let base = base_url();
     let base = base.trim().trim_end_matches('/').trim_end_matches("/v1");
     let request = reqwest::Client::new().get(format!("{base}/props")).timeout(std::time::Duration::from_secs(5));

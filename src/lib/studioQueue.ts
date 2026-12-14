@@ -72,6 +72,7 @@ async function drawNextOfSet(persona: CompanionPersona, state: StudioState): Pro
   const path = await renderImage({
     characterId,
     purpose: drawingView ? 'view' : 'training',
+    background: true,
     kind: referenceWorkflow(references),
     prompt: `${look}, ${drawingView ? VIEW_POSES[viewIndex] : planned.pose}`,
     references,

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod engines;
 mod net;
 mod nlp;
 
@@ -118,6 +119,35 @@ async fn youtube_transcript(url: String, language: String) -> Result<net::Page, 
     net::transcript(&url, &language).await
 }
 
+/// What the app may start and when it stops it, from Settings. Nothing is started before.
+#[tauri::command]
+fn configure_engines(config: engines::Config) {
+    if let Some(manager) = engines::manager() {
+        manager.configure(config);
+    }
+}
+
+#[tauri::command]
+async fn engine_status() -> Vec<engines::Status> {
+    let Some(manager) = engines::manager() else { return vec![] };
+    manager.refresh().await;
+    manager.status()
+}
+
+/// Starts an engine that is likely to be needed soon.
+#[tauri::command]
+async fn warm_up_engine(engine: engines::Engine) -> Result<(), String> {
+    engines::acquire(engine, engines::Urgency::Now).await.map(drop)
+}
+
+/// The player wants the memory back. Work in progress fails.
+#[tauri::command]
+async fn stop_engine(engine: engines::Engine) {
+    if let Some(manager) = engines::manager() {
+        manager.stop(engine).await;
+    }
+}
+
 /// Generates one image via ComfyUI using the named workflow config. Returns
 /// the local file path of the saved PNG. `kind` selects which config in
 /// src-tauri/comfyui/configs/ to use - see src-tauri/comfyui/README.md.
@@ -132,7 +162,8 @@ async fn youtube_transcript(url: String, language: String) -> Result<net::Page, 
 /// scene). Any background works. It fails before rendering if the SAM2
 /// weights aren't installed, and after if no character could be found.
 /// `mask_png` is for the inpaint workflow: white where `input_image_path`
-/// should be redrawn.
+/// should be redrawn. `background` work leaves the graphics card to a
+/// conversation that is going on.
 #[tauri::command]
 async fn generate_character_image(
     app_handle: tauri::AppHandle,
@@ -147,6 +178,7 @@ async fn generate_character_image(
     width: Option<u32>,
     height: Option<u32>,
     cutout: Option<bool>,
+    background: bool,
 ) -> Result<String, String> {
     let app_data_dir = app_handle
         .path()
@@ -180,6 +212,7 @@ async fn generate_character_image(
         lora,
         size,
         &output_dir.to_string_lossy(),
+        if background { engines::Urgency::Background } else { engines::Urgency::Now },
     )
     .await?;
 
@@ -299,14 +332,18 @@ struct TrainingGpuStatus {
     needed_mb: u64,
 }
 
-/// Whether the GPU has room to train. Asks ComfyUI to unload its models
-/// first if it's idle. None means there's nothing to wait for.
+/// Whether the GPU has room to train. Stops idle engines for it first, and asks
+/// a ComfyUI that isn't the app's own to unload its models. None means there's nothing to wait for.
 #[tauri::command]
 async fn training_gpu_status() -> Option<TrainingGpuStatus> {
     if ai::lora_training::is_training() {
         return None; // the memory is in use by the training itself
     }
     let (mut free_mb, needed_mb) = ai::lora_training::gpu_memory().await?;
+    if let (true, Some(manager)) = (free_mb < needed_mb, engines::manager()) {
+        manager.make_room_for_training().await;
+        free_mb = ai::lora_training::gpu_memory().await?.0;
+    }
     if free_mb < needed_mb && ai::comfyui::unload_models_if_idle().await {
         free_mb = ai::lora_training::gpu_memory().await?.0;
     }
@@ -479,6 +516,17 @@ fn main() {
             if let Ok(dir) = app.path().resource_dir() {
                 ai::comfyui::set_resource_dir(&dir);
             }
+            let data_dir = app.path().app_data_dir()?;
+            let handle = app.handle().clone();
+            engines::init(engines::Manager::new(
+                move |engine| engines::specs::spec(engine, &data_dir),
+                engines::specs::health_url,
+                engines::specs::free_memory_mb,
+                ai::lora_training::is_training,
+                move |status| {
+                    let _ = handle.emit("engine-status", status);
+                },
+            ));
             Ok(())
         })
         .manage(AppEngine {
@@ -495,6 +543,10 @@ fn main() {
             model_context_size,
             explain_text,
             set_network_policy,
+            configure_engines,
+            engine_status,
+            warm_up_engine,
+            stop_engine,
             web_search,
             read_web_page,
             youtube_search,
@@ -508,6 +560,11 @@ fn main() {
             find_trained_lora,
             training_gpu_status
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if let (tauri::RunEvent::Exit, Some(manager)) = (event, engines::manager()) {
+                manager.stop_all();
+            }
+        });
 }

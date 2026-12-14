@@ -25,6 +25,8 @@ import { createPomodoroSlice } from './slices/createPomodoroSlice';
 import type { PomodoroSlice } from './slices/createPomodoroSlice';
 import { createSubjectSlice } from './slices/createSubjectSlice';
 import type { SubjectSlice } from './slices/createSubjectSlice';
+import { createEngineSlice } from './slices/createEngineSlice';
+import type { EngineSlice } from './slices/createEngineSlice';
 
 type BoundStoreState = ProfileSlice &
   CompanionSlice &
@@ -38,7 +40,8 @@ type BoundStoreState = ProfileSlice &
   LogSlice &
   SettingsSlice &
   PomodoroSlice &
-  SubjectSlice;
+  SubjectSlice &
+  EngineSlice;
 
 export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createProfileSlice(...a),
@@ -54,4 +57,5 @@ export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createSettingsSlice(...a),
   ...createPomodoroSlice(...a),
   ...createSubjectSlice(...a),
+  ...createEngineSlice(...a),
 }));

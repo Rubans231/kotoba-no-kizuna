@@ -54,7 +54,10 @@ same.
 
 ## Character art
 
-**"Couldn't reach ComfyUI"**: start it with `comfy launch`, then press **Try again** in the
+**"Couldn't start ..."**: the message ends with the last lines of the engine's log and says
+where the rest is. Check the paths in [Configuration](configuration.md#engines-started-by-the-app).
+
+**"Couldn't reach ComfyUI"**: let the app start it (**Settings > Engines**), or start it with `comfy launch`, then press **Try again** in the
 Studio or restart the app.
 If it uses another address, set `COMFYUI_BASE_URL`.
 

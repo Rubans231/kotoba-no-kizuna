@@ -27,6 +27,35 @@ only), then the config folder. Restart the app after a change. Write full paths;
 | `LOCAL_LLM_STRUCTURED_OUTPUT` | `grammar` | `grammar` for llama-server, `json_schema` for Ollama |
 | `LOCAL_LLM_API_KEY` | none | Only if the server was started with `--api-key` |
 
+## Engines started by the app
+
+The app can start llama-server, ComfyUI and the voice server when something needs them,
+and stop them again. This is on by default (**Settings > Engines**), but the app has to
+know where they are. Anything you start yourself is used as it is and never stopped.
+
+| Variable | Default | Description |
+|---|---|---|
+| `LLAMA_SERVER_MODEL` | none | Model file (`.gguf`). Without it, the app doesn't start llama-server |
+| `LLAMA_SERVER` | `llama-server` | The program |
+| `LLAMA_SERVER_ARGS` | `--jinja -c 16384 -np 1` | Its options, separated by spaces. Model, address and port are added |
+| `COMFYUI_ROOT` | `~/comfy/ComfyUI` | ComfyUI's folder, also used for LoRA training |
+| `COMFYUI_PYTHON` | a `.venv`, `venv` or `comfy-env` in or next to that folder | The Python that ComfyUI runs with |
+| `COMFYUI_ARGS` | none | More options, e.g. `--lowvram` |
+
+When each one runs:
+
+- It starts on first use. The language model also starts when you open a chat.
+- It stops after its idle time, 10 minutes for the language model and 2 for ComfyUI, and
+  when the app closes.
+- If the graphics card is full, engines without work are stopped for the next one. Work
+  is never interrupted. Pictures drawn in the background wait until a conversation has
+  paused for 3 minutes.
+- During LoRA training, the language model and the voices run on the processor, which is
+  slower.
+
+Only engines on the same computer can be started. Their logs are in `logs/` in the
+[data folder](#file-locations).
+
 ## ComfyUI
 
 | Variable | Default | Description |
@@ -71,3 +100,4 @@ listed at the top of `src-tauri/comfyui/train_anima_lora.sh`.
 | `generated_images/` | data | Character art |
 | `lora_datasets/` | data | Training images and captions |
 | `models/sam2/` | data | SAM2 model |
+| `logs/` | data | Output of the engines, from their last start |

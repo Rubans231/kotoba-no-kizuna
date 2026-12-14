@@ -23,6 +23,7 @@ import { Sidebar } from './features/shell/Sidebar';
 import { today as studyToday } from './lib/studyActions';
 import { applyNetworkSettings, ensureSubject, followSchedule } from './lib/subjectActions';
 import * as subjectDb from './lib/subjectDb';
+import { followEngines, warmUp } from './lib/engines';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { COMMISSION_DEFINITIONS } from './data/commissions';
@@ -138,6 +139,7 @@ function App() {
         const settings = await db.loadSettings();
         patchSettings(settings);
         await applyNetworkSettings(settings.network);
+        await followEngines(settings.engines);
 
         const [decks, cards, reviews] = await Promise.all([studyDb.loadDecks(), studyDb.loadCards(), studyDb.loadReviews()]);
         setStudyData({ decks, cards, reviews });
@@ -224,6 +226,11 @@ function App() {
   useEffect(() => {
     if (KEPT_PAGES.includes(activeTab)) setKept((tabs) => (tabs.includes(activeTab) ? tabs : [...tabs, activeTab]));
   }, [activeTab]);
+
+  // The model takes some seconds to start, so begin when a message is likely.
+  useEffect(() => {
+    if (ready && (activeTab === 'chat' || activeTab === 'headmaster')) warmUp('llm');
+  }, [ready, activeTab]);
 
   useEffect(() => {
     const timer = window.setInterval(tickPomodoro, 500);
