@@ -28,8 +28,8 @@ export function DevSandbox() {
   };
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#1a1a1a', color: '#e0e0e0', minHeight: '100vh', fontFamily: 'monospace' }}>
-      <h2 style={{ borderBottom: '1px solid #333', paddingBottom: '8px' }}>Kotoba no Kizuna - NLP Engine Sandbox</h2>
+    <div style={{ padding: '24px', backgroundColor: 'var(--surface)', color: '#e0e0e0', minHeight: '100vh', fontFamily: 'monospace' }}>
+      <h2 style={{ borderBottom: '1px solid var(--border)', paddingBottom: '8px' }}>Kotoba no Kizuna - NLP Engine Sandbox</h2>
       
       <div style={{ margin: '20px 0' }}>
         <input
@@ -37,12 +37,12 @@ export function DevSandbox() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="解析する日本語を入力してください..."
-          style={{ width: '70%', padding: '10px', backgroundColor: '#2a2a2a', border: '1px solid #444', color: '#fff', borderRadius: '4px' }}
+          style={{ width: '70%', padding: '10px', backgroundColor: 'var(--surface-2)', border: '1px solid var(--border)', color: '#fff', borderRadius: '4px' }}
         />
         <button
           onClick={handleAnalyze}
           disabled={loading}
-          style={{ marginLeft: '12px', padding: '10px 20px', backgroundColor: '#007acc', border: 'none', color: '#fff', borderRadius: '4px', cursor: 'pointer' }}
+          style={{ marginLeft: '12px', padding: '10px 20px', backgroundColor: 'var(--accent-strong)', border: 'none', color: '#fff', borderRadius: '4px', cursor: 'pointer' }}
         >
           {loading ? 'Analyzing via Rust...' : 'Analyze Text'}
         </button>
@@ -51,17 +51,17 @@ export function DevSandbox() {
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '20px' }}>
         <thead>
           <tr style={{ backgroundColor: '#2d2d2d', textAlign: 'left' }}>
-            <th style={{ padding: '10px', border: '1px solid #444' }}>Surface</th>
-            <th style={{ padding: '10px', border: '1px solid #444' }}>POS Feature</th>
-            <th style={{ padding: '10px', border: '1px solid #444' }}>Reading</th>
-            <th style={{ padding: '10px', border: '1px solid #444' }}>Base Form</th>
+            <th style={{ padding: '10px', border: '1px solid var(--border)' }}>Surface</th>
+            <th style={{ padding: '10px', border: '1px solid var(--border)' }}>POS Feature</th>
+            <th style={{ padding: '10px', border: '1px solid var(--border)' }}>Reading</th>
+            <th style={{ padding: '10px', border: '1px solid var(--border)' }}>Base Form</th>
           </tr>
         </thead>
         <tbody>
           {tokens.map((t, idx) => (
-            <tr key={idx} style={{ borderBottom: '1px solid #333' }}>
+            <tr key={idx} style={{ borderBottom: '1px solid var(--border)' }}>
               <td style={{ padding: '10px', color: '#a9ffaf' }}>{t.surface}</td>
-              <td style={{ padding: '10px', color: '#888' }}>{t.feature}</td>
+              <td style={{ padding: '10px', color: 'var(--muted)' }}>{t.feature}</td>
               <td style={{ padding: '10px', color: '#ffb374' }}>{t.reading || '*'}</td>
               <td style={{ padding: '10px', color: '#61afef' }}>{t.base_form || '*'}</td>
             </tr>

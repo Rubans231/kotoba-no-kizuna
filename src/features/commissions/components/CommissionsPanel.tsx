@@ -25,7 +25,7 @@ export function CommissionsPanel() {
     <div style={{ maxWidth: 560, margin: '0 auto', padding: 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>Today's Commissions</h2>
-        <div style={{ color: '#ffd166' }}>{profile?.gems ?? 0} gems</div>
+        <div style={{ color: 'var(--gold)' }}>{profile?.gems ?? 0} gems</div>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -40,29 +40,29 @@ export function CommissionsPanel() {
             <div
               key={def.commissionId}
               style={{
-                background: '#1a1a1a',
-                border: '1px solid #333',
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
                 borderRadius: 10,
                 padding: 14,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <strong>{def.title}</strong>
-                <span style={{ color: '#ffd166' }}>+{def.rewardGems}</span>
+                <span style={{ color: 'var(--gold)' }}>+{def.rewardGems}</span>
               </div>
-              <div style={{ color: '#999', fontSize: 13, margin: '4px 0 10px' }}>{def.description}</div>
-              <div style={{ background: '#2a2a2a', borderRadius: 6, height: 8, overflow: 'hidden' }}>
+              <div style={{ color: 'var(--muted)', fontSize: 13, margin: '4px 0 10px' }}>{def.description}</div>
+              <div style={{ background: 'var(--surface-2)', borderRadius: 6, height: 8, overflow: 'hidden' }}>
                 <div
                   style={{
                     width: `${pct}%`,
                     height: '100%',
-                    background: completed ? '#4caf50' : '#007acc',
+                    background: completed ? '#4caf50' : 'var(--accent-strong)',
                     transition: 'width 0.3s',
                   }}
                 />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                <span style={{ fontSize: 12, color: '#888' }}>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>
                   {progress} / {def.target}
                 </span>
                 <button
@@ -72,7 +72,7 @@ export function CommissionsPanel() {
                     padding: '6px 14px',
                     borderRadius: 6,
                     border: 'none',
-                    background: claimed ? '#333' : completed ? '#4caf50' : '#2a2a2a',
+                    background: claimed ? 'var(--border)' : completed ? '#4caf50' : 'var(--surface-2)',
                     color: claimed ? '#777' : '#fff',
                     cursor: completed && !claimed ? 'pointer' : 'default',
                   }}
