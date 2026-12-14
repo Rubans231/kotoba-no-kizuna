@@ -6,10 +6,11 @@ https://github.com/user-attachments/assets/1a09a0ed-b484-4827-8663-206352915135
 companions. It runs entirely on your machine, against your own local model.
 
 - **Chat** with companions who teach vocabulary in context
-- **Review** taught words with spaced repetition
+- **Study** them, or any other topic, in decks with spaced repetition
+- **Generate** cards from your own notes
 - **Collect** companions through gacha, or have the model invent new ones
 - **Bond** with them to unlock better teaching
-- **Generate** character art with a local ComfyUI (optional)
+- **Draw** new companions with a local ComfyUI (optional)
 
 ## Get started
 
@@ -45,7 +46,8 @@ Ollama needs three settings:
 
 **How the app works**
 
-- [Teaching and review](docs/teaching.md)
+- [Study: decks, cards and options](docs/study.md)
+- [Teaching in chat](docs/teaching.md)
 - [Companions](docs/companions.md)
 - [Abilities](docs/abilities.md)
 - [Banners and currency](docs/banners.md)

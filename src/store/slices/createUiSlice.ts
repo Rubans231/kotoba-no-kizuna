@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
 
-export type AppTab = 'chat' | 'review' | 'commissions' | 'gacha' | 'random' | 'abilities' | 'studio' | 'archive' | 'settings' | 'sandbox';
+export type AppTab = 'home' | 'study' | 'add' | 'browse' | 'stats' | 'chat' | 'commissions' | 'gacha' | 'random' | 'abilities' | 'studio' | 'archive' | 'settings' | 'sandbox';
 
 export interface UiSlice {
   activeTab: AppTab;
@@ -10,7 +10,7 @@ export interface UiSlice {
 }
 
 export const createUiSlice: StateCreator<UiSlice> = (set) => ({
-  activeTab: 'chat',
+  activeTab: 'home',
   setActiveTab: (tab) => set({ activeTab: tab }),
   hasUnseenAbilityUnlock: false,
   setHasUnseenAbilityUnlock: (value) => set({ hasUnseenAbilityUnlock: value }),

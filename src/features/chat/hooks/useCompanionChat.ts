@@ -3,10 +3,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { buildSystemPrompt } from '../../../core/types/companion';
 import type { CompanionReply } from '../../../core/types/companion';
-import { appendConversationLog, upsertSrsRecord, upsertCompanion, upsertCommission, upsertVocabDictionaryEntry, saveProfile } from '../../../lib/db';
+import { appendConversationLog, upsertCompanion, upsertCommission, saveProfile } from '../../../lib/db';
 import { ABILITY_DEFINITIONS } from '../../../data/abilities';
 import { checkForNewUnlocks } from '../../../lib/abilityUnlocks';
 import { resolvePersona } from '../../../lib/personaResolver';
+import { parseModelJson } from '../../../lib/modelJson';
+import { JAPANESE_DECK_ID, learnWord } from '../../../lib/studyActions';
+import { subtreeIds } from '../../../lib/study/decks';
 
 export function useCompanionChat(instanceId: string) {
   const [isSending, setIsSending] = useState(false);
@@ -14,13 +17,10 @@ export function useCompanionChat(instanceId: string) {
 
   const companions = useBoundStore((s) => s.companions);
   const conversations = useBoundStore((s) => s.conversations);
-  const srsRecords = useBoundStore((s) => s.srsRecords);
   const appendMessage = useBoundStore((s) => s.appendMessage);
   const updateAffection = useBoundStore((s) => s.updateAffection);
   const updateRelationshipStats = useBoundStore((s) => s.updateRelationshipStats);
-  const upsertRecordInStore = useBoundStore((s) => s.upsertRecord);
   const incrementCommission = useBoundStore((s) => s.incrementCommission);
-  const upsertVocabEntryInStore = useBoundStore((s) => s.upsertVocabEntry);
   const profile = useBoundStore((s) => s.profile);
   const unlockAbility = useBoundStore((s) => s.unlockAbility);
   const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
@@ -52,10 +52,11 @@ export function useCompanionChat(instanceId: string) {
       appendMessage(instanceId, playerMsg);
       void appendConversationLog(playerMsg);
 
-      const knownVocab = Object.values(srsRecords)
-        .filter((r) => r.repetitions > 0)
-        .map((r) => r.itemId.split(':')[1])
-        .filter(Boolean);
+      const { decks, cards } = useBoundStore.getState();
+      const japanese = subtreeIds(decks, JAPANESE_DECK_ID);
+      const knownVocab = Object.values(cards)
+        .filter((card) => card.state !== 'new' && japanese.has(card.deckId))
+        .map((card) => card.front);
 
       const enabledEffects = (profile?.enabledAbilities ?? [])
         .map((id) => ABILITY_DEFINITIONS.find((d) => d.abilityId === id)?.effect)
@@ -80,13 +81,7 @@ export function useCompanionChat(instanceId: string) {
           userMessage: userText,
         });
 
-        const cleaned = raw
-          .trim()
-          .replace(/^```json/i, '')
-          .replace(/^```/, '')
-          .replace(/```$/, '')
-          .trim();
-        const parsed: CompanionReply = JSON.parse(cleaned);
+        const parsed = parseModelJson<CompanionReply>(raw);
 
         const companionMsg = {
           messageId: crypto.randomUUID(),
@@ -99,41 +94,7 @@ export function useCompanionChat(instanceId: string) {
         appendMessage(instanceId, companionMsg);
         void appendConversationLog(companionMsg);
 
-        // Register newly introduced vocab into the SRS deck.
-        for (const v of parsed.vocab_introduced) {
-          const itemId = `vocab:${v.word}`;
-          if (!srsRecords[itemId]) {
-            const record = {
-              itemId,
-              itemType: 'vocab' as const,
-              easeFactor: 2.5,
-              intervalDays: 0,
-              repetitions: 0,
-              nextReviewTime: new Date().toISOString(),
-              lastReviewTime: null,
-            };
-            upsertRecordInStore(record);
-            void upsertSrsRecord(record);
-          }
-
-          // Always upsert the dictionary entry (not just on first sight) -
-          // a higher-rarity companion re-teaching a word already in the
-          // deck can fill in nuance/mnemonic that a 3-star companion left
-          // blank the first time. upsertVocabEntry never clobbers existing
-          // non-empty detail with blanker data.
-          const vocabEntry = {
-            word: v.word,
-            reading: v.reading,
-            meaning: v.meaning,
-            nuance: v.nuance,
-            mnemonic: v.mnemonic,
-            relatedWords: v.related_words,
-            taughtByCharacterId: instance.characterId,
-            firstTaughtAt: new Date().toISOString(),
-          };
-          upsertVocabEntryInStore(vocabEntry);
-          void upsertVocabDictionaryEntry(vocabEntry);
-        }
+        for (const word of parsed.vocab_introduced) learnWord(word, persona);
 
         updateAffection(instanceId, parsed.relationship_delta.affection);
         updateRelationshipStats(instanceId, {
@@ -186,7 +147,7 @@ export function useCompanionChat(instanceId: string) {
         setIsSending(false);
       }
     },
-    [instanceId, companions, conversations, srsRecords, appendMessage, updateAffection, updateRelationshipStats, upsertRecordInStore, incrementCommission, upsertVocabEntryInStore, profile, unlockAbility, setHasUnseenAbilityUnlock],
+    [instanceId, companions, conversations, appendMessage, updateAffection, updateRelationshipStats, incrementCommission, profile, unlockAbility, setHasUnseenAbilityUnlock],
   );
 
   return { sendMessage, isSending, error };

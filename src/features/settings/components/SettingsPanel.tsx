@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { resetDatabase } from '../../../lib/db';
 import { pauseLoraTraining, setLoraEnabled } from '../../../lib/loraTraining';
 import { useBoundStore } from '../../../store/useBoundStore';
+import { GeneralSettings, PomodoroSettings, StudyDefaults } from './StudySettings';
 import { TrainingControls } from './TrainingControls';
 import '../../../panels.css';
 
@@ -12,11 +13,11 @@ function CharacterArtSettings() {
       <h3>Character art</h3>
       <label className="row" style={{ cursor: 'pointer' }}>
         <input type="checkbox" checked={loraEnabled} onChange={(e) => void setLoraEnabled(e.target.checked)} />
-        Train a LoRA for each companion (experimental)
+        Train a LoRA for each generated companion (experimental)
       </label>
       <p className="muted" style={{ margin: '8px 0 12px' }}>
-        Off: companions are drawn from their reference images. On: each one also gets hours of training on the GPU, and
-        is drawn from the result once it is done. Pausing, turning this off and closing the app all keep the progress.
+        Only for companions from the Random banner. Off: they are drawn from their reference images. On: each one also gets
+        hours of training on the GPU, and is drawn from the result once it is done. Pausing, turning this off and closing the app all keep the progress.
       </p>
       <TrainingControls />
     </section>
@@ -45,7 +46,7 @@ function ResetProgress() {
     <section className="card">
       <h3>Reset all progress</h3>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Starts over with an empty database: companions, chats, reviews, gems and settings. The current one is kept as a
+        Starts over with an empty database: decks, cards, companions, chats, gems and settings. The current one is kept as a
         dated backup in the same folder. Image and LoRA files stay on disk.
       </p>
       {confirming ? (
@@ -67,12 +68,29 @@ function ResetProgress() {
   );
 }
 
+const SECTIONS = ['Study', 'Timer', 'Companions', 'App'] as const;
+
 export function SettingsPanel() {
+  const [section, setSection] = useState<(typeof SECTIONS)[number]>('Study');
   return (
-    <div className="panel">
+    <div className="panel panel--narrow">
       <h2>Settings</h2>
-      <CharacterArtSettings />
-      <ResetProgress />
+      <div className="segmented" style={{ margin: '12px 0 16px' }}>
+        {SECTIONS.map((name) => (
+          <button key={name} aria-pressed={section === name} onClick={() => setSection(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {section === 'Study' && <StudyDefaults />}
+      {section === 'Timer' && <PomodoroSettings />}
+      {section === 'Companions' && <CharacterArtSettings />}
+      {section === 'App' && (
+        <>
+          <GeneralSettings />
+          <ResetProgress />
+        </>
+      )}
     </div>
   );
 }

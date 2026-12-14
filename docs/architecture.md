@@ -18,6 +18,7 @@ src-tauri/src/
 | Path | Contents |
 |---|---|
 | `src/features/` | One folder per screen or feature |
+| `src/lib/study/` | Scheduling, search and statistics, with tests |
 | `src/lib/` | Logic without UI: gacha, relationships, studio, art and LoRA queues, database access |
 | `src/data/` | Built-in companions, abilities, commissions, banner |
 | `src/store/slices/` | Zustand state, one slice per concern |
@@ -37,6 +38,7 @@ src-tauri/src/
 |---|---|
 | `send_chat_message` | Send a chat turn and return the structured reply |
 | `generate_character_concept` | Invent a companion |
+| `generate_flashcards` | Write cards from material |
 | `generate_character_look` | Write a new visual design, or apply a change to one |
 | `generate_character_image` | Render an image; optional size, cutout, or mask to redraw |
 | `assemble_lora_dataset` | Build a training dataset |
@@ -68,8 +70,9 @@ When changing a shape:
 | `user_profile` | Currency, pity counter, abilities |
 | `companions` | Owned companions and relationship stats |
 | `conversation_logs` | Chat history |
-| `srs_registry` | Review schedule |
-| `vocab_dictionary` | Taught words |
+| `decks`, `cards` | Study material and its schedule |
+| `review_log`, `focus_log` | Answers and finished focus blocks |
+| `srs_registry`, `vocab_dictionary` | No longer used; replaced by `cards` |
 | `daily_commissions` | Task progress by date |
 | `procedural_characters` | Generated companions |
 | `character_art` | Image paths and their source |

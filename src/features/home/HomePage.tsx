@@ -1,0 +1,110 @@
+import { useMemo } from 'react';
+import { MessageCircle, Play } from 'lucide-react';
+import { useBoundStore } from '../../store/useBoundStore';
+import { buddyLines, greetingFor } from '../../data/buddyLines';
+import { useCompanionArt } from '../../lib/useCompanionArt';
+import { usePersona } from '../../lib/personaResolver';
+import { countCards, useTodayCards } from '../../lib/useToday';
+import { summarize } from '../../lib/study/stats';
+import { INCOMPLETE_TAG, browse, startSession, today } from '../../lib/studyActions';
+import { DeckPage } from '../study/DeckPage';
+import { Heatmap } from './Heatmap';
+import { DeckCards } from './DeckCards';
+import '../../panels.css';
+import './home.css';
+
+/** Without any history, about what a review takes. */
+const DEFAULT_SECONDS_PER_CARD = 8;
+const PACE_SAMPLE = 200;
+
+function StatCard({ label, value, unit, hint }: { label: string; value: string; unit?: string; hint: string }) {
+  return (
+    <div className="card stat-card" title={hint}>
+      <span className="card-label">{label}</span>
+      <span>
+        <strong>{value}</strong> {unit}
+      </span>
+    </div>
+  );
+}
+
+function Overview() {
+  const reviews = useBoundStore((s) => s.reviews);
+  const incomplete = useBoundStore((s) => Object.values(s.cards).filter((card) => card.tags.includes(INCOMPLETE_TAG)).length);
+  const buddyId = useBoundStore((s) => s.companions[s.activeCompanionId ?? '']?.characterId ?? '');
+  const setActiveTab = useBoundStore((s) => s.setActiveTab);
+  const persona = usePersona(buddyId);
+  const { sprite } = useCompanionArt(buddyId);
+  const { all, byDeck } = useTodayCards();
+
+  const day = today();
+  const stats = useMemo(() => summarize(reviews.filter((r) => r.day === day)), [reviews, day]);
+  const pace = useMemo(() => summarize(reviews.slice(-PACE_SAMPLE)).secondsPerCard || DEFAULT_SECONDS_PER_CARD, [reviews]);
+
+  const due = countCards(all);
+  const minutes = Math.max(1, Math.round((due * pace) / 60));
+  const lines = buddyLines(buddyId);
+  const line = due === 0 && stats.cards > 0 ? lines.free : greetingFor(lines, new Date().getHours());
+
+  return (
+    <div className="panel">
+      <section className="card welcome">
+        <div className="welcome__text">
+          <p className="welcome__line" lang="ja">
+            {line.jp}
+          </p>
+          <p className="muted" style={{ marginBottom: 20 }}>
+            {persona ? `${persona.displayName}: ` : ''}
+            {line.en}
+          </p>
+          <div className="row">
+            {due > 0 ? (
+              <>
+                <button className="btn btn--primary btn--large" onClick={() => startSession({ kind: 'due', deckId: null })}>
+                  <Play size={17} fill="currentColor" /> Study {due} card{due === 1 ? '' : 's'}
+                </button>
+                <span className="muted">about {minutes} min</span>
+              </>
+            ) : (
+              <button className="btn btn--primary btn--large" onClick={() => setActiveTab('chat')}>
+                <MessageCircle size={17} /> Learn new words with {persona?.displayName ?? 'a companion'}
+              </button>
+            )}
+          </div>
+        </div>
+        {sprite && <img className="welcome__sprite" src={sprite} alt="" draggable={false} />}
+      </section>
+
+      <div className="stat-cards">
+        <StatCard label="Studied" value={String(stats.cards)} unit="cards" hint="Today" />
+        <StatCard label="Time" value={stats.minutes.toFixed(1)} unit="min" hint="Today" />
+        <StatCard label="Pace" value={stats.secondsPerCard.toFixed(1)} unit="s/card" hint="Today" />
+        <StatCard
+          label="Retention"
+          value={stats.retention === null ? '–' : `${Math.round(stats.retention * 100)}%`}
+          hint="How many of today's reviews you remembered. New and learning cards don't count."
+        />
+      </div>
+
+      <Heatmap />
+      <DeckCards today={byDeck} />
+
+      {incomplete > 0 && (
+        <div className="card row row--between">
+          <span>
+            {incomplete} card{incomplete === 1 ? ' has' : 's have'} no meaning yet.
+          </span>
+          <button className="btn" onClick={() => browse(`tag:${INCOMPLETE_TAG}`)}>
+            Complete {incomplete === 1 ? 'it' : 'them'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The overview, or the deck chosen in the sidebar. */
+export function HomePage() {
+  const deck = useBoundStore((s) => s.decks[s.openDeckId ?? '']);
+  return deck ? <DeckPage key={deck.id} deck={deck} /> : <Overview />;
+}

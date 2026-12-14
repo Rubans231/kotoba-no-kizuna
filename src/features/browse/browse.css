@@ -1,0 +1,77 @@
+.browse__bulk {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  padding: 12px 16px;
+}
+
+.browse__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.browse__table th {
+  text-align: left;
+}
+
+.browse__table th:nth-child(4) { width: 19%; }
+.browse__table th:nth-child(5) { width: 105px; }
+.browse__table th:nth-child(6) { width: 95px; }
+
+.browse__table th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.browse__table td {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  /* Keeps the gap between columns when text is cut off. */
+  border-right: 10px solid transparent;
+  background-clip: padding-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browse__table tbody tr {
+  cursor: pointer;
+}
+
+.browse__table tbody tr:hover {
+  background: var(--surface);
+}
+
+.browse__table .browse__check {
+  width: 30px;
+}
+
+.browse__front {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-jp);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.browse__table small {
+  color: var(--muted);
+}
+
+.browse__suspended {
+  opacity: 0.55;
+}

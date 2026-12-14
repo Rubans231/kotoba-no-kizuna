@@ -1,0 +1,191 @@
+.welcome {
+  position: relative;
+  display: flex;
+  min-height: 130px;
+  overflow: hidden;
+}
+
+.welcome__text {
+  z-index: 1;
+  align-self: center;
+  flex: 1;
+}
+
+.welcome__line {
+  margin-bottom: 2px;
+  font-family: var(--font-jp);
+  font-size: 21px;
+}
+
+/* Head and shoulders, looking over the edge of the card. */
+.welcome__sprite {
+  position: absolute;
+  top: 8px;
+  right: 24px;
+  width: 190px;
+  pointer-events: none;
+}
+
+@media (max-width: 1000px) {
+  .welcome__sprite {
+    display: none;
+  }
+}
+
+.btn--large {
+  padding: 12px 24px;
+  font-size: 15px;
+}
+
+.stat-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 74px;
+  color: var(--muted);
+}
+
+.stat-card strong {
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.streak,
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.streak svg {
+  color: var(--gold);
+}
+
+.streak strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.stepper button {
+  display: flex;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.heatmap {
+  display: block;
+  width: 100%;
+}
+
+.heatmap text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+/* One hue, brighter for more. */
+.heat--0 { fill: #35353b; background: #35353b; }
+.heat--1 { fill: #1f5f6b; background: #1f5f6b; }
+.heat--2 { fill: #2c8e9e; background: #2c8e9e; }
+.heat--3 { fill: #63bfcd; background: #63bfcd; }
+.heat--4 { fill: #c3edf2; background: #c3edf2; }
+.heat--due { fill: #5a5a64; background: #5a5a64; }
+
+rect.heat--today {
+  stroke: var(--gold);
+  stroke-width: 1.5;
+}
+
+div.heat--today {
+  outline: 2px solid var(--gold);
+}
+
+g:hover > rect.heat {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.heat-key {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.heat-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+
+.heat-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 46px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.heat-calendar--week .heat-day {
+  height: 90px;
+}
+
+.heat-day strong {
+  align-self: flex-end;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.heat-day small {
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.heat-day.heat--3,
+.heat-day.heat--4 {
+  color: var(--accent-ink);
+}
+
+.topic-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 16px;
+}
+
+.topic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.topic-card:hover {
+  border-color: var(--accent);
+}
+
+.topic-card strong {
+  font-weight: 500;
+}

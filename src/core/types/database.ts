@@ -43,24 +43,3 @@ export interface ConversationLog {
   japaneseTokens?: string; 
   timestamp: string;
 }
-
-export interface SrsRecord {
-  itemId: string;
-  itemType: 'vocab' | 'kanji' | 'grammar';
-  easeFactor: number;
-  intervalDays: number;
-  repetitions: number;
-  nextReviewTime: string;
-  lastReviewTime: string | null;
-}
-
-export interface VocabDictionaryEntry {
-  word: string;
-  reading: string;
-  meaning: string;
-  nuance: string;
-  mnemonic: string;
-  relatedWords: string[];
-  taughtByCharacterId: string;
-  firstTaughtAt: string;
-}

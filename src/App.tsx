@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { ComponentType } from 'react';
 import { DevSandbox } from './features/language-engine/components/DevSandbox';
 import { ChatPanel } from './features/chat/components/ChatPanel';
-import { ReviewSession } from './features/srs/components/ReviewSession';
 import { CommissionsPanel } from './features/commissions/components/CommissionsPanel';
 import { GachaScreen } from './features/gacha/components/GachaScreen';
 import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
@@ -9,53 +9,75 @@ import { RandomBannerScreen } from './features/randomBanner/components/RandomBan
 import { StudioPanel } from './features/studio/components/StudioPanel';
 import { ArchivePanel } from './features/archive/components/ArchivePanel';
 import { SettingsPanel } from './features/settings/components/SettingsPanel';
-import { ActivityLogToggle } from './features/activityLog/components/ActivityLogToggle';
 import { useBoundStore } from './store/useBoundStore';
 import type { AppTab } from './store/slices/createUiSlice';
-import { COMMISSION_DEFINITIONS, todayKey } from './data/commissions';
+import { HomePage } from './features/home/HomePage';
+import { StudySession } from './features/study/StudySession';
+import { AddPage } from './features/add/AddPage';
+import { BrowsePage } from './features/browse/BrowsePage';
+import { StatsPage } from './features/stats/StatsPage';
+import { Sidebar } from './features/shell/Sidebar';
+import { Avatar } from './features/shell/Avatar';
+import { ensureJapaneseDeck, today as studyToday } from './lib/studyActions';
+import { tickPomodoro } from './lib/pomodoro';
+import * as studyDb from './lib/studyDb';
+import { COMMISSION_DEFINITIONS } from './data/commissions';
 import { defaultRelationshipStats } from './lib/relationship';
 import { checkForNewUnlocks } from './lib/abilityUnlocks';
 import { resolvePersona } from './lib/personaResolver';
-import { needsReview } from './core/types/studio';
 import { processStudio } from './lib/studioQueue';
 import { processLoraTraining, statesAtStart } from './lib/loraTraining';
-import { TrainingControls } from './features/settings/components/TrainingControls';
 import { queueMissingArt } from './lib/artQueue';
 import * as db from './lib/db';
 
 const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
-const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'studio', 'archive', 'settings', 'sandbox'];
+/** Pages where the sidebar shrinks to icons. */
+const WIDE_PAGES: AppTab[] = ['study', 'chat', 'gacha', 'random', 'studio', 'archive'];
+
+/** Pages with drafts or results to come back to: once opened, they stay mounted. */
+const KEPT_PAGES: AppTab[] = ['add', 'gacha', 'random', 'studio'];
+
+const PAGES: Partial<Record<AppTab, ComponentType>> = {
+  home: HomePage,
+  add: AddPage,
+  browse: BrowsePage,
+  stats: StatsPage,
+  commissions: CommissionsPanel,
+  gacha: GachaScreen,
+  random: RandomBannerScreen,
+  abilities: AbilitiesPanel,
+  studio: StudioPanel,
+  archive: ArchivePanel,
+  settings: SettingsPanel,
+  sandbox: DevSandbox,
+};
 
 function App() {
   const [ready, setReady] = useState(false);
+  const [kept, setKept] = useState<AppTab[]>([]);
   const [initError, setInitError] = useState<string | null>(null);
 
   const setProfile = useBoundStore((s) => s.setProfile);
   const setCompanions = useBoundStore((s) => s.setCompanions);
-  const setSrsRecords = useBoundStore((s) => s.setSrsRecords);
+  const setStudyData = useBoundStore((s) => s.setStudyData);
+  const setPomodoro = useBoundStore((s) => s.setPomodoro);
   const setActiveCompanion = useBoundStore((s) => s.setActiveCompanion);
   const setConversation = useBoundStore((s) => s.setConversation);
   const setCommissions = useBoundStore((s) => s.setCommissions);
-  const setVocabDictionary = useBoundStore((s) => s.setVocabDictionary);
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
   const setAllStudioStates = useBoundStore((s) => s.setAllStudioStates);
   const setAllCharacterArt = useBoundStore((s) => s.setAllCharacterArt);
   const setCharacterImages = useBoundStore((s) => s.setCharacterImages);
   const patchSettings = useBoundStore((s) => s.patchSettings);
-  const hasDesignToReview = useBoundStore((s) =>
-    Object.values(s.companions).some((c) => needsReview(s.studioStates[c.characterId])),
-  );
   const unlockAbility = useBoundStore((s) => s.unlockAbility);
-  const hasUnseenAbilityUnlock = useBoundStore((s) => s.hasUnseenAbilityUnlock);
   const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
   const activeCompanionId = useBoundStore((s) => s.activeCompanionId);
   const companions = useBoundStore((s) => s.companions);
   const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
-  const profile = useBoundStore((s) => s.profile);
+  const session = useBoundStore((s) => s.session);
   const activeTab = useBoundStore((s) => s.activeTab);
-  const setActiveTab = useBoundStore((s) => s.setActiveTab);
 
   useEffect(() => {
     (async () => {
@@ -104,16 +126,16 @@ function App() {
           setConversation(c.instanceId, log);
         }
 
-        const srsRecords = await db.loadSrsRecords();
-        setSrsRecords(srsRecords);
+        // First, because the settings say when a day starts.
+        patchSettings(await db.loadSettings());
 
-        const vocabDictionary = await db.loadVocabDictionary();
-        setVocabDictionary(vocabDictionary);
+        const [decks, cards, reviews] = await Promise.all([studyDb.loadDecks(), studyDb.loadCards(), studyDb.loadReviews()]);
+        setStudyData({ decks, cards, reviews });
+        ensureJapaneseDeck();
+        setPomodoro({ pomodoroToday: await studyDb.countFocusBlocks(studyToday()) });
 
         const proceduralCharacters = await db.loadProceduralCharacters();
         setProceduralCharacters(proceduralCharacters);
-
-        patchSettings(await db.loadSettings());
 
         setAllStudioStates(await statesAtStart(await db.loadStudioStates()));
 
@@ -122,7 +144,7 @@ function App() {
         setCharacterImages(await db.loadCharacterImages());
 
         // Seed today's commissions if this is the first launch today.
-        const today = todayKey();
+        const today = studyToday();
         let commissions = await db.loadCommissions(today);
         if (commissions.length === 0) {
           commissions = COMMISSION_DEFINITIONS.map((def) => ({
@@ -186,158 +208,55 @@ function App() {
     }
   }, [ready, companions, activeCompanionId, setActiveCompanion]);
 
+  useEffect(() => {
+    if (KEPT_PAGES.includes(activeTab)) setKept((tabs) => (tabs.includes(activeTab) ? tabs : [...tabs, activeTab]));
+  }, [activeTab]);
+
+  useEffect(() => {
+    const timer = window.setInterval(tickPomodoro, 500);
+    return () => window.clearInterval(timer);
+  }, []);
+
   if (initError) {
     return (
-      <div style={{ padding: 40, color: '#ff6b6b' }}>
+      <div style={{ padding: 40, color: 'var(--danger)' }}>
         Failed to initialize the database: {initError}
       </div>
     );
   }
 
   if (!ready) {
-    return <div style={{ padding: 40, color: '#888' }}>Loading Kotoba no Kizuna...</div>;
+    return <div style={{ padding: 40, color: 'var(--muted)' }}>Loading Kotoba no Kizuna...</div>;
   }
 
+  const mounted = (Object.keys(PAGES) as AppTab[]).filter((tab) => tab === activeTab || kept.includes(tab));
   return (
-    <div
-      style={{
-        height: '100%',
-        background: '#111',
-        color: '#eee',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}
-    >
-      <nav
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          padding: 12,
-          borderBottom: '1px solid #333',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-          {TABS.map((t) => (
-            <button
-              key={t}
-              onClick={() => {
-                setActiveTab(t);
-                if (t === 'abilities') setHasUnseenAbilityUnlock(false);
-              }}
-              style={{
-                position: 'relative',
-                padding: '8px 14px',
-                borderRadius: 6,
-                border: 'none',
-                background: activeTab === t ? '#007acc' : '#2a2a2a',
-                color: '#fff',
-                cursor: 'pointer',
-                textTransform: 'capitalize',
-              }}
-            >
-              {t}
-              {((t === 'abilities' && hasUnseenAbilityUnlock) || (t === 'studio' && hasDesignToReview)) && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 4,
-                    right: 4,
-                    width: 7,
-                    height: 7,
-                    borderRadius: '50%',
-                    background: '#ff6b6b',
-                  }}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap' }}>
-          <TrainingControls compact />
-          <ActivityLogToggle />
-          <div style={{ display: 'flex', gap: 12, color: '#ffd166', fontSize: 14 }}>
-            <span>{profile?.gems ?? 0} gems</span>
-            <span style={{ color: '#8ab4f8' }}>{profile?.shards ?? 0} shards</span>
-          </div>
-        </div>
-      </nav>
-      <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        <div
-          style={{
-            display: activeTab === 'chat' ? 'flex' : 'none',
-            flexDirection: 'column',
-            height: '100%',
-            minHeight: 0,
-          }}
-        >
+    <div className="shell">
+      <Sidebar narrow={WIDE_PAGES.includes(activeTab)} />
+      <div className="shell__main">
+        {/* Stays mounted, so that the chat keeps its scroll position and a reply still arrives. */}
+        <div className="chat-page" style={{ display: activeTab === 'chat' ? 'flex' : 'none' }}>
           {Object.keys(companions).length > 1 && (
-            <div
-              style={{
-                display: 'flex',
-                gap: 6,
-                padding: '10px 16px',
-                borderBottom: '1px solid #222',
-                flexShrink: 0,
-              }}
-            >
-              {Object.values(companions).map((c) => {
-                const label = resolvePersona(c.characterId, proceduralCharacters)?.displayName ?? c.characterId;
-                return (
-                  <button
-                    key={c.instanceId}
-                    onClick={() => setActiveCompanion(c.instanceId)}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 14,
-                      border: 'none',
-                      fontSize: 12,
-                      background: activeCompanionId === c.instanceId ? '#007acc' : '#2a2a2a',
-                      color: '#fff',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+            <div className="companion-tabs">
+              {Object.values(companions).map((c) => (
+                <button key={c.instanceId} aria-pressed={activeCompanionId === c.instanceId} onClick={() => setActiveCompanion(c.instanceId)}>
+                  <Avatar characterId={c.characterId} size={24} />
+                  {resolvePersona(c.characterId, proceduralCharacters)?.displayName ?? c.characterId}
+                </button>
+              ))}
             </div>
           )}
-          <div style={{ flex: 1, minHeight: 0 }}>
-            {activeCompanionId && <ChatPanel instanceId={activeCompanionId} />}
-          </div>
+          <div style={{ flex: 1, minHeight: 0 }}>{activeCompanionId && <ChatPanel instanceId={activeCompanionId} />}</div>
         </div>
-
-        <div style={{ display: activeTab === 'review' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <ReviewSession />
-        </div>
-        <div style={{ display: activeTab === 'commissions' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <CommissionsPanel />
-        </div>
-        <div style={{ display: activeTab === 'gacha' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <GachaScreen />
-        </div>
-        <div style={{ display: activeTab === 'random' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <RandomBannerScreen />
-        </div>
-        <div style={{ display: activeTab === 'abilities' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <AbilitiesPanel />
-        </div>
-        <div style={{ display: activeTab === 'studio' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <StudioPanel />
-        </div>
-        <div style={{ display: activeTab === 'archive' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <ArchivePanel />
-        </div>
-        <div style={{ display: activeTab === 'settings' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <SettingsPanel />
-        </div>
-        <div style={{ display: activeTab === 'sandbox' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <DevSandbox />
-        </div>
+        {activeTab === 'study' && session && <StudySession request={session} />}
+        {mounted.map((tab) => {
+          const Page = PAGES[tab] as ComponentType;
+          return (
+            <div key={tab} className="shell__page" hidden={tab !== activeTab}>
+              <Page />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -3,10 +3,8 @@ import { appConfigDir, join } from '@tauri-apps/api/path';
 import type {
   UserProfile,
   CompanionInstance,
-  SrsRecord,
   ConversationLog,
   DailyCommission,
-  VocabDictionaryEntry,
 } from '../core/types/database';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
@@ -22,7 +20,7 @@ const DB_URL = 'sqlite:kotoba.db';
 
 let dbPromise: Promise<Database> | null = null;
 
-function getDb(): Promise<Database> {
+export function getDb(): Promise<Database> {
   if (!dbPromise) {
     dbPromise = Database.load(DB_URL);
   }
@@ -56,7 +54,14 @@ export async function resetDatabase(): Promise<void> {
 export async function loadSettings(): Promise<AppSettings> {
   const db = await getDb();
   const rows = await db.select<{ key: string; value: string }[]>('SELECT key, value FROM app_settings', []);
-  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)])) };
+  const saved = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)])) as Partial<AppSettings>;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    // Options added in a later version are missing from what was saved.
+    study: { ...DEFAULT_SETTINGS.study, ...saved.study },
+    pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...saved.pomodoro },
+  };
 }
 
 export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
@@ -182,39 +187,6 @@ export async function deleteCompanion(instanceId: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// SRS registry
-// ---------------------------------------------------------------------------
-
-export async function loadSrsRecords(): Promise<SrsRecord[]> {
-  const db = await getDb();
-  const rows = await db.select<any[]>('SELECT * FROM srs_registry', []);
-  return rows.map((r) => ({
-    itemId: r.item_id,
-    itemType: r.item_type,
-    easeFactor: r.ease_factor,
-    intervalDays: r.interval_days,
-    repetitions: r.repetitions,
-    nextReviewTime: r.next_review_time,
-    lastReviewTime: r.last_review_time,
-  }));
-}
-
-export async function upsertSrsRecord(r: SrsRecord): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    `INSERT INTO srs_registry (item_id, item_type, ease_factor, interval_days, repetitions, next_review_time, last_review_time)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(item_id) DO UPDATE SET
-       ease_factor = excluded.ease_factor,
-       interval_days = excluded.interval_days,
-       repetitions = excluded.repetitions,
-       next_review_time = excluded.next_review_time,
-       last_review_time = excluded.last_review_time`,
-    [r.itemId, r.itemType, r.easeFactor, r.intervalDays, r.repetitions, r.nextReviewTime, r.lastReviewTime],
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Conversation logs
 // ---------------------------------------------------------------------------
 
@@ -279,69 +251,6 @@ export async function upsertCommission(c: DailyCommission): Promise<void> {
       c.claimed ? 1 : 0,
       c.rewardGems,
     ],
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Vocab dictionary - lets review cards show full teaching detail (reading,
-// meaning, nuance, mnemonic, related words), not just the bare word.
-// ---------------------------------------------------------------------------
-
-export async function loadVocabDictionary(): Promise<VocabDictionaryEntry[]> {
-  const db = await getDb();
-  const rows = await db.select<any[]>('SELECT * FROM vocab_dictionary', []);
-  return rows.map((r) => ({
-    word: r.word,
-    reading: r.reading,
-    meaning: r.meaning,
-    nuance: r.nuance,
-    mnemonic: r.mnemonic,
-    relatedWords: JSON.parse(r.related_words || '[]'),
-    taughtByCharacterId: r.taught_by_character_id,
-    firstTaughtAt: r.first_taught_at,
-  }));
-}
-
-/**
- * Inserts a new vocab entry, or - if the word is already known - only fills
- * in fields that were previously blank (e.g. a 3-star companion taught the
- * bare word first, then a 5-star companion later adds nuance/mnemonic for
- * the same word). Never overwrites existing non-empty teaching detail with
- * blanker data from a lower-rarity companion.
- */
-export async function upsertVocabDictionaryEntry(entry: VocabDictionaryEntry): Promise<void> {
-  const db = await getDb();
-  const existingRows = await db.select<any[]>(
-    'SELECT * FROM vocab_dictionary WHERE word = ?',
-    [entry.word],
-  );
-
-  if (existingRows.length === 0) {
-    await db.execute(
-      `INSERT INTO vocab_dictionary (word, reading, meaning, nuance, mnemonic, related_words, taught_by_character_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        entry.word,
-        entry.reading,
-        entry.meaning,
-        entry.nuance,
-        entry.mnemonic,
-        JSON.stringify(entry.relatedWords),
-        entry.taughtByCharacterId,
-      ],
-    );
-    return;
-  }
-
-  const existing = existingRows[0];
-  const mergedNuance = existing.nuance ? existing.nuance : entry.nuance;
-  const mergedMnemonic = existing.mnemonic ? existing.mnemonic : entry.mnemonic;
-  const existingRelated: string[] = JSON.parse(existing.related_words || '[]');
-  const mergedRelated = existingRelated.length > 0 ? existingRelated : entry.relatedWords;
-
-  await db.execute(
-    `UPDATE vocab_dictionary SET nuance = ?, mnemonic = ?, related_words = ? WHERE word = ?`,
-    [mergedNuance, mergedMnemonic, JSON.stringify(mergedRelated), entry.word],
   );
 }
 

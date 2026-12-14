@@ -4,7 +4,7 @@ import { useBoundStore } from '../../../store/useBoundStore';
 const LEVEL_COLOR: Record<string, string> = {
   info: '#8ab4f8',
   success: '#6fcf97',
-  error: '#ff6b6b',
+  error: 'var(--danger)',
 };
 
 function relativeTime(iso: string): string {
@@ -16,7 +16,8 @@ function relativeTime(iso: string): string {
   return `${hours}h ago`;
 }
 
-export function ActivityLogToggle() {
+/** `narrow` is for the sidebar when it only shows icons. */
+export function ActivityLogToggle({ narrow = false }: { narrow?: boolean }) {
   const [open, setOpen] = useState(false);
   const logs = useBoundStore((s) => s.logs);
   const clearLogs = useBoundStore((s) => s.clearLogs);
@@ -35,27 +36,27 @@ export function ActivityLogToggle() {
         style={{
           padding: '4px 10px',
           borderRadius: 6,
-          border: '1px solid #333',
+          border: '1px solid var(--border)',
           background: activeLoraTraining ? '#1a2a3a' : 'transparent',
           color: '#8ab4f8',
           fontSize: 12,
           cursor: 'pointer',
         }}
       >
-        {open ? 'Hide log' : 'Log'}
-        {loraTrainingStatus ? ` · ${loraTrainingStatus}` : activeLoraTraining && !open && ' ●'}
+        {open && !narrow ? 'Hide log' : 'Log'}
+        {narrow ? activeLoraTraining && ' ●' : loraTrainingStatus ? ` · ${loraTrainingStatus}` : activeLoraTraining && !open && ' ●'}
       </button>
 
       {open && (
         <div
           style={{
             position: 'absolute',
-            top: '110%',
-            right: 0,
+            bottom: '120%',
+            left: 0,
             width: 420,
-            maxHeight: 320,
-            background: '#161616',
-            border: '1px solid #333',
+            height: 320,
+            background: 'var(--surface-sunken)',
+            border: '1px solid var(--border)',
             borderRadius: 8,
             zIndex: 50,
             display: 'flex',
@@ -70,22 +71,22 @@ export function ActivityLogToggle() {
               justifyContent: 'space-between',
               alignItems: 'center',
               padding: '8px 12px',
-              borderBottom: '1px solid #2a2a2a',
+              borderBottom: '1px solid var(--border)',
               fontSize: 12,
-              color: '#888',
+              color: 'var(--muted)',
             }}
           >
             <span>Activity</span>
             <button
               onClick={clearLogs}
-              style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', fontSize: 12 }}
+              style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: 12 }}
             >
               Clear
             </button>
           </div>
           <div ref={scrollRef} style={{ overflowY: 'auto', padding: '8px 12px', flex: 1 }}>
             {logs.length === 0 ? (
-              <div style={{ color: '#555', fontSize: 12, fontStyle: 'italic' }}>Nothing yet.</div>
+              <div style={{ color: 'var(--muted)', fontSize: 12, fontStyle: 'italic' }}>Nothing yet.</div>
             ) : (
               logs.map((entry) => (
                 <div
@@ -98,7 +99,7 @@ export function ActivityLogToggle() {
                     color: LEVEL_COLOR[entry.level] ?? '#ccc',
                   }}
                 >
-                  <span style={{ color: '#555', flexShrink: 0, minWidth: 44 }}>{relativeTime(entry.timestamp)}</span>
+                  <span style={{ color: 'var(--muted)', flexShrink: 0, minWidth: 44 }}>{relativeTime(entry.timestamp)}</span>
                   <span>{entry.message}</span>
                 </div>
               ))

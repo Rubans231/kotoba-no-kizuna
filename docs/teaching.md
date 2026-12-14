@@ -6,8 +6,8 @@
    words, time of day and enabled [abilities](abilities.md).
 2. `send_chat_message` sends it to the model server. The output is constrained to
    `{ speech, translation, vocab_introduced[], relationship_delta{} }`.
-3. Each taught word is saved to the dictionary and, if new, to the review deck.
-   Existing details are never replaced with empty ones.
+3. Each taught word becomes a card in the companion's [deck](study.md). For a word you
+   already have, only missing details are filled in.
 4. The relationship changes are applied.
 5. Ability unlocks and [commissions](commissions.md) are updated.
 
@@ -55,15 +55,4 @@ The prompt includes the companion's current activity, by local time.
 
 ## Review
 
-New words are due immediately. The Review tab shows due cards; flip one and grade
-your recall. Scheduling uses SM-2
-(`src/features/language-engine/utils/srsAlgorithm.ts`).
-
-| Result | Next review |
-|---|---|
-| Grade below 3 | 1 day, and progress resets |
-| First success | 1 day |
-| Second success | 6 days |
-| Later successes | Previous interval × ease factor |
-
-The ease factor starts at 2.5 and never drops below 1.3.
+Taught words become cards in the companion's deck. See [Study](study.md).

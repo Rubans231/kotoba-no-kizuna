@@ -1,6 +1,6 @@
 # Daily commissions
 
-Three tasks that reset each day. Defined in `src/data/commissions.ts`.
+Three tasks that reset each day, when the [study day](study.md#streak) starts. Defined in `src/data/commissions.ts`.
 
 | Task | Goal | Reward |
 |---|---|---|

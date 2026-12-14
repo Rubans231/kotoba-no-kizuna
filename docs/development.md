@@ -68,6 +68,7 @@ For settings, copy `src-tauri/.env.example` to `src-tauri/.env`. See
 | `npm run tauri dev` | Run the full app |
 | `npm run dev` | Run the frontend in a browser; backend calls fail |
 | `npm run lint` | Lint with oxlint |
+| `npm test` | Run the frontend tests |
 | `npm run build` | Typecheck and build the frontend |
 | `npm run tauri build` | Build installers for the current system |
 | `./scripts/reset-dev-db.sh` | Start with an empty database; the old one is kept as a backup |
@@ -79,10 +80,9 @@ folder. A branch with fewer migrations can't open a database used by a newer one
 
 ## Tests
 
-Backend tests run from `src-tauri/`. There are no frontend tests.
-
 ```bash
-cargo test
+npm test                    # scheduling, search, streak
+cd src-tauri && cargo test  # backend
 ```
 
 Three more tests need external resources and are skipped by default:
@@ -111,7 +111,7 @@ Never edit a migration that has shipped; add a new one.
 ## Commits
 
 One logical change per commit. Prefix the subject with the area it touches:
-`art:`, `ci:`, `comfyui:`, `docs:`, `llm:`, `lora:`, `packaging:`, `scripts:`.
+`art:`, `ci:`, `comfyui:`, `docs:`, `llm:`, `lora:`, `packaging:`, `scripts:`, `study:`, `ui:`.
 
 ## See also
 
