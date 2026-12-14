@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import type { PomodoroPhase } from '../store/slices/createPomodoroSlice';
 import { insertFocusBlock } from './studyDb';
@@ -41,31 +42,11 @@ export function skipPomodoro(): void {
   if (pomodoroPhase) enter(pomodoroPhase === 'focus' ? 'shortBreak' : 'focus', true);
 }
 
-/** A short two-note chime, made here so that no sound file is needed. */
-function chime(): void {
-  try {
-    const audio = new AudioContext();
-    [660, 880].forEach((frequency, i) => {
-      const tone = audio.createOscillator();
-      const volume = audio.createGain();
-      const start = audio.currentTime + i * 0.25;
-      tone.frequency.value = frequency;
-      volume.gain.setValueAtTime(0.15, start);
-      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
-      tone.connect(volume).connect(audio.destination);
-      tone.start(start);
-      tone.stop(start + 0.5);
-    });
-    setTimeout(() => void audio.close(), 1500);
-  } catch {
-    // No sound output.
-  }
-}
-
 function finishPhase(phase: PomodoroPhase): void {
   const store = useBoundStore.getState();
   const { autoStart, blocksPerRound, focusMin, sound } = store.settings.pomodoro;
-  if (sound) chime();
+  // Without a sound device, the notification has to do.
+  if (sound) invoke('play_chime').catch(() => {});
   if (phase !== 'focus') {
     notify({ id: 'pomodoro', kind: 'done', title: 'The break is over' });
     enter('focus', autoStart);

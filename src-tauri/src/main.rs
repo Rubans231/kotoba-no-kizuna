@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod audio;
 mod engines;
 mod net;
 mod nlp;
@@ -117,6 +118,15 @@ async fn youtube_search(query: String, count: usize) -> Result<Vec<net::SearchRe
 #[tauri::command]
 async fn youtube_transcript(url: String, language: String) -> Result<net::Page, String> {
     net::transcript(&url, &language).await
+}
+
+#[tauri::command]
+async fn play_chime() -> Result<(), String> {
+    run_blocking(audio::chime).await
+}
+
+async fn run_blocking(job: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(job).await.map_err(|e| e.to_string())?
 }
 
 /// What the app may start and when it stops it, from Settings. Nothing is started before.
@@ -543,6 +553,7 @@ fn main() {
             model_context_size,
             explain_text,
             set_network_policy,
+            play_chime,
             configure_engines,
             engine_status,
             warm_up_engine,

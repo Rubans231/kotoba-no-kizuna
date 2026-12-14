@@ -22,14 +22,14 @@ xcode-select --install
 ```bash
 sudo apt update
 sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
-  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev
 ```
 
 **Fedora**
 
 ```bash
 sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file \
-  libappindicator-gtk3-devel librsvg2-devel libxdo-devel
+  libappindicator-gtk3-devel librsvg2-devel libxdo-devel alsa-lib-devel
 sudo dnf group install "c-development"
 ```
 
@@ -37,7 +37,7 @@ sudo dnf group install "c-development"
 
 ```bash
 sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl \
-  appmenu-gtk-module libappindicator-gtk3 librsvg xdotool
+  appmenu-gtk-module libappindicator-gtk3 librsvg xdotool alsa-lib
 ```
 
 ## 2. Run
@@ -93,6 +93,9 @@ cargo test live_server -- --ignored --nocapture
 
 # Web search, a page, and a YouTube transcript
 cargo test live_web -- --ignored --nocapture
+
+# Play silence on the sound device
+cargo test live_sound -- --ignored
 
 # Start, swap and stop the real llama-server and ComfyUI
 cargo test live_engines -- --ignored --nocapture
