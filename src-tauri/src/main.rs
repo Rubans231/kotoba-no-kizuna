@@ -54,6 +54,13 @@ async fn generate_character_look(system_prompt: String, creative: bool) -> Resul
     ai::client::generate_look(&system_prompt, creative).await
 }
 
+/// Writes flashcards from `material`, following the instructions in
+/// `system_prompt`. Returns the raw JSON string; the frontend parses it.
+#[tauri::command]
+async fn generate_flashcards(system_prompt: String, material: String) -> Result<String, String> {
+    ai::client::generate_flashcards(&system_prompt, &material).await
+}
+
 /// Generates one image via ComfyUI using the named workflow config. Returns
 /// the local file path of the saved PNG. `kind` selects which config in
 /// src-tauri/comfyui/configs/ to use - see src-tauri/comfyui/README.md.
@@ -413,6 +420,7 @@ fn main() {
             send_chat_message,
             generate_character_concept,
             generate_character_look,
+            generate_flashcards,
             generate_character_image,
             assemble_lora_dataset,
             train_character_lora,

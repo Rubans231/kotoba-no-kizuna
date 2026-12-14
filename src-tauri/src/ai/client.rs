@@ -50,6 +50,20 @@ english-char ::= [^"\\\x00-\x1F\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4
 ws ::= [ \t\n]*
 "#;
 
+// Flashcards on any topic. `back` is the answer in English; the front may be in
+// any script, and notes may quote it. At most 20, so that a model that doesn't
+// know when to stop still finishes.
+const FLASHCARDS_GRAMMAR: &str = r#"
+root ::= "{" ws "\"cards\":" ws "[" ws card (ws "," ws card){0,19} ws "]" ws "}"
+card ::= "{" ws "\"front\":" ws string "," ws "\"reading\":" ws string "," ws "\"back\":" ws english-string "," ws "\"notes\":" ws string ws "}"
+string ::= "\"" string-char* "\""
+string-char ::= [^"\\\x00-\x1F] | "\\" (["\\/bfnrt] | "u" hex hex hex hex)
+english-string ::= "\"" english-char* "\""
+english-char ::= [^"\\\x00-\x1F\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF00-\uFFEF] | "\\" ["\\/bfnrt]
+hex ::= [0-9a-fA-F]
+ws ::= [ \t\n]*
+"#;
+
 // The same shapes as JSON schemas, for servers without GBNF support
 // (Ollama). Keep them in step with the grammars above. Field order matters:
 // the model writes fields in this order, so a word must precede its meaning.
@@ -123,6 +137,12 @@ fn look_schema() -> Value {
     object_schema(vec![("visual_design_prompt", english_schema()), ("visual_tags", english_schema())])
 }
 
+fn flashcards_schema() -> Value {
+    let text = || json!({ "type": "string" });
+    let card = object_schema(vec![("front", text()), ("reading", text()), ("back", english_schema()), ("notes", text())]);
+    object_schema(vec![("cards", json!({ "type": "array", "items": card, "minItems": 1, "maxItems": 20 }))])
+}
+
 /// One output shape, in both forms a server might understand.
 struct OutputShape {
     grammar: &'static str,
@@ -131,6 +151,7 @@ struct OutputShape {
 
 const REPLY: OutputShape = OutputShape { grammar: REPLY_GRAMMAR, schema: reply_schema };
 const CHARACTER: OutputShape = OutputShape { grammar: CHARACTER_GRAMMAR, schema: character_schema };
+const FLASHCARDS: OutputShape = OutputShape { grammar: FLASHCARDS_GRAMMAR, schema: flashcards_schema };
 const LOOK: OutputShape = OutputShape { grammar: LOOK_GRAMMAR, schema: look_schema };
 
 impl OutputShape {
@@ -216,6 +237,7 @@ async fn call_local_llm(
     messages: Vec<ChatMessage>,
     shape: &OutputShape,
     temperature: f32,
+    max_tokens: u32,
 ) -> Result<String, String> {
     let base_url = std::env::var("LOCAL_LLM_BASE_URL")
         .unwrap_or_else(|_| "http://localhost:8080".to_string());
@@ -231,7 +253,7 @@ async fn call_local_llm(
         model,
         messages,
         temperature,
-        max_tokens: 1024,
+        max_tokens,
         constraint,
     };
 
@@ -286,7 +308,7 @@ pub async fn send_message(
         content: user_message.to_string(),
     });
 
-    call_local_llm(messages, &REPLY, 0.8).await
+    call_local_llm(messages, &REPLY, 0.8, 1024).await
 }
 
 /// Generates a brand-new companion persona (for the Random banner / rotating
@@ -306,7 +328,7 @@ pub async fn generate_character(system_prompt: &str) -> Result<String, String> {
         },
     ];
 
-    call_local_llm(messages, &CHARACTER, 1.05).await
+    call_local_llm(messages, &CHARACTER, 1.05, 1024).await
 }
 
 /// Writes a character's visual design. Returns the raw JSON string matching
@@ -315,7 +337,15 @@ pub async fn generate_character(system_prompt: &str) -> Result<String, String> {
 pub async fn generate_look(system_prompt: &str, creative: bool) -> Result<String, String> {
     let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string() };
     let messages = vec![message("system", system_prompt), message("user", "Write the design now.")];
-    call_local_llm(messages, &LOOK, if creative { 1.05 } else { 0.3 }).await
+    call_local_llm(messages, &LOOK, if creative { 1.05 } else { 0.3 }, 1024).await
+}
+
+/// Writes flashcards about `material` as instructed. Low temperature: the cards
+/// should say what the material says.
+pub async fn generate_flashcards(system_prompt: &str, material: &str) -> Result<String, String> {
+    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string() };
+    let messages = vec![message("system", system_prompt), message("user", material)];
+    call_local_llm(messages, &FLASHCARDS, 0.3, 3072).await
 }
 
 #[cfg(test)]
@@ -341,7 +371,7 @@ mod tests {
 
     #[test]
     fn schemas_have_the_grammars_fields_in_the_same_order() {
-        for shape in [REPLY, CHARACTER, LOOK] {
+        for shape in [REPLY, CHARACTER, LOOK, FLASHCARDS] {
             let schema = (shape.schema)();
             let root = shape.grammar.lines().find(|l| l.starts_with("root")).unwrap();
             let in_grammar: Vec<&str> = root.split("\\\"").skip(1).step_by(2).collect();
@@ -369,6 +399,11 @@ mod tests {
             println!("{mode}: {concept}");
             let concept: Value = serde_json::from_str(&concept).unwrap();
             assert!(!has_japanese(&concept["personality"]));
+
+            let cards = generate_flashcards("Write 3 flashcards as JSON: front, reading, back, notes.", "Water boils at 100 C. Ice melts at 0 C. Steam is a gas.").await.unwrap();
+            println!("{mode}: {cards}");
+            let cards: Value = serde_json::from_str(&cards).unwrap();
+            assert!(!cards["cards"].as_array().unwrap().is_empty());
 
             let prompt = "A character has long blue hair and a white dress. Change the hair to short and red. \
                           Write visual_design_prompt (a sentence) and visual_tags (comma-separated) as JSON.";
