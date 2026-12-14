@@ -1,4 +1,5 @@
 import Database from '@tauri-apps/plugin-sql';
+import { appConfigDir, join } from '@tauri-apps/api/path';
 import type {
   UserProfile,
   CompanionInstance,
@@ -23,6 +24,26 @@ function getDb(): Promise<Database> {
     dbPromise = Database.load(DB_URL);
   }
   return dbPromise;
+}
+
+/**
+ * Backs the database up next to itself, then empties it. The tables stay, so
+ * this works while it is open; reload the page afterwards. The result is the
+ * same as scripts/reset-dev-db.sh.
+ */
+export async function resetDatabase(): Promise<void> {
+  const db = await getDb();
+  const [{ stamp }] = await db.select<{ stamp: string }[]>(
+    "SELECT strftime('%Y%m%d-%H%M%S', 'now', 'localtime') AS stamp",
+  );
+  await db.execute('VACUUM INTO ?', [await join(await appConfigDir(), `kotoba.db.backup-${stamp}`)]);
+
+  const tables = await db.select<{ name: string }[]>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_sqlx_migrations'",
+  );
+  // One statement list, so that it happens in full or not at all.
+  const deletes = tables.map(({ name }) => `DELETE FROM "${name}";`).join(' ');
+  await db.execute(`BEGIN; ${deletes} COMMIT;`);
 }
 
 // ---------------------------------------------------------------------------

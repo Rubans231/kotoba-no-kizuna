@@ -1,0 +1,84 @@
+/* Shared by the settings, studio and archive tabs. */
+
+.panel {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 24px;
+  text-align: left;
+  font-size: 14px;
+}
+
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  color: #eee;
+}
+
+.panel h3 {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  color: #aaa;
+}
+
+.card {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.card h3 {
+  margin-top: 0;
+  color: #eee;
+}
+
+.muted {
+  color: #888;
+  font-size: 13px;
+}
+
+.error-text {
+  color: #ff6b6b;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #444;
+  background: #2a2a2a;
+  color: #eee;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn--primary {
+  background: #007acc;
+  border-color: #007acc;
+  color: #fff;
+}
+
+.btn--danger {
+  background: transparent;
+  border-color: #ff6b6b;
+  color: #ff6b6b;
+}
+
+.btn--small {
+  padding: 4px 10px;
+  font-size: 12px;
+}

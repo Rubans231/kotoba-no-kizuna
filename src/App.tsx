@@ -6,6 +6,7 @@ import { CommissionsPanel } from './features/commissions/components/CommissionsP
 import { GachaScreen } from './features/gacha/components/GachaScreen';
 import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
 import { RandomBannerScreen } from './features/randomBanner/components/RandomBannerScreen';
+import { SettingsPanel } from './features/settings/components/SettingsPanel';
 import { ActivityLogToggle } from './features/activityLog/components/ActivityLogToggle';
 import { useBoundStore } from './store/useBoundStore';
 import type { AppTab } from './store/slices/createUiSlice';
@@ -21,7 +22,7 @@ import * as db from './lib/db';
 const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
-const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'sandbox'];
+const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'settings', 'sandbox'];
 
 const STAGE_LABELS: Record<string, string> = {
   not_started: 'queued',
@@ -329,6 +330,9 @@ function App() {
         </div>
         <div style={{ display: activeTab === 'abilities' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
           <AbilitiesPanel />
+        </div>
+        <div style={{ display: activeTab === 'settings' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
+          <SettingsPanel />
         </div>
         <div style={{ display: activeTab === 'sandbox' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
           <DevSandbox />

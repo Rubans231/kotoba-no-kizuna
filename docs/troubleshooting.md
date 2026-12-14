@@ -49,7 +49,8 @@ intact.
    `src-tauri/src/main.rs`.
 
 To start over with an empty database instead, run `./scripts/reset-dev-db.sh`. It keeps
-the old one as a backup.
+the old one as a backup. If the app still opens, **Settings → Reset all progress** does the
+same.
 
 ## Character art
 
