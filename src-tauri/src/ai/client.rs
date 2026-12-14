@@ -64,6 +64,17 @@ hex ::= [0-9a-fA-F]
 ws ::= [ \t\n]*
 "#;
 
+// A passage explained where it stands. The context may quote the passage.
+const EXPLANATION_GRAMMAR: &str = r#"
+root ::= "{" ws "\"meaning\":" ws english-string "," ws "\"context\":" ws string ws "}"
+string ::= "\"" string-char* "\""
+string-char ::= [^"\\\x00-\x1F] | "\\" (["\\/bfnrt] | "u" hex hex hex hex)
+english-string ::= "\"" english-char* "\""
+english-char ::= [^"\\\x00-\x1F\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF00-\uFFEF] | "\\" ["\\/bfnrt]
+hex ::= [0-9a-fA-F]
+ws ::= [ \t\n]*
+"#;
+
 // The same shapes as JSON schemas, for servers without GBNF support
 // (Ollama). Keep them in step with the grammars above. Field order matters:
 // the model writes fields in this order, so a word must precede its meaning.
@@ -137,6 +148,10 @@ fn look_schema() -> Value {
     object_schema(vec![("visual_design_prompt", english_schema()), ("visual_tags", english_schema())])
 }
 
+fn explanation_schema() -> Value {
+    object_schema(vec![("meaning", english_schema()), ("context", json!({ "type": "string" }))])
+}
+
 fn flashcards_schema() -> Value {
     let text = || json!({ "type": "string" });
     let card = object_schema(vec![("front", text()), ("reading", text()), ("back", english_schema()), ("notes", text())]);
@@ -151,6 +166,7 @@ struct OutputShape {
 
 const REPLY: OutputShape = OutputShape { grammar: REPLY_GRAMMAR, schema: reply_schema };
 const CHARACTER: OutputShape = OutputShape { grammar: CHARACTER_GRAMMAR, schema: character_schema };
+const EXPLANATION: OutputShape = OutputShape { grammar: EXPLANATION_GRAMMAR, schema: explanation_schema };
 const FLASHCARDS: OutputShape = OutputShape { grammar: FLASHCARDS_GRAMMAR, schema: flashcards_schema };
 const LOOK: OutputShape = OutputShape { grammar: LOOK_GRAMMAR, schema: look_schema };
 
@@ -239,27 +255,40 @@ async fn call_local_llm(
     temperature: f32,
     max_tokens: u32,
 ) -> Result<String, String> {
-    let base_url = std::env::var("LOCAL_LLM_BASE_URL")
-        .unwrap_or_else(|_| "http://localhost:8080".to_string());
-    let model = std::env::var("LOCAL_LLM_MODEL").unwrap_or_else(|_| "local-model".to_string());
-    let api_key = std::env::var("LOCAL_LLM_API_KEY").ok();
-
     let mode = std::env::var("LOCAL_LLM_STRUCTURED_OUTPUT").unwrap_or_default();
     let constraint = shape.constraint(mode.trim())?;
 
-    let client = reqwest::Client::new();
-
     let body = ChatRequest {
-        model,
+        model: model_name(),
         messages,
         temperature,
         max_tokens,
         constraint,
     };
 
-    let url = completions_url(&base_url);
-    let mut req = client.post(&url).json(&body);
-    if let Some(key) = api_key {
+    let parsed: ChatCompletionResponse = serde_json::from_value(post_completion(&body).await?)
+        .map_err(|e| format!("Failed to parse local model server response: {e}"))?;
+
+    parsed
+        .choices
+        .into_iter()
+        .next()
+        .map(|c| c.message.content)
+        .ok_or_else(|| "Local model server returned no choices".to_string())
+}
+
+fn base_url() -> String {
+    std::env::var("LOCAL_LLM_BASE_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
+}
+
+fn model_name() -> String {
+    std::env::var("LOCAL_LLM_MODEL").unwrap_or_else(|_| "local-model".to_string())
+}
+
+async fn post_completion(body: &impl Serialize) -> Result<Value, String> {
+    let url = completions_url(&base_url());
+    let mut req = reqwest::Client::new().post(&url).json(body);
+    if let Ok(key) = std::env::var("LOCAL_LLM_API_KEY") {
         req = req.bearer_auth(key);
     }
 
@@ -273,17 +302,44 @@ async fn call_local_llm(
         return Err(format!("Local model server returned an error ({status}): {text}"));
     }
 
-    let parsed: ChatCompletionResponse = res
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse local model server response: {e}"))?;
+    res.json().await.map_err(|e| format!("Failed to parse local model server response: {e}"))
+}
 
-    parsed
-        .choices
-        .into_iter()
-        .next()
-        .map(|c| c.message.content)
-        .ok_or_else(|| "Local model server returned no choices".to_string())
+/// One step of a conversation with tools: the model either answers or asks for
+/// tools to be run.
+pub async fn chat_with_tools(messages: Value, tools: Value, max_tokens: u32) -> Result<Value, String> {
+    let mut body = json!({
+        "model": model_name(),
+        "messages": messages,
+        "temperature": 0.6,
+        "max_tokens": max_tokens,
+        // Thinking first makes small models slow without choosing better tools.
+        "chat_template_kwargs": { "enable_thinking": false },
+        "reasoning_effort": "none",
+    });
+    if tools.as_array().is_some_and(|list| !list.is_empty()) {
+        body["tools"] = tools;
+    }
+    let mut response = post_completion(&body).await?;
+    match response["choices"][0]["message"].take() {
+        Value::Null => Err("Local model server returned no choices".to_string()),
+        message => Ok(message),
+    }
+}
+
+/// Only llama-server tells; None for others.
+pub async fn context_size() -> Option<u32> {
+    let base = base_url();
+    let base = base.trim().trim_end_matches('/').trim_end_matches("/v1");
+    let request = reqwest::Client::new().get(format!("{base}/props")).timeout(std::time::Duration::from_secs(5));
+    let props: Value = request.send().await.ok()?.json().await.ok()?;
+    props["default_generation_settings"]["n_ctx"].as_u64().map(|n| n as u32)
+}
+
+/// Explains `text` as instructed. Low temperature: there is a right answer.
+pub async fn explain(system_prompt: &str, text: &str) -> Result<String, String> {
+    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string() };
+    call_local_llm(vec![message("system", system_prompt), message("user", text)], &EXPLANATION, 0.3, 700).await
 }
 
 /// Sends one turn of conversation and returns the model's text reply.
@@ -371,7 +427,7 @@ mod tests {
 
     #[test]
     fn schemas_have_the_grammars_fields_in_the_same_order() {
-        for shape in [REPLY, CHARACTER, LOOK, FLASHCARDS] {
+        for shape in [REPLY, CHARACTER, LOOK, FLASHCARDS, EXPLANATION] {
             let schema = (shape.schema)();
             let root = shape.grammar.lines().find(|l| l.starts_with("root")).unwrap();
             let in_grammar: Vec<&str> = root.split("\\\"").skip(1).step_by(2).collect();

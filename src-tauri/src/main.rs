@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod net;
 mod nlp;
 
 use nlp::analyzer::{NlpAnalyzer, TokenResult};
@@ -24,6 +25,15 @@ fn tokenize_japanese_text(
     engine: State<'_, AppEngine>,
 ) -> Result<Vec<TokenResult>, String> {
     Ok(engine.analyzer.analyze(&text))
+}
+
+/// Dictionary entries for each word, in the same order.
+#[tauri::command]
+async fn look_up_words(words: Vec<String>) -> Result<Vec<Vec<nlp::dictionary::DictionaryEntry>>, String> {
+    // The first call unpacks the dictionary.
+    tauri::async_runtime::spawn_blocking(move || words.iter().map(|word| nlp::dictionary::look_up(word)).collect())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Forwards a chat turn to the local model server (llama-server by default).
@@ -59,6 +69,53 @@ async fn generate_character_look(system_prompt: String, creative: bool) -> Resul
 #[tauri::command]
 async fn generate_flashcards(system_prompt: String, material: String) -> Result<String, String> {
     ai::client::generate_flashcards(&system_prompt, &material).await
+}
+
+/// One step of a conversation in which the model can ask for tools. `messages`
+/// and `tools` are in OpenAI's format, and so is the returned message. The
+/// frontend runs the tools and calls again (src/lib/harness/).
+#[tauri::command]
+async fn chat_with_tools(messages: serde_json::Value, tools: serde_json::Value, max_tokens: u32) -> Result<serde_json::Value, String> {
+    ai::client::chat_with_tools(messages, tools, max_tokens).await
+}
+
+/// How many tokens fit into one conversation with the loaded model.
+#[tauri::command]
+async fn model_context_size() -> Option<u32> {
+    ai::client::context_size().await
+}
+
+/// What a word, sentence or passage means where it stands. Returns the raw
+/// JSON string; the frontend writes the instructions and parses it.
+#[tauri::command]
+async fn explain_text(system_prompt: String, text: String) -> Result<String, String> {
+    ai::client::explain(&system_prompt, &text).await
+}
+
+/// Passes on what the player allows in Settings. Nothing is allowed before.
+#[tauri::command]
+fn set_network_policy(policy: net::Policy) {
+    net::set_policy(policy);
+}
+
+#[tauri::command]
+async fn web_search(query: String, count: usize) -> Result<Vec<net::SearchResult>, String> {
+    net::search(&query, count).await
+}
+
+#[tauri::command]
+async fn read_web_page(url: String) -> Result<net::Page, String> {
+    net::fetch_page(&url).await
+}
+
+#[tauri::command]
+async fn youtube_search(query: String, count: usize) -> Result<Vec<net::SearchResult>, String> {
+    net::search_videos(&query, count).await
+}
+
+#[tauri::command]
+async fn youtube_transcript(url: String, language: String) -> Result<net::Page, String> {
+    net::transcript(&url, &language).await
 }
 
 /// Generates one image via ComfyUI using the named workflow config. Returns
@@ -423,10 +480,19 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             tokenize_japanese_text,
+            look_up_words,
             send_chat_message,
             generate_character_concept,
             generate_character_look,
             generate_flashcards,
+            chat_with_tools,
+            model_context_size,
+            explain_text,
+            set_network_policy,
+            web_search,
+            read_web_page,
+            youtube_search,
+            youtube_transcript,
             generate_character_image,
             assemble_lora_dataset,
             train_character_lora,
