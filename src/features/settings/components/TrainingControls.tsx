@@ -5,7 +5,8 @@ import '../../../panels.css';
 
 /**
  * What LoRA training is doing, with a pause or resume button. `compact` is for
- * the top bar, where it only shows while there is something to pause or resume.
+ * the top bar, next to the Log button that already shows the progress: only the
+ * button, and only while there is something to pause or resume.
  */
 export function TrainingControls({ compact = false }: { compact?: boolean }) {
   const { loraEnabled, loraPaused } = useBoundStore((s) => s.settings);
@@ -27,15 +28,15 @@ export function TrainingControls({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="row" style={{ fontSize: 12, color: '#8ab4f8' }}>
-      <span>{text}</span>
+      {!compact && <span>{text}</span>}
       {loraPaused ? (
         <button className="btn btn--small" onClick={() => void resumeLoraTraining()}>
-          Resume
+          {compact ? 'Resume LoRA' : 'Resume'}
         </button>
       ) : (
         active && (
           <button className="btn btn--small" onClick={() => void pauseLoraTraining()}>
-            Pause
+            {compact ? 'Pause LoRA' : 'Pause'}
           </button>
         )
       )}

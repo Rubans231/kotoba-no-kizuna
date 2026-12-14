@@ -61,6 +61,7 @@ export function ActivityLogToggle() {
             display: 'flex',
             flexDirection: 'column',
             boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+            whiteSpace: 'normal',
           }}
         >
           <div
