@@ -14,8 +14,9 @@ import { COMMISSION_DEFINITIONS, todayKey } from './data/commissions';
 import { defaultRelationshipStats } from './lib/relationship';
 import { checkForNewUnlocks } from './lib/abilityUnlocks';
 import { resolvePersona } from './lib/personaResolver';
-import { processLoraQueue } from './lib/loraQueue';
-import { withoutMissingLoras } from './lib/loraPipeline';
+import { processReferenceImages } from './lib/loraQueue';
+import { processLoraTraining, statesAtStart } from './lib/loraTraining';
+import { TrainingControls } from './features/settings/components/TrainingControls';
 import { queueMissingArt } from './lib/artQueue';
 import * as db from './lib/db';
 
@@ -23,16 +24,6 @@ const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
 const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'settings', 'sandbox'];
-
-const STAGE_LABELS: Record<string, string> = {
-  not_started: 'queued',
-  base_image: 'base image',
-  view_profiles: 'view profiles',
-  training_set: 'training set',
-  training: 'training LoRA',
-  complete: 'complete',
-  failed: 'failed',
-};
 
 function App() {
   const [ready, setReady] = useState(false);
@@ -48,8 +39,7 @@ function App() {
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
   const setAllLoraPipelineStates = useBoundStore((s) => s.setAllLoraPipelineStates);
   const setAllCharacterArt = useBoundStore((s) => s.setAllCharacterArt);
-  const activeLoraTraining = useBoundStore((s) => s.activeLoraTraining);
-  const loraPipelineStates = useBoundStore((s) => s.loraPipelineStates);
+  const patchSettings = useBoundStore((s) => s.patchSettings);
   const unlockAbility = useBoundStore((s) => s.unlockAbility);
   const hasUnseenAbilityUnlock = useBoundStore((s) => s.hasUnseenAbilityUnlock);
   const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
@@ -116,7 +106,9 @@ function App() {
         const proceduralCharacters = await db.loadProceduralCharacters();
         setProceduralCharacters(proceduralCharacters);
 
-        const loraPipelineStates = await withoutMissingLoras(await db.loadAllLoraPipelineStates());
+        patchSettings(await db.loadSettings());
+
+        const loraPipelineStates = await statesAtStart(await db.loadAllLoraPipelineStates());
         setAllLoraPipelineStates(loraPipelineStates);
 
         const characterArt = await db.loadAllCharacterArt();
@@ -155,11 +147,11 @@ function App() {
 
         setReady(true);
 
-        // Fire-and-forget: train any missing LoRAs in the background.
-        // Never blocks the UI - if ComfyUI/the training script isn't set
-        // up yet, individual characters just fail and get skipped (see
-        // processLoraQueue), not the app startup itself.
-        void processLoraQueue();
+        // Fire-and-forget: draw missing reference images, and train LoRAs
+        // if that's turned on. Never blocks the UI - if ComfyUI or the
+        // training script isn't set up, characters just fail and get skipped.
+        void processReferenceImages();
+        void processLoraTraining();
 
         // Likewise for art: paint any missing chat scenes / sprites / splash
         // arts for the companions you already own. No-op if everything exists
@@ -257,12 +249,7 @@ function App() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          {activeLoraTraining && (
-            <span style={{ color: '#8ab4f8', fontSize: 12, fontStyle: 'italic' }}>
-              Training {resolvePersona(activeLoraTraining, proceduralCharacters)?.displayName ?? activeLoraTraining}
-              {loraPipelineStates[activeLoraTraining] ? ` (${STAGE_LABELS[loraPipelineStates[activeLoraTraining].stage]})` : ''}...
-            </span>
-          )}
+          <TrainingControls compact />
           <ActivityLogToggle />
           <div style={{ display: 'flex', gap: 12, color: '#ffd166', fontSize: 14 }}>
             <span>{profile?.gems ?? 0} gems</span>

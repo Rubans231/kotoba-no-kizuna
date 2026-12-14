@@ -31,15 +31,17 @@ function log(level: 'info' | 'success' | 'error', message: string): void {
 
 /**
  * What a character still needs: anything missing, plus sprite/splash art
- * that was drawn before her LoRA existed (once it does). The scene has no
- * character in it, so it's generated once and never upgraded.
+ * that was drawn before a better source existed (see resolveArtIdentity). The
+ * scene has no character in it, so it's generated once and never upgraded.
  */
 function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
-  const { characterArt, loraPipelineStates } = useBoundStore.getState();
+  const { characterArt, loraPipelineStates, settings } = useBoundStore.getState();
   const art = characterArt[characterId];
-  const hasLora = Boolean(loraPipelineStates[characterId]?.loraPath);
+  const pipeline = loraPipelineStates[characterId];
+  const best: ArtSource =
+    settings.loraEnabled && pipeline?.loraPath ? 'lora' : pipeline?.baseImagePath ? 'ipadapter' : 'prompt';
   const needsRedraw = (path: string | null | undefined, source: ArtSource | undefined) =>
-    !path || (hasLora && artSourceRank(source ?? 'none') < artSourceRank('lora'));
+    !path || artSourceRank(source ?? 'none') < artSourceRank(best);
 
   const splash: ArtJob[] = needsRedraw(art?.splashImagePath, art?.splashSource) ? [{ characterId, kind: 'splash' }] : [];
   const scene: ArtJob[] = art?.chatBackgroundImagePath ? [] : [{ characterId, kind: 'scene' }];

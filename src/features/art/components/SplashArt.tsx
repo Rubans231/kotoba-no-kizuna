@@ -71,10 +71,8 @@ export function SplashArt({ characterId, width }: SplashArtProps) {
           }}
         >
           <img src={src} alt="" style={{ maxHeight: '90vh', maxWidth: '92vw', borderRadius: 10 }} />
-          {art?.splashSource !== 'lora' && (
-            <div style={{ color: '#888', fontSize: 11 }}>
-              Preview - redrawn from her trained LoRA once it's ready
-            </div>
+          {art?.splashSource === 'prompt' && (
+            <div style={{ color: '#888', fontSize: 11 }}>Preview - redrawn once her reference images are ready</div>
           )}
         </div>
       )}

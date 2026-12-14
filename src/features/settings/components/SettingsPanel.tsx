@@ -1,6 +1,27 @@
 import { useState } from 'react';
 import { resetDatabase } from '../../../lib/db';
+import { pauseLoraTraining, setLoraEnabled } from '../../../lib/loraTraining';
+import { useBoundStore } from '../../../store/useBoundStore';
+import { TrainingControls } from './TrainingControls';
 import '../../../panels.css';
+
+function CharacterArtSettings() {
+  const loraEnabled = useBoundStore((s) => s.settings.loraEnabled);
+  return (
+    <section className="card">
+      <h3>Character art</h3>
+      <label className="row" style={{ cursor: 'pointer' }}>
+        <input type="checkbox" checked={loraEnabled} onChange={(e) => void setLoraEnabled(e.target.checked)} />
+        Train a LoRA for each companion (experimental)
+      </label>
+      <p className="muted" style={{ margin: '8px 0 12px' }}>
+        Off: companions are drawn from their reference images. On: each one also gets hours of training on the GPU, and
+        is drawn from the result once it is done. Pausing, turning this off and closing the app all keep the progress.
+      </p>
+      <TrainingControls />
+    </section>
+  );
+}
 
 function ResetProgress() {
   const [confirming, setConfirming] = useState(false);
@@ -11,6 +32,7 @@ function ResetProgress() {
     setBusy(true);
     setError(null);
     try {
+      await pauseLoraTraining();
       await resetDatabase();
       window.location.reload();
     } catch (err) {
@@ -49,6 +71,7 @@ export function SettingsPanel() {
   return (
     <div className="panel">
       <h2>Settings</h2>
+      <CharacterArtSettings />
       <ResetProgress />
     </div>
   );

@@ -116,7 +116,7 @@ less GPU memory and is slower. Then restart the app.
 app trains it again. To use a backup instead, put the file back in `ComfyUI/models/loras/`
 and restart the app.
 
-**Nothing happens**: look for a failed companion in the **Log** panel and for
+**Nothing happens**: check that training is turned on in **Settings** and not paused. Then look for a failed companion in the **Log** panel and for
 `training.log` in her folder under `lora_datasets/`
 ([location](configuration.md#file-locations)). Failed companions are retried when the app
 starts.

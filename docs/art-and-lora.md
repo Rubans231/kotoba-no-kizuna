@@ -14,11 +14,13 @@ What the app generates with ComfyUI, and when. To set it up, see
 Missing images are generated at app start for companions you own, and after each
 pull. Progress appears in the **Log** panel.
 
-Sprites and splash art use the best source available, and are redrawn when a LoRA
-finishes training:
+Sprites and splash art use the best source available, and are redrawn when a better one
+appears:
 
-1. `lora`: the companion's trained LoRA
-2. `ipadapter`: her base portrait as a reference image
+1. `lora`: the companion's trained LoRA, if [LoRA training](#lora-training-experimental) is
+   turned on
+2. `ipadapter`: up to four reference images at once: portrait, front view, face and upper
+   body. This is the default
 3. `prompt`: the text description only
 
 If a LoRA file is missing from disk, the app uses the next source until it is trained again.
@@ -37,18 +39,26 @@ plain one. If no character is found, the image is generated again, up to 3 times
 | `src-tauri/src/ai/sam2.rs` | Finds the character |
 | `src-tauri/src/ai/cutout.rs` | Refines the edge, recovers held objects, trims |
 
-## LoRA training
+## Reference images
 
-Runs at app start, one companion at a time, and resumes after a restart.
+Drawn at app start, one companion at a time, and continued after a restart.
 
 | Stage | Output |
 |---|---|
 | `base_image` | Full-body reference portrait |
 | `view_profiles` | Front and back views |
 | `training_set` | 24 images: 40% close-up, 40% upper body, 20% full body |
-| `training` | Dataset and LoRA file |
-| `complete` | One test image made with only the LoRA |
+| `training` | None; all images are ready |
+| `complete` | LoRA file and one test image made with only the LoRA |
 | `failed` | Error recorded; the next companion starts |
+
+## LoRA training (experimental)
+
+Off by default. Turn it on in **Settings → Character art**. It trains one companion at a
+time from her reference images.
+
+**Pause** in the top bar or in Settings saves the progress and frees the GPU. It stays paused
+until you press **Resume**, also after a restart.
 
 Training starts when the GPU has enough free memory, and a companion whose LoRA file is
 missing is trained again. The full output of the last run is in `training.log` in her
@@ -59,8 +69,8 @@ trainer save after its current step and stop; the next run continues from there.
 loss costs at most 50 steps. The saved state is in `checkpoints/` in the dataset folder.
 It is deleted when training finishes, or when the training images change.
 
-If the training script is missing, the app stops before `training` and continues
-from there once it is available. Image generation pauses while training runs.
+Image generation waits while training runs, so pause it to generate images. A companion
+whose training fails is tried again when the app starts.
 
 Training uses `anima-aesthetic-v1.1`, the same model as generation. To train
 against Base, set `KOTOB_ANIMA_DIT` to the Base file and pass
