@@ -344,7 +344,17 @@ button.deck-row__toggle {
 }
 
 .companion-tabs__subject {
+  flex-wrap: nowrap;
   margin-left: auto;
+}
+
+.companion-tabs__subject .btn {
+  flex-shrink: 0;
+}
+
+.companion-tabs__subject .field {
+  width: auto;
+  min-width: 0;
 }
 
 .companion-tabs > button {

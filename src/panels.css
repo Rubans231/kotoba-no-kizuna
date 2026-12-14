@@ -175,6 +175,7 @@ textarea.field {
 }
 
 .setting__minutes {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -186,6 +187,7 @@ textarea.field {
 
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   padding: 2px;
   border-radius: 8px;
   background: var(--surface-2);

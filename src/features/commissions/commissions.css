@@ -37,3 +37,8 @@
 .commissions-button {
   position: relative;
 }
+
+.commissions-button > .nav-item__dot {
+  top: -2px;
+  right: 2px;
+}

@@ -65,7 +65,7 @@ export function EngineOptions() {
                   max={240}
                   onChange={(minutes) => changeEngineSettings({ idleMinutes: { ...idleMinutes, [engine]: minutes } })}
                 />
-                min
+                min idle
               </label>
             </span>
           </div>
