@@ -1,32 +1,10 @@
 import { useBoundStore } from '../../../store/useBoundStore';
-import { saveProfile, saveSettings } from '../../../lib/db';
-import type { AppSettings } from '../../../core/types/settings';
+import { saveProfile } from '../../../lib/db';
+import { changeSettings } from '../../../lib/settings';
 import type { PomodoroOptions } from '../../../core/types/study';
 import { OptionsForm } from '../../study/OptionsForm';
+import { NumberInput } from './NumberInput';
 import '../../../panels.css';
-
-function change(patch: Partial<AppSettings>): void {
-  useBoundStore.getState().patchSettings(patch);
-  void saveSettings(patch);
-}
-
-function NumberInput({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (value: number) => void }) {
-  return (
-    <input
-      className="field"
-      type="number"
-      min={min}
-      max={max}
-      key={value}
-      defaultValue={value}
-      onBlur={(e) => {
-        const next = Math.min(max, Math.max(min, Math.round(Number(e.target.value) || value)));
-        e.target.value = String(next);
-        if (next !== value) onChange(next);
-      }}
-    />
-  );
-}
 
 export function GeneralSettings() {
   const { dayStartHour, restDay } = useBoundStore((s) => s.settings);
@@ -54,7 +32,7 @@ export function GeneralSettings() {
           A new day starts at
           <small>Studying past midnight still counts for the day before.</small>
         </span>
-        <select className="field" value={dayStartHour} onChange={(e) => change({ dayStartHour: Number(e.target.value) })}>
+        <select className="field" value={dayStartHour} onChange={(e) => changeSettings({ dayStartHour: Number(e.target.value) })}>
           {[0, 1, 2, 3, 4, 5, 6].map((hour) => (
             <option key={hour} value={hour}>
               {hour}:00
@@ -67,7 +45,7 @@ export function GeneralSettings() {
           Rest day
           <small>One missed day a week doesn't break your streak. Missing a day barely affects a habit; giving up over it does.</small>
         </span>
-        <input type="checkbox" checked={restDay} onChange={(e) => change({ restDay: e.target.checked })} />
+        <input type="checkbox" checked={restDay} onChange={(e) => changeSettings({ restDay: e.target.checked })} />
       </label>
     </section>
   );
@@ -75,7 +53,7 @@ export function GeneralSettings() {
 
 export function PomodoroSettings() {
   const pomodoro = useBoundStore((s) => s.settings.pomodoro);
-  const set = (patch: Partial<PomodoroOptions>) => change({ pomodoro: { ...pomodoro, ...patch } });
+  const set = (patch: Partial<PomodoroOptions>) => changeSettings({ pomodoro: { ...pomodoro, ...patch } });
 
   const number = (key: 'focusMin' | 'shortBreakMin' | 'longBreakMin' | 'blocksPerRound', label: string, max: number) => (
     <label className="setting">
@@ -117,7 +95,7 @@ export function StudyDefaults() {
       <p className="muted" style={{ marginBottom: 12 }}>
         For every deck. A deck can have its own under <strong>Options</strong>. The defaults are a good place to start.
       </p>
-      <OptionsForm inherited={study} values={study} onChange={(values) => change({ study: { ...study, ...values } })} canInherit={false} />
+      <OptionsForm inherited={study} values={study} onChange={(values) => changeSettings({ study: { ...study, ...values } })} canInherit={false} />
     </>
   );
 }

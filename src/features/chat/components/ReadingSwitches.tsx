@@ -1,5 +1,5 @@
 import { useBoundStore } from '../../../store/useBoundStore';
-import { saveSettings } from '../../../lib/db';
+import { changeSettings } from '../../../lib/settings';
 import type { ChatViewSettings } from '../../../core/types/settings';
 import type { Subject } from '../../../core/types/subject';
 
@@ -8,14 +8,9 @@ const KINDS = ['noun', 'verb', 'adjective', 'adverb', 'particle'] as const;
 /** Switches for the reading aids. Settings can take each of them away. */
 export function ReadingSwitches({ subject }: { subject: Subject }) {
   const view = useBoundStore((s) => s.settings.chatView);
-  const patchSettings = useBoundStore((s) => s.patchSettings);
   if (subject.language !== 'ja' || (!view.wordsSwitch && !view.furiganaSwitch)) return null;
 
-  const change = (patch: Partial<ChatViewSettings>) => {
-    const chatView = { ...view, ...patch };
-    patchSettings({ chatView });
-    void saveSettings({ chatView });
-  };
+  const change = (patch: Partial<ChatViewSettings>) => changeSettings({ chatView: { ...view, ...patch } });
   return (
     <div className="reading-switches">
       <div className="row">

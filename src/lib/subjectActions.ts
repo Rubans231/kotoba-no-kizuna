@@ -2,8 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import type { NetworkSettings } from '../core/types/settings';
 import type { Material, Subject } from '../core/types/subject';
-import { saveSettings } from './db';
 import { currentSubject } from './schedule';
+import { changeSettings } from './settings';
 import { JAPANESE_DECK_ID, createDeck, deleteDeck } from './studyActions';
 import * as subjectDb from './subjectDb';
 
@@ -59,12 +59,11 @@ export function removeSubject(subject: Subject, options: { withDeck: boolean }):
 
 /** The player picks a subject. It stays until the schedule says otherwise. */
 export function chooseSubject(subjectId: string): void {
-  const { setActiveSubjectId, setSuggestedSubjectId, patchSettings } = useBoundStore.getState();
+  const { setActiveSubjectId, setSuggestedSubjectId } = useBoundStore.getState();
   const subjectChoice = { subjectId, at: new Date().toISOString() };
   setActiveSubjectId(subjectId);
   setSuggestedSubjectId(null);
-  patchSettings({ subjectChoice });
-  void saveSettings({ subjectChoice });
+  changeSettings({ subjectChoice });
 }
 
 /** Pages where a sudden switch would take something away. */
@@ -135,9 +134,7 @@ export async function applyNetworkSettings(network: NetworkSettings): Promise<vo
 }
 
 export function changeNetworkSettings(patch: Partial<NetworkSettings>): void {
-  const { settings, patchSettings } = useBoundStore.getState();
-  const network = { ...settings.network, ...patch };
-  patchSettings({ network });
-  void saveSettings({ network });
+  const network = { ...useBoundStore.getState().settings.network, ...patch };
+  changeSettings({ network });
   void applyNetworkSettings(network);
 }

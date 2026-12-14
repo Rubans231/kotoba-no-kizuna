@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
-import { saveSettings } from '../../../lib/db';
+import { changeSettings } from '../../../lib/settings';
 import { changeNetworkSettings } from '../../../lib/subjectActions';
 import type { ChatViewSettings, NetworkSettings as Network } from '../../../core/types/settings';
 import '../../../panels.css';
 
 export function ChatViewOptions() {
   const view = useBoundStore((s) => s.settings.chatView);
-  const patchSettings = useBoundStore((s) => s.patchSettings);
   const toggle = (key: keyof ChatViewSettings, label: string, hint: string) => (
     <label className="setting">
       <span>
@@ -17,11 +16,7 @@ export function ChatViewOptions() {
       <input
         type="checkbox"
         checked={view[key]}
-        onChange={(e) => {
-          const chatView = { ...view, [key]: e.target.checked };
-          patchSettings({ chatView });
-          void saveSettings({ chatView });
-        }}
+        onChange={(e) => changeSettings({ chatView: { ...view, [key]: e.target.checked } })}
       />
     </label>
   );
