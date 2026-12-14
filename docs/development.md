@@ -85,11 +85,14 @@ npm test                    # scheduling, search, streak
 cd src-tauri && cargo test  # backend
 ```
 
-Three more tests need external resources and are skipped by default:
+Four more tests need external resources and are skipped by default:
 
 ```bash
 # Both output formats against the running model server
 cargo test live_server -- --ignored --nocapture
+
+# Web search, a page, and a YouTube transcript
+cargo test live_web -- --ignored --nocapture
 
 # Render through the running ComfyUI and cut the result out
 SAM2_MODEL_DIR=~/.local/share/com.rubans231.kotobanokizuna/models/sam2 \

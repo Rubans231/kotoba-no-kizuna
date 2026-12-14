@@ -28,7 +28,8 @@ src-tauri/src/
 | `src-tauri/src/ai/comfyui.rs` | ComfyUI client |
 | `src-tauri/src/ai/sam2.rs`, `cutout.rs` | Sprite cutout |
 | `src-tauri/src/ai/lora_training.rs` | Dataset assembly and training |
-| `src-tauri/src/nlp/` | Japanese tokenizer |
+| `src-tauri/src/nlp/` | Japanese tokenizer and dictionary |
+| `src-tauri/src/net/` | Internet access |
 | `src-tauri/comfyui/` | Workflows, configs, setup and training scripts |
 | `src-tauri/migrations/` | Database schema |
 
@@ -38,6 +39,11 @@ src-tauri/src/
 |---|---|
 | `send_chat_message` | Send a chat turn and return the structured reply |
 | `generate_character_concept` | Invent a companion |
+| `chat_with_tools` | One step of a conversation in which the model can ask for tools |
+| `explain_text` | Explain a passage where it stands |
+| `look_up_words` | Dictionary entries |
+| `set_network_policy` | Pass on what may go online |
+| `web_search`, `read_web_page`, `youtube_search`, `youtube_transcript` | Go online |
 | `generate_flashcards` | Write cards from material |
 | `generate_character_look` | Write a new visual design, or apply a change to one |
 | `generate_character_image` | Render an image; optional size, cutout, or mask to redraw |
@@ -69,7 +75,9 @@ When changing a shape:
 | `app_settings` | Choices made in the Settings tab |
 | `user_profile` | Currency, pity counter, abilities |
 | `companions` | Owned companions and relationship stats |
-| `conversation_logs` | Chat history |
+| `subjects`, `subject_materials` | What is learned, and from what |
+| `chat_messages`, `annotations` | Chats by subject and companion, and explained passages |
+| `conversation_logs` | No longer used; replaced by `chat_messages` |
 | `decks`, `cards` | Study material and its schedule |
 | `review_log`, `focus_log` | Answers and finished focus blocks |
 | `srs_registry`, `vocab_dictionary` | No longer used; replaced by `cards` |
@@ -84,7 +92,8 @@ Lists and nested values are stored as JSON text. To change the schema, see
 
 ## Constraints
 
-- The app must work offline. Never call a hosted service.
+- The app must work offline. Only `src-tauri/src/net/` goes online, and only when the player
+  allowed it in Settings. Never call a hosted model.
 - The backend chooses where files are written. The frontend never passes output paths.
 - The webview can only load images from `generated_images/` (`assetProtocol` in
   `tauri.conf.json`).

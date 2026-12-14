@@ -1,30 +1,58 @@
 import type { StateCreator } from 'zustand';
-import type { ConversationLog } from '../../core/types/database';
+import type { Annotation, ChatMessage, Quote } from '../../core/types/chat';
 
+/** What is happening in a conversation. */
+export interface ChatActivity {
+  /** e.g. "Reading Bayes' theorem"; null while the model writes. */
+  status: string | null;
+  error: string | null;
+  busy: boolean;
+}
+
+export const IDLE: ChatActivity = { status: null, error: null, busy: false };
+
+/** Everything is keyed by conversation, so that chats don't mix and survive leaving the page. */
 export interface ChatSlice {
-  conversations: Record<string, ConversationLog[]>; // keyed by companion instanceId
-  appendMessage: (instanceId: string, message: ConversationLog) => void;
-  setConversation: (instanceId: string, messages: ConversationLog[]) => void;
-  drafts: Record<string, string>; // keyed by companion instanceId - unsent chat input, kept in the store (not component-local state) so it survives tab switches and doesn't mix between companions
-  setDraft: (instanceId: string, text: string) => void;
+  conversations: Record<string, ChatMessage[]>;
+  setConversations: (conversations: Record<string, ChatMessage[]>) => void;
+  /** Adds the message, or replaces it. */
+  putMessage: (message: ChatMessage) => void;
+  removeConversations: (prefix: string) => void;
+  annotations: Annotation[];
+  setAnnotations: (annotations: Annotation[]) => void;
+  addAnnotation: (annotation: Annotation) => void;
+  drafts: Record<string, string>;
+  setDraft: (conversationId: string, text: string) => void;
+  /** What the next message replies to. */
+  quotes: Record<string, Quote | null>;
+  setQuote: (conversationId: string, quote: Quote | null) => void;
+  activity: Record<string, ChatActivity>;
+  setActivity: (conversationId: string, activity: Partial<ChatActivity>) => void;
 }
 
 export const createChatSlice: StateCreator<ChatSlice> = (set) => ({
   conversations: {},
-  appendMessage: (instanceId, message) =>
-    set((state) => ({
-      conversations: {
-        ...state.conversations,
-        [instanceId]: [...(state.conversations[instanceId] || []), message],
-      },
-    })),
-  setConversation: (instanceId, messages) =>
-    set((state) => ({
-      conversations: { ...state.conversations, [instanceId]: messages },
-    })),
+  setConversations: (conversations) => set({ conversations }),
+  putMessage: (message) =>
+    set((s) => {
+      const messages = s.conversations[message.conversationId] ?? [];
+      const exists = messages.some((m) => m.id === message.id);
+      return {
+        conversations: {
+          ...s.conversations,
+          [message.conversationId]: exists ? messages.map((m) => (m.id === message.id ? message : m)) : [...messages, message],
+        },
+      };
+    }),
+  removeConversations: (prefix) =>
+    set((s) => ({ conversations: Object.fromEntries(Object.entries(s.conversations).filter(([id]) => !id.startsWith(prefix))) })),
+  annotations: [],
+  setAnnotations: (annotations) => set({ annotations }),
+  addAnnotation: (annotation) => set((s) => ({ annotations: [...s.annotations, annotation] })),
   drafts: {},
-  setDraft: (instanceId, text) =>
-    set((state) => ({
-      drafts: { ...state.drafts, [instanceId]: text },
-    })),
+  setDraft: (id, text) => set((s) => ({ drafts: { ...s.drafts, [id]: text } })),
+  quotes: {},
+  setQuote: (id, quote) => set((s) => ({ quotes: { ...s.quotes, [id]: quote } })),
+  activity: {},
+  setActivity: (id, activity) => set((s) => ({ activity: { ...s.activity, [id]: { ...(s.activity[id] ?? IDLE), ...activity } } })),
 });

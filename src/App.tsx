@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
 import { DevSandbox } from './features/language-engine/components/DevSandbox';
-import { ChatPanel } from './features/chat/components/ChatPanel';
+import { ChatPage } from './features/chat/ChatPage';
+import { HeadmasterPage } from './features/headmaster/HeadmasterPage';
+import { SubjectsPage } from './features/subjects/SubjectsPage';
+import { SubjectSuggestion } from './features/subjects/SubjectSuggestion';
 import { CommissionsPanel } from './features/commissions/components/CommissionsPanel';
 import { GachaScreen } from './features/gacha/components/GachaScreen';
 import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
@@ -17,14 +20,14 @@ import { AddPage } from './features/add/AddPage';
 import { BrowsePage } from './features/browse/BrowsePage';
 import { StatsPage } from './features/stats/StatsPage';
 import { Sidebar } from './features/shell/Sidebar';
-import { Avatar } from './features/shell/Avatar';
-import { ensureJapaneseDeck, today as studyToday } from './lib/studyActions';
+import { today as studyToday } from './lib/studyActions';
+import { applyNetworkSettings, ensureSubject, followSchedule } from './lib/subjectActions';
+import * as subjectDb from './lib/subjectDb';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { COMMISSION_DEFINITIONS } from './data/commissions';
 import { defaultRelationshipStats } from './lib/relationship';
 import { checkForNewUnlocks } from './lib/abilityUnlocks';
-import { resolvePersona } from './lib/personaResolver';
 import { processStudio } from './lib/studioQueue';
 import { processLoraTraining, statesAtStart } from './lib/loraTraining';
 import { queueMissingArt } from './lib/artQueue';
@@ -34,16 +37,22 @@ const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
 /** Pages where the sidebar shrinks to icons. */
-const WIDE_PAGES: AppTab[] = ['study', 'chat', 'gacha', 'random', 'studio', 'archive'];
+const WIDE_PAGES: AppTab[] = ['study', 'chat', 'headmaster', 'gacha', 'random', 'studio', 'archive'];
 
 /** Pages with drafts or results to come back to: once opened, they stay mounted. */
-const KEPT_PAGES: AppTab[] = ['add', 'gacha', 'random', 'studio'];
+const KEPT_PAGES: AppTab[] = ['chat', 'headmaster', 'add', 'gacha', 'random', 'studio'];
+
+/** Pages that scroll inside themselves. */
+const FULL_HEIGHT_PAGES: AppTab[] = ['chat', 'headmaster'];
 
 const PAGES: Partial<Record<AppTab, ComponentType>> = {
   home: HomePage,
   add: AddPage,
   browse: BrowsePage,
   stats: StatsPage,
+  chat: ChatPage,
+  headmaster: HeadmasterPage,
+  subjects: SubjectsPage,
   commissions: CommissionsPanel,
   gacha: GachaScreen,
   random: RandomBannerScreen,
@@ -64,7 +73,9 @@ function App() {
   const setStudyData = useBoundStore((s) => s.setStudyData);
   const setPomodoro = useBoundStore((s) => s.setPomodoro);
   const setActiveCompanion = useBoundStore((s) => s.setActiveCompanion);
-  const setConversation = useBoundStore((s) => s.setConversation);
+  const setConversations = useBoundStore((s) => s.setConversations);
+  const setAnnotations = useBoundStore((s) => s.setAnnotations);
+  const setSubjectData = useBoundStore((s) => s.setSubjectData);
   const setCommissions = useBoundStore((s) => s.setCommissions);
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
   const setAllStudioStates = useBoundStore((s) => s.setAllStudioStates);
@@ -75,7 +86,6 @@ function App() {
   const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
   const activeCompanionId = useBoundStore((s) => s.activeCompanionId);
   const companions = useBoundStore((s) => s.companions);
-  const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
   const session = useBoundStore((s) => s.session);
   const activeTab = useBoundStore((s) => s.activeTab);
 
@@ -121,17 +131,20 @@ function App() {
         setCompanions(companions);
         setActiveCompanion(companions[0]?.instanceId ?? null);
 
-        for (const c of companions) {
-          const log = await db.loadConversation(c.instanceId);
-          setConversation(c.instanceId, log);
-        }
+        setConversations(await subjectDb.loadChats());
+        setAnnotations(await subjectDb.loadAnnotations());
 
         // First, because the settings say when a day starts.
-        patchSettings(await db.loadSettings());
+        const settings = await db.loadSettings();
+        patchSettings(settings);
+        await applyNetworkSettings(settings.network);
 
         const [decks, cards, reviews] = await Promise.all([studyDb.loadDecks(), studyDb.loadCards(), studyDb.loadReviews()]);
         setStudyData({ decks, cards, reviews });
-        ensureJapaneseDeck();
+        const [subjects, materials] = await Promise.all([subjectDb.loadSubjects(), subjectDb.loadMaterials()]);
+        setSubjectData({ subjects, materials });
+        ensureSubject();
+        followSchedule();
         setPomodoro({ pomodoroToday: await studyDb.countFocusBlocks(studyToday()) });
 
         const proceduralCharacters = await db.loadProceduralCharacters();
@@ -217,6 +230,14 @@ function App() {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Also when leaving a page where switching would have been in the way.
+  useEffect(() => {
+    if (!ready) return;
+    followSchedule();
+    const timer = window.setInterval(followSchedule, 20_000);
+    return () => window.clearInterval(timer);
+  }, [ready, activeTab]);
+
   if (initError) {
     return (
       <div style={{ padding: 40, color: 'var(--danger)' }}>
@@ -234,25 +255,12 @@ function App() {
     <div className="shell">
       <Sidebar narrow={WIDE_PAGES.includes(activeTab)} />
       <div className="shell__main">
-        {/* Stays mounted, so that the chat keeps its scroll position and a reply still arrives. */}
-        <div className="chat-page" style={{ display: activeTab === 'chat' ? 'flex' : 'none' }}>
-          {Object.keys(companions).length > 1 && (
-            <div className="companion-tabs">
-              {Object.values(companions).map((c) => (
-                <button key={c.instanceId} aria-pressed={activeCompanionId === c.instanceId} onClick={() => setActiveCompanion(c.instanceId)}>
-                  <Avatar characterId={c.characterId} size={24} />
-                  {resolvePersona(c.characterId, proceduralCharacters)?.displayName ?? c.characterId}
-                </button>
-              ))}
-            </div>
-          )}
-          <div style={{ flex: 1, minHeight: 0 }}>{activeCompanionId && <ChatPanel instanceId={activeCompanionId} />}</div>
-        </div>
+        {(activeTab === 'add' || activeTab === 'headmaster') && <SubjectSuggestion />}
         {activeTab === 'study' && session && <StudySession request={session} />}
         {mounted.map((tab) => {
           const Page = PAGES[tab] as ComponentType;
           return (
-            <div key={tab} className="shell__page" hidden={tab !== activeTab}>
+            <div key={tab} className={`shell__page ${FULL_HEIGHT_PAGES.includes(tab) ? 'shell__page--full' : ''}`} hidden={tab !== activeTab}>
               <Page />
             </div>
           );

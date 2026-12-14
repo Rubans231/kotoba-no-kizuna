@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { deckPath } from '../../lib/study/decks';
-import { JAPANESE_DECK_ID, findDuplicates, newCard, openDeck, saveCards } from '../../lib/studyActions';
+import { findDuplicates, newCard, openDeck, saveCards } from '../../lib/studyActions';
 import type { CardContent } from '../../core/types/study';
 import { CardFields } from '../browse/CardFields';
 import { DeckSelect } from '../shell/DeckSelect';
@@ -66,11 +66,12 @@ function WriteCard({ deckId }: { deckId: string }) {
 export function AddPage() {
   const decks = useBoundStore((s) => s.decks);
   const openDeckId = useBoundStore((s) => s.openDeckId);
+  const subjectDeckId = useBoundStore((s) => s.subjects.find((x) => x.id === s.activeSubjectId)?.deckId);
   const [chosen, setChosen] = useState<string | null>(null);
   const [mode, setMode] = useState<'write' | 'generate'>('write');
   const [addingDeck, setAddingDeck] = useState(false);
 
-  const deckId = [chosen, openDeckId, JAPANESE_DECK_ID, Object.keys(decks)[0]].find((id) => id && decks[id]) ?? '';
+  const deckId = [chosen, openDeckId, subjectDeckId, Object.keys(decks)[0]].find((id) => id && decks[id]) ?? '';
 
   return (
     <div className="panel panel--narrow">

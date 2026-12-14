@@ -1,6 +1,7 @@
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona, VocabIntroduced } from '../core/types/companion';
 import type { CardContent, Deck, Rating, ReviewEntry, SessionRequest, StudyCard } from '../core/types/study';
+import type { Subject } from '../core/types/subject';
 import * as studyDb from './studyDb';
 import { saveProfile, saveSettings, upsertCommission } from './db';
 import { dayKey, endOfDay } from './study/day';
@@ -78,11 +79,6 @@ export function addExtraNew(deckId: string, count: number): void {
   void saveSettings({ extraNew });
 }
 
-/** There is always a Japanese deck to start from. */
-export function ensureJapaneseDeck(): void {
-  if (Object.keys(useBoundStore.getState().decks).length === 0) createDeck('Japanese', null, JAPANESE_DECK_ID);
-}
-
 // ---------------------------------------------------------------------------
 // Cards
 // ---------------------------------------------------------------------------
@@ -138,30 +134,30 @@ export function findDuplicates(front: string, deckId: string): StudyCard[] {
   return Object.values(cards).filter((card) => card.front.trim() === wanted && tree.has(card.deckId));
 }
 
-/**
- * Files a word a companion taught in her own deck. For a word that is already
- * there, only fills in what is missing: a companion of higher rarity may add
- * the notes that the first one left out.
- */
-export function learnWord(word: VocabIntroduced, persona: CompanionPersona): void {
-  const { decks } = useBoundStore.getState();
+/** The deck for what a companion teaches: her own under Japanese, else the subject's. */
+function deckForLesson(subject: Subject, persona: CompanionPersona | null): string {
+  if (!useBoundStore.getState().decks[subject.deckId]) createDeck(subject.name, null, subject.deckId);
+  if (subject.language !== 'ja' || !persona) return subject.deckId;
   const deckId = `deck_${persona.characterId}`;
-  if (!decks[JAPANESE_DECK_ID]) createDeck('Japanese', null, JAPANESE_DECK_ID);
-  if (!decks[deckId]) createDeck(persona.specialty, JAPANESE_DECK_ID, deckId);
+  if (!useBoundStore.getState().decks[deckId]) createDeck(persona.specialty, subject.deckId, deckId);
+  return deckId;
+}
 
-  const related = word.related_words.length > 0 ? `Related: ${word.related_words.join(', ')}` : '';
-  const content: CardContent = {
-    front: word.word,
-    reading: word.reading,
-    back: word.meaning,
-    notes: [word.nuance, related].filter(Boolean).join('\n'),
-    mnemonic: word.mnemonic,
-    tags: word.meaning ? [] : [INCOMPLETE_TAG],
-  };
-  const [existing] = findDuplicates(word.word, deckId);
+/**
+ * Adds a card from a chat. If it is already there, only what is missing is
+ * filled in: a companion of higher rarity may add the notes that the first one
+ * left out. Returns the card's deck, and whether it is new.
+ */
+export function addFromChat(
+  content: CardContent,
+  subject: Subject,
+  persona: CompanionPersona | null,
+): { deckId: string; isNew: boolean } {
+  const deckId = deckForLesson(subject, persona);
+  const [existing] = findDuplicates(content.front, deckId);
   if (!existing) {
-    saveCards([newCard(deckId, content, persona.characterId)]);
-    return;
+    saveCards([newCard(deckId, content, persona?.characterId ?? null)]);
+    return { deckId, isNew: true };
   }
   const back = existing.back || content.back;
   saveCards([
@@ -174,6 +170,23 @@ export function learnWord(word: VocabIntroduced, persona: CompanionPersona): voi
       tags: back ? existing.tags.filter((tag) => tag !== INCOMPLETE_TAG) : existing.tags,
     },
   ]);
+  return { deckId: existing.deckId, isNew: false };
+}
+
+export function learnWord(word: VocabIntroduced, subject: Subject, persona: CompanionPersona): void {
+  const related = word.related_words.length > 0 ? `Related: ${word.related_words.join(', ')}` : '';
+  addFromChat(
+    {
+      front: word.word,
+      reading: word.reading === word.word ? '' : word.reading,
+      back: word.meaning,
+      notes: [word.nuance, related].filter(Boolean).join('\n'),
+      mnemonic: word.mnemonic,
+      tags: word.meaning ? [] : [INCOMPLETE_TAG],
+    },
+    subject,
+    persona,
+  );
 }
 
 // ---------------------------------------------------------------------------

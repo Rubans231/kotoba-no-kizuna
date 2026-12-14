@@ -34,12 +34,3 @@ export interface CompanionInstance {
   unlockedVoiceLines: string[];
   updatedAt: string;
 }
-
-export interface ConversationLog {
-  messageId: string;
-  instanceId: string;
-  sender: 'player' | 'companion';
-  rawText: string;
-  japaneseTokens?: string; 
-  timestamp: string;
-}

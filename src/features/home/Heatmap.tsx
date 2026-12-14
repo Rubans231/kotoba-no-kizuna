@@ -186,7 +186,7 @@ export function Heatmap() {
 
       <div className="row row--between muted" style={{ marginTop: 12 }}>
         <span aria-live="polite">
-          {hovered ? describe(hovered) : `${total} cards on ${inPeriod.length} day${inPeriod.length === 1 ? '' : 's'}`}
+          {hovered ? describe(hovered) : `${total} card${total === 1 ? '' : 's'} on ${inPeriod.length} day${inPeriod.length === 1 ? '' : 's'}`}
         </span>
         <span className="row" style={{ gap: 4 }}>
           Less

@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import {
   Archive, ChevronRight, ClipboardCheck, Dices, Ellipsis, Flame, FlaskConical, Home, Library, ListTodo, MessageCircle, Palette,
-  Plus, Search, Settings, ChartColumn, Sparkles, SquarePen, Target, Zap,
+  BookMarked, GraduationCap, Plus, Search, Settings, ChartColumn, Sparkles, SquarePen, Target, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { AppTab } from '../../store/slices/createUiSlice';
 import { needsReview } from '../../core/types/studio';
 import { countCards, useTodayCards } from '../../lib/useToday';
+import { openSubject } from '../../lib/subjectActions';
 import { openDeck, startSession } from '../../lib/studyActions';
 import { trickyCards } from '../../lib/study/stats';
 import { ActivityLogToggle } from '../activityLog/components/ActivityLogToggle';
@@ -16,6 +17,7 @@ import { PomodoroTimer } from '../pomodoro/PomodoroTimer';
 import { Avatar } from './Avatar';
 import { DeckTree } from './DeckTree';
 import { NewDeckModal } from './NewDeckModal';
+import { SubjectSwitcher } from '../subjects/SubjectSwitcher';
 import '../../panels.css';
 import './shell.css';
 
@@ -31,11 +33,13 @@ const MAIN: NavItem[] = [
   { tab: 'browse', label: 'Browse', icon: Search },
   { tab: 'stats', label: 'Stats', icon: ChartColumn },
   { tab: 'chat', label: 'Chat', icon: MessageCircle },
-  { tab: 'commissions', label: 'Daily tasks', icon: ClipboardCheck },
+  { tab: 'headmaster', label: 'Headmaster', icon: GraduationCap },
+  { tab: 'subjects', label: 'Subjects', icon: BookMarked },
   { tab: 'gacha', label: 'Summon', icon: Sparkles },
   { tab: 'settings', label: 'Settings', icon: Settings },
 ];
 const MORE: NavItem[] = [
+  { tab: 'commissions', label: 'Daily tasks', icon: ClipboardCheck },
   { tab: 'random', label: 'Random banner', icon: Dices },
   { tab: 'abilities', label: 'Abilities', icon: Zap },
   { tab: 'studio', label: 'Studio', icon: Palette },
@@ -80,6 +84,7 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
       aria-label={label}
       onClick={() => {
         if (tab === 'home') return openDeck(null);
+        if (tab === 'subjects') return openSubject(null);
         if (tab === 'abilities') setHasUnseenAbility(false);
         setActiveTab(tab);
       }}
@@ -108,8 +113,12 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
       </button>
       {!narrow && (
         <div className="currency">
-          <span>{profile?.gems ?? 0} gems</span>
-          <span>{profile?.shards ?? 0} shards</span>
+          <SubjectSwitcher />
+          <span>
+            {profile?.gems ?? 0} gems
+            <br />
+            {profile?.shards ?? 0} shards
+          </span>
         </div>
       )}
 

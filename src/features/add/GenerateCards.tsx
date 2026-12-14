@@ -1,13 +1,13 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Sparkles } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
+import { MATERIAL_TYPES, readMaterialFile } from '../../lib/readFile';
 import { generateCards } from '../../lib/cardGenerator';
 import { subtreeIds } from '../../lib/study/decks';
 import { newCard, saveCards } from '../../lib/studyActions';
 import type { CardContent } from '../../core/types/study';
 import '../../panels.css';
-
-const FILE_TYPES = '.txt,.md,.markdown,.csv,.tsv,.srt,.tex,.html';
 
 interface Draft {
   content: CardContent;
@@ -22,6 +22,11 @@ export function GenerateCards({ deckId, deckName }: { deckId: string; deckName: 
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+
+  const saved = useBoundStore(useShallow((s) => {
+    const subject = s.subjects.find((x) => subtreeIds(s.decks, x.deckId).has(deckId));
+    return s.materials.filter((m) => m.subjectId === subject?.id);
+  }));
 
   const kept = drafts.filter((draft) => draft.keep && draft.content.front.trim() && draft.content.back.trim());
   const edit = (index: number, patch: Partial<CardContent>) =>
@@ -71,18 +76,39 @@ export function GenerateCards({ deckId, deckName }: { deckId: string; deckName: 
         </label>
         <div className="row" style={{ marginBottom: 16 }}>
           <label className="btn btn--small">
-            Open a text file
+            Open a file (PDF, text)
             <input
               type="file"
-              accept={FILE_TYPES}
+              accept={MATERIAL_TYPES}
               hidden
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
-                if (file) setMaterial(await file.text());
+                if (!file) return;
+                try {
+                  setMaterial(await readMaterialFile(file));
+                } catch (err) {
+                  setMessage({ text: err instanceof Error ? err.message : String(err), error: true });
+                }
               }}
             />
           </label>
+          {saved.length > 0 && (
+            <select
+              className="field"
+              style={{ width: 220 }}
+              value=""
+              aria-label="Use saved material"
+              onChange={(e) => setMaterial(saved.find((m) => m.id === e.target.value)?.text ?? material)}
+            >
+              <option value="">Use saved material...</option>
+              {saved.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title}
+                </option>
+              ))}
+            </select>
+          )}
           <label className="row muted">
             Up to
             <input

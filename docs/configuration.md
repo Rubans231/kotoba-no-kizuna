@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting is optional. Defaults suit llama-server on port 8080 and ComfyUI
+These are for servers and paths; everything else is in the app's Settings. Every setting is optional. Defaults suit llama-server on port 8080 and ComfyUI
 on port 8188.
 
 ## Where to put settings

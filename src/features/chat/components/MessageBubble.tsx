@@ -1,0 +1,112 @@
+import { useState } from 'react';
+import { Languages, Link2, Reply } from 'lucide-react';
+import { useBoundStore } from '../../../store/useBoundStore';
+import type { Annotation, ChatMessage } from '../../../core/types/chat';
+import type { VocabIntroduced } from '../../../core/types/companion';
+import { useShallow } from 'zustand/react/shallow';
+import { MessageText } from './MessageText';
+import type { HoverTarget, ReadingAids } from './MessageText';
+import { ProposalCard } from './ProposalCard';
+
+function NewWords({ items, aids }: { items: VocabIntroduced[]; aids: ReadingAids }) {
+  const furiganaOnly = { words: false, furigana: aids.furigana };
+  return (
+    <div className="new-words">
+      <span className="card-label">New in your deck</span>
+      {items.map((item) => (
+        <div key={item.word}>
+          <p>
+            <strong lang="ja">
+              <MessageText text={item.word} aids={furiganaOnly} />
+            </strong>
+            {item.reading && item.reading !== item.word && !aids.furigana && <span className="muted"> {item.reading}</span>} {item.meaning}
+          </p>
+          {item.nuance && (
+            <p className="new-words__more">
+              <MessageText text={item.nuance} aids={furiganaOnly} />
+            </p>
+          )}
+          {item.mnemonic && <p className="new-words__more new-words__hook">{item.mnemonic}</p>}
+          {item.related_words.length > 0 && (
+            <p className="new-words__more">
+              Related: <MessageText text={item.related_words.join(', ')} aids={furiganaOnly} />
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface MessageBubbleProps {
+  message: ChatMessage;
+  aids: ReadingAids;
+  onHover: (message: ChatMessage, target: HoverTarget) => void;
+  onLeave: () => void;
+  onPick: (message: ChatMessage, target: HoverTarget) => void;
+  onReply: (message: ChatMessage) => void;
+}
+
+const NO_ANNOTATIONS: Annotation[] = [];
+
+export function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply }: MessageBubbleProps) {
+  const { vocab, quote, sources, proposals } = message.details;
+  const annotations = useBoundStore(
+    useShallow((s) => {
+      const mine = s.annotations.filter((a) => a.messageId === message.id);
+      return mine.length > 0 ? mine : NO_ANNOTATIONS;
+    }),
+  );
+  const [translated, setTranslated] = useState(false);
+
+  const showQuoted = () => {
+    const target = document.querySelector<HTMLElement>(`[data-bubble="${quote?.messageId}"]`);
+    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    target?.classList.add('bubble--found');
+    window.setTimeout(() => target?.classList.remove('bubble--found'), 1500);
+  };
+
+  return (
+    <div className={`message message--${message.sender}`}>
+      <div className="message__row">
+        <div className="bubble" data-bubble={message.id}>
+          {quote && (
+            <button className="bubble__quote" onClick={showQuoted}>
+              {quote.text}
+            </button>
+          )}
+          <div className="bubble__text" data-message={message.id}>
+            <MessageText
+              text={message.text}
+              aids={aids}
+              annotations={annotations}
+              onHover={(target) => onHover(message, target)}
+              onLeave={onLeave}
+              onPick={(target) => onPick(message, target)}
+            />
+          </div>
+          {translated && <p className="bubble__translation">{message.translation}</p>}
+        </div>
+        <div className="message__tools">
+          <button aria-label="Reply to this message" title="Reply" onClick={() => onReply(message)}>
+            <Reply size={15} />
+          </button>
+          {message.translation && (
+            <button aria-label="Show the translation" aria-pressed={translated} title="Translation" onClick={() => setTranslated((v) => !v)}>
+              <Languages size={15} />
+            </button>
+          )}
+        </div>
+      </div>
+      {sources && (
+        <p className="message__sources">
+          <Link2 size={13} /> {sources.map((source) => source.title).join(' · ')}
+        </p>
+      )}
+      {vocab && vocab.length > 0 && <NewWords items={vocab} aids={aids} />}
+      {proposals?.map((proposal) => (
+        <ProposalCard key={proposal.id} message={message} proposal={proposal} />
+      ))}
+    </div>
+  );
+}

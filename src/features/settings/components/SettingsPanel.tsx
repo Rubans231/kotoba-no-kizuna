@@ -3,6 +3,7 @@ import { resetDatabase } from '../../../lib/db';
 import { pauseLoraTraining, setLoraEnabled } from '../../../lib/loraTraining';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { GeneralSettings, PomodoroSettings, StudyDefaults } from './StudySettings';
+import { ChatViewOptions, NetworkOptions } from './ChatSettings';
 import { TrainingControls } from './TrainingControls';
 import '../../../panels.css';
 
@@ -68,7 +69,7 @@ function ResetProgress() {
   );
 }
 
-const SECTIONS = ['Study', 'Timer', 'Companions', 'App'] as const;
+const SECTIONS = ['Study', 'Timer', 'Chat', 'Network', 'Companions', 'App'] as const;
 
 export function SettingsPanel() {
   const [section, setSection] = useState<(typeof SECTIONS)[number]>('Study');
@@ -84,6 +85,8 @@ export function SettingsPanel() {
       </div>
       {section === 'Study' && <StudyDefaults />}
       {section === 'Timer' && <PomodoroSettings />}
+      {section === 'Chat' && <ChatViewOptions />}
+      {section === 'Network' && <NetworkOptions />}
       {section === 'Companions' && <CharacterArtSettings />}
       {section === 'App' && (
         <>

@@ -3,7 +3,6 @@ import { appConfigDir, join } from '@tauri-apps/api/path';
 import type {
   UserProfile,
   CompanionInstance,
-  ConversationLog,
   DailyCommission,
 } from '../core/types/database';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
@@ -61,6 +60,8 @@ export async function loadSettings(): Promise<AppSettings> {
     // Options added in a later version are missing from what was saved.
     study: { ...DEFAULT_SETTINGS.study, ...saved.study },
     pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...saved.pomodoro },
+    network: { ...DEFAULT_SETTINGS.network, ...saved.network },
+    chatView: { ...DEFAULT_SETTINGS.chatView, ...saved.chatView },
   };
 }
 
@@ -184,35 +185,6 @@ export async function upsertCompanion(c: CompanionInstance): Promise<void> {
 export async function deleteCompanion(instanceId: string): Promise<void> {
   const db = await getDb();
   await db.execute('DELETE FROM companions WHERE instance_id = ?', [instanceId]);
-}
-
-// ---------------------------------------------------------------------------
-// Conversation logs
-// ---------------------------------------------------------------------------
-
-export async function loadConversation(instanceId: string): Promise<ConversationLog[]> {
-  const db = await getDb();
-  const rows = await db.select<any[]>(
-    'SELECT * FROM conversation_logs WHERE instance_id = ? ORDER BY timestamp ASC',
-    [instanceId],
-  );
-  return rows.map((r) => ({
-    messageId: r.message_id,
-    instanceId: r.instance_id,
-    sender: r.sender,
-    rawText: r.raw_text,
-    japaneseTokens: r.japanese_tokens ?? undefined,
-    timestamp: r.timestamp,
-  }));
-}
-
-export async function appendConversationLog(log: ConversationLog): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    `INSERT INTO conversation_logs (message_id, instance_id, sender, raw_text, japanese_tokens)
-     VALUES (?, ?, ?, ?, ?)`,
-    [log.messageId, log.instanceId, log.sender, log.rawText, log.japaneseTokens ?? null],
-  );
 }
 
 // ---------------------------------------------------------------------------

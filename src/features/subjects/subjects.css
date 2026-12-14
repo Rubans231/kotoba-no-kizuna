@@ -1,0 +1,80 @@
+.subject-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-small);
+  font-size: 14px;
+}
+
+.subject-switcher {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.schedule-slot {
+  margin-bottom: 10px;
+}
+
+.schedule-slot input[type='time'] {
+  width: 116px;
+}
+
+.day-picker {
+  display: flex;
+  gap: 3px;
+}
+
+.day-picker button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.day-picker button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.material {
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.material summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.material summary span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material summary small {
+  color: var(--muted);
+}
+
+.material pre {
+  max-height: 260px;
+  overflow: auto;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: pre-wrap;
+}

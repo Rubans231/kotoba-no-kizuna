@@ -2,6 +2,8 @@
 
 ## What happens in a chat turn
 
+For Japanese. Other subjects use a shorter prompt; see [Subjects](subjects.md).
+
 1. `buildSystemPrompt` combines the persona, relationship stats, up to 40 known
    words, time of day and enabled [abilities](abilities.md).
 2. `send_chat_message` sends it to the model server. The output is constrained to

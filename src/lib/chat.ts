@@ -1,0 +1,205 @@
+import { invoke } from '@tauri-apps/api/core';
+import { useBoundStore } from '../store/useBoundStore';
+import { buildSystemPrompt } from '../core/types/companion';
+import type { CompanionPersona, CompanionReply } from '../core/types/companion';
+import { HEADMASTER_CONVERSATION, conversationId } from '../core/types/chat';
+import type { ChatMessage, Source } from '../core/types/chat';
+import type { Subject } from '../core/types/subject';
+import { ABILITY_DEFINITIONS } from '../data/abilities';
+import { checkForNewUnlocks } from './abilityUnlocks';
+import { saveProfile, upsertCommission, upsertCompanion } from './db';
+import { charsFor, estimateTokens, newestThatFit } from './harness/budget';
+import { askModel, contextTokens } from './harness/model';
+import { runLoop } from './harness/loop';
+import { webTools } from './harness/webTools';
+import { putMessage, textForModel } from './chatMessages';
+import { askHeadmaster } from './headmaster';
+import { parseModelJson } from './modelJson';
+import { resolvePersona } from './personaResolver';
+import { learnWord } from './studyActions';
+import { subtreeIds } from './study/decks';
+import { activeSubject } from './subjectActions';
+import { plainMath } from './text/plainMath';
+import { excerpt, rankPassages, splitPassages } from './text/passages';
+
+/** What backend calls set aside for a companion's reply. */
+const REPLY_TOKENS = 1024;
+const RESEARCH_TOKENS = 500;
+/** How much of the context the references may take. */
+const REFERENCE_SHARE = 0.25;
+const MAX_PASSAGES = 4;
+
+/**
+ * Sends what is in the draft of a conversation, with its quote. Runs in the
+ * background: the chat can be left while the reply is written.
+ */
+export async function sendDraft(conversation: string, options: { lookUp: boolean }): Promise<void> {
+  const store = useBoundStore.getState();
+  const text = (store.drafts[conversation] ?? '').trim();
+  if (!text || store.activity[conversation]?.busy) return;
+  const quote = store.quotes[conversation] ?? undefined;
+  const message: ChatMessage = {
+    id: crypto.randomUUID(),
+    conversationId: conversation,
+    sender: 'player',
+    text,
+    translation: '',
+    details: quote ? { quote } : {},
+    createdAt: new Date().toISOString(),
+  };
+  putMessage(message);
+  store.setDraft(conversation, '');
+  store.setQuote(conversation, null);
+  await reply(conversation, options);
+}
+
+/** Answers the last message. Also used to try again after an error. */
+export async function reply(conversation: string, options: { lookUp: boolean }): Promise<void> {
+  const { setActivity } = useBoundStore.getState();
+  setActivity(conversation, { busy: true, status: null, error: null });
+  try {
+    if (conversation === HEADMASTER_CONVERSATION) await askHeadmaster((status) => setActivity(conversation, { status }));
+    else await askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status }));
+    setActivity(conversation, { busy: false, status: null });
+  } catch (err) {
+    setActivity(conversation, { busy: false, status: null, error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+/** Passages from the subject's material that fit the message. */
+function findInMaterial(subject: Subject, question: string, maxChars: number): { title: string; text: string }[] {
+  const passages = useBoundStore
+    .getState()
+    .materials.filter((m) => m.subjectId === subject.id)
+    .flatMap((material) => splitPassages(material.text).map((text) => ({ source: material.title, text })));
+  const found: { title: string; text: string }[] = [];
+  let left = maxChars;
+  for (const { source, text } of rankPassages(passages, question, MAX_PASSAGES)) {
+    if (text.length > left) break;
+    left -= text.length;
+    found.push({ title: source, text });
+  }
+  return found;
+}
+
+/** Has the model look something up first, and write down what it found. */
+async function research(question: string, subject: Subject, tokens: number, onStatus: (status: string | null) => void) {
+  const { settings } = useBoundStore.getState();
+  const sources: Source[] = [];
+  const tools = webTools({ network: settings.network, question, language: subject.language, playerText: question, sources });
+  if (tools.length === 0) return { sources, notes: '' };
+  const notes = await runLoop({
+    messages: [
+      {
+        role: 'system',
+        content: `You look things up for a teacher of ${subject.name}. Today is ${new Date().toDateString()}. Search, read one or two good pages, then write the facts that answer the question in at most 120 words. No introduction. If nothing useful was found, write: nothing found.`,
+      },
+      { role: 'user', content: question },
+    ],
+    tools,
+    contextTokens: tokens,
+    answerTokens: RESEARCH_TOKENS,
+    ask: askModel,
+    onStatus,
+  });
+  return { sources, notes };
+}
+
+async function askCompanion(conversation: string, lookUp: boolean, onStatus: (status: string | null) => void): Promise<void> {
+  const store = useBoundStore.getState();
+  const instance = Object.values(store.companions).find((c) => conversation.endsWith(`:${c.instanceId}`));
+  const subject = store.subjects.find((s) => instance && conversation === conversationId(s.id, instance.instanceId));
+  const persona = instance && resolvePersona(instance.characterId, store.proceduralCharacters);
+  if (!instance || !persona || !subject) throw new Error('This companion or subject is gone.');
+
+  const messages = store.conversations[conversation] ?? [];
+  const last = messages[messages.length - 1];
+  const question = [last.details.quote?.text, last.text].filter(Boolean).join('\n');
+  const tokens = await contextTokens();
+
+  const referenceChars = charsFor(tokens * REFERENCE_SHARE);
+  const found = lookUp ? await research(question, subject, tokens, onStatus) : { sources: [], notes: '' };
+  const notes = found.notes && !/^nothing found/i.test(found.notes) ? [{ title: 'Looked up just now', text: excerpt(found.notes, question, referenceChars) }] : [];
+  const material = findInMaterial(subject, question, referenceChars - (notes[0]?.text.length ?? 0));
+  const sources = [...found.sources, ...[...new Set(material.map((m) => m.title))].map((title) => ({ title, url: '' }))];
+
+  const inDeck = subtreeIds(store.decks, subject.deckId);
+  const systemPrompt = buildSystemPrompt(persona, {
+    relationshipStats: instance.relationshipStats,
+    knownVocab: Object.values(store.cards)
+      .filter((card) => card.state !== 'new' && inDeck.has(card.deckId))
+      .map((card) => card.front),
+    subject,
+    references: [...notes, ...material],
+    enabledEffects: (store.profile?.enabledAbilities ?? []).flatMap((id) => ABILITY_DEFINITIONS.find((d) => d.abilityId === id)?.effect ?? []),
+  });
+
+  const userMessage = textForModel(last);
+  const room = tokens - REPLY_TOKENS - estimateTokens(systemPrompt) - estimateTokens(userMessage);
+  const history = room > 0 ? newestThatFit(messages.slice(0, -1), textForModel, room) : [];
+  const raw = await invoke<string>('send_chat_message', {
+    systemPrompt,
+    history: history.map((m) => ({ role: m.sender === 'player' ? 'user' : 'assistant', content: textForModel(m) })),
+    userMessage,
+  });
+  const parsed = tidy(parseModelJson<CompanionReply>(raw));
+  putMessage({
+    id: crypto.randomUUID(),
+    conversationId: conversation,
+    sender: 'companion',
+    text: parsed.speech,
+    translation: parsed.translation,
+    details: { vocab: parsed.vocab_introduced, ...(sources.length > 0 && { sources }) },
+    createdAt: new Date().toISOString(),
+  });
+  for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);
+  recordLesson(instance.instanceId, parsed, persona);
+}
+
+function tidy(reply: CompanionReply): CompanionReply {
+  return {
+    ...reply,
+    speech: plainMath(reply.speech).trim(),
+    translation: plainMath(reply.translation).trim(),
+    vocab_introduced: reply.vocab_introduced
+      .filter((item) => item.word.trim())
+      .map((item) => ({ ...item, meaning: plainMath(item.meaning), nuance: plainMath(item.nuance), mnemonic: plainMath(item.mnemonic) })),
+  };
+}
+
+/** Bond, abilities and daily tasks. */
+function recordLesson(instanceId: string, { relationship_delta: delta, vocab_introduced }: CompanionReply, persona: CompanionPersona): void {
+  const store = useBoundStore.getState();
+  store.updateAffection(instanceId, delta.affection);
+  store.updateRelationshipStats(instanceId, {
+    affection: delta.affection,
+    trust: delta.trust,
+    respect: delta.respect,
+    comfort: delta.comfort,
+    friendship: delta.friendship,
+    studyCompatibility: delta.study_compatibility,
+    sharedMemories: delta.shared_memories,
+  });
+  const { companions, profile } = useBoundStore.getState();
+  if (companions[instanceId]) void upsertCompanion(companions[instanceId]);
+
+  const unlocked = profile ? checkForNewUnlocks(companions, profile.unlockedAbilities) : [];
+  if (unlocked.length > 0) {
+    for (const abilityId of unlocked) store.unlockAbility(abilityId);
+    store.setHasUnseenAbilityUnlock(true);
+    const updated = useBoundStore.getState().profile;
+    if (updated) void saveProfile(updated);
+    store.addLog('success', `${persona.displayName}: your bond unlocked an ability`);
+  }
+
+  const talked = store.incrementCommission('daily_talk', 1);
+  if (talked) void upsertCommission(talked);
+  const learned = vocab_introduced.length > 0 ? store.incrementCommission('daily_learn_words', vocab_introduced.length) : null;
+  if (learned) void upsertCommission(learned);
+}
+
+/** The chat with a companion about the active subject. */
+export function activeConversation(instanceId: string): string | null {
+  const subject = activeSubject();
+  return subject ? conversationId(subject.id, instanceId) : null;
+}

@@ -41,7 +41,10 @@ function Overview() {
   const stats = useMemo(() => summarize(reviews.filter((r) => r.day === day)), [reviews, day]);
   const pace = useMemo(() => summarize(reviews.slice(-PACE_SAMPLE)).secondsPerCard || DEFAULT_SECONDS_PER_CARD, [reviews]);
 
-  const due = countCards(all);
+  const subject = useBoundStore((s) => s.subjects.find((x) => x.id === s.activeSubjectId) ?? s.subjects[0]);
+  // First what it is time for, then the rest.
+  const due = countCards(byDeck[subject?.deckId ?? '']);
+  const elsewhere = countCards(all) - due;
   const minutes = Math.max(1, Math.round((due * pace) / 60));
   const lines = buddyLines(buddyId);
   const line = due === 0 && stats.cards > 0 ? lines.free : greetingFor(lines, new Date().getHours());
@@ -60,15 +63,22 @@ function Overview() {
           <div className="row">
             {due > 0 ? (
               <>
-                <button className="btn btn--primary btn--large" onClick={() => startSession({ kind: 'due', deckId: null })}>
-                  <Play size={17} fill="currentColor" /> Study {due} card{due === 1 ? '' : 's'}
+                <button className="btn btn--primary btn--large" onClick={() => startSession({ kind: 'due', deckId: subject.deckId })}>
+                  <Play size={17} fill="currentColor" /> {subject.name}: {due} card{due === 1 ? '' : 's'}
                 </button>
                 <span className="muted">about {minutes} min</span>
               </>
             ) : (
-              <button className="btn btn--primary btn--large" onClick={() => setActiveTab('chat')}>
-                <MessageCircle size={17} /> Learn new words with {persona?.displayName ?? 'a companion'}
-              </button>
+              <>
+                <button className="btn btn--primary btn--large" onClick={() => setActiveTab('chat')}>
+                  <MessageCircle size={17} /> Learn {subject?.name ?? 'something'} with {persona?.displayName ?? 'a companion'}
+                </button>
+                {elsewhere > 0 && (
+                  <button className="btn" onClick={() => startSession({ kind: 'due', deckId: null })}>
+                    <Play size={14} fill="currentColor" /> {elsewhere} in other subjects
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

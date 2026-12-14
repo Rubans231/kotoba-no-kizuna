@@ -7,6 +7,7 @@ companions. It runs entirely on your machine, against your own local model.
 
 - **Chat** with companions who teach vocabulary in context
 - **Study** them, or any other topic, in decks with spaced repetition
+- **Plan** any subject with the headmaster, and learn it from your own material
 - **Generate** cards from your own notes
 - **Collect** companions through gacha, or have the model invent new ones
 - **Bond** with them to unlock better teaching
@@ -46,6 +47,7 @@ Ollama needs three settings:
 
 **How the app works**
 
+- [Subjects, the headmaster and the internet](docs/subjects.md)
 - [Study: decks, cards and options](docs/study.md)
 - [Teaching in chat](docs/teaching.md)
 - [Companions](docs/companions.md)
@@ -64,10 +66,13 @@ Ollama needs three settings:
 
 Tauri 2 (Rust), React 19, TypeScript, Zustand, SQLite, lindera, ONNX Runtime.
 
+Word meanings come from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)
+by the Electronic Dictionary Research and Development Group, under CC BY-SA 4.0.
+
 ## Planned
 
 - Shop with daily and weekly rotation
-- Hover dictionary and sentence mining
+- Voices for the companions
 - Seasonal events and outfits
 - Companion expressions and animation
 - Desktop overlay with OCR and clipboard translation
