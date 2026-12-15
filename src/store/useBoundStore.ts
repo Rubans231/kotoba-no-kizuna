@@ -33,6 +33,8 @@ import { createVoiceSlice } from './slices/createVoiceSlice';
 import type { VoiceSlice } from './slices/createVoiceSlice';
 import { createHearingSlice } from './slices/createHearingSlice';
 import type { HearingSlice } from './slices/createHearingSlice';
+import { createSetupSlice } from './slices/createSetupSlice';
+import type { SetupSlice } from './slices/createSetupSlice';
 
 type BoundStoreState = ProfileSlice &
   CompanionSlice &
@@ -50,7 +52,8 @@ type BoundStoreState = ProfileSlice &
   EngineSlice &
   NotificationSlice &
   VoiceSlice &
-  HearingSlice;
+  HearingSlice &
+  SetupSlice;
 
 export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createProfileSlice(...a),
@@ -70,4 +73,5 @@ export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createNotificationSlice(...a),
   ...createVoiceSlice(...a),
   ...createHearingSlice(...a),
+  ...createSetupSlice(...a),
 }));

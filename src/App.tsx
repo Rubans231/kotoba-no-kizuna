@@ -28,6 +28,8 @@ import { refreshCommissions } from './lib/commissions';
 import { followEngines, warmUp } from './lib/engines';
 import { readsReplies } from './lib/voice/voices';
 import { followHearing } from './lib/voice/hearing';
+import { followSetup } from './lib/models';
+import { SetupWizard } from './features/setup/SetupWizard';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { defaultRelationshipStats } from './lib/relationship';
@@ -89,6 +91,7 @@ function App() {
   const companions = useBoundStore((s) => s.companions);
   const session = useBoundStore((s) => s.session);
   const activeTab = useBoundStore((s) => s.activeTab);
+  const setupDone = useBoundStore((s) => s.settings.setupDone);
 
   useEffect(() => {
     (async () => {
@@ -141,6 +144,7 @@ function App() {
         await applyNetworkSettings(settings.network);
         await followEngines(settings.engines);
         await followHearing();
+        await followSetup();
 
         const [decks, cards, reviews] = await Promise.all([studyDb.loadDecks(), studyDb.loadCards(), studyDb.loadReviews()]);
         setStudyData({ decks, cards, reviews });
@@ -256,6 +260,7 @@ function App() {
         })}
       </div>
       <Notifications />
+      {!setupDone && <SetupWizard />}
     </div>
   );
 }

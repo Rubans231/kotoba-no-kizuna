@@ -15,4 +15,10 @@ export interface EngineSettings {
   manage: boolean;
   /** How long each stays without work. */
   idleMinutes: Record<EngineName, number>;
+  /** The model file each runs. Missing: the backend picks one it finds. */
+  models: Partial<Record<EngineName, string>>;
+  /** More folders to find models in. */
+  modelFolders: string[];
+  /** Tokens of conversation for the language model. Null: the backend's default. */
+  context: number | null;
 }

@@ -47,6 +47,8 @@ export interface AppSettings {
   notifications: boolean;
   /** A popup in the chat, or a page in the sidebar. */
   commissionsIn: 'chat' | 'page';
+  /** Whether the first-run setup was done or skipped. */
+  setupDone: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -61,8 +63,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   network: { enabled: false, web: true, youtube: true, searxngUrl: '' },
   chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
   // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
-  engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5, hearing: 5 } },
+  engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5, hearing: 5 }, models: {}, modelFolders: [], context: null },
   voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, voices: {}, inputLanguage: '' },
   notifications: true,
   commissionsIn: 'chat',
+  setupDone: false,
 };
