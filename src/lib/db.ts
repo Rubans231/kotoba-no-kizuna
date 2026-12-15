@@ -197,6 +197,27 @@ export async function deleteCompanion(instanceId: string): Promise<void> {
 // Daily commissions
 // ---------------------------------------------------------------------------
 
+/** Everything the background generation made, by key (src/lib/generation/). */
+export async function loadGeneratedAssets(): Promise<Record<string, string>> {
+  const db = await getDb();
+  const rows = await db.select<{ key: string; value: string }[]>('SELECT key, value FROM generated_assets', []);
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+}
+
+export async function saveGeneratedAsset(key: string, value: string): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `INSERT INTO generated_assets (key, value, created_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, created_at = excluded.created_at`,
+    [key, value, new Date().toISOString()],
+  );
+}
+
+export async function deleteGeneratedAssets(keyPrefix: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM generated_assets WHERE key LIKE ?', [`${keyPrefix}%`]);
+}
+
 /** Shop purchases in these periods, by "period/itemId" (src/lib/shop.ts). */
 export async function loadShopPurchases(periods: string[]): Promise<Record<string, number>> {
   if (periods.length === 0) return {};

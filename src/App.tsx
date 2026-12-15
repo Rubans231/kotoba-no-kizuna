@@ -30,7 +30,9 @@ import { followEngines, warmUp } from './lib/engines';
 import { readsReplies } from './lib/voice/voices';
 import { followHearing } from './lib/voice/hearing';
 import { followSetup } from './lib/models';
+import { startGeneration } from './lib/generation';
 import { SetupWizard } from './features/setup/SetupWizard';
+import { GenerationBar } from './features/generation/GenerationBar';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { defaultRelationshipStats } from './lib/relationship';
@@ -172,6 +174,7 @@ function App() {
         unlockEarnedAbilities();
 
         setReady(true);
+        void startGeneration();
 
         // Fire-and-forget: draw designs and training images, and train LoRAs
         // if that's turned on. Never blocks the UI - if ComfyUI or the
@@ -262,6 +265,7 @@ function App() {
         })}
       </div>
       <Notifications />
+      <GenerationBar />
       {!setupDone && <SetupWizard />}
     </div>
   );

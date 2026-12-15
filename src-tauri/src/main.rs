@@ -731,6 +731,12 @@ fn main() {
             sql: include_str!("../migrations/017_shop.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 18,
+            description: "generated_assets",
+            sql: include_str!("../migrations/018_generated_assets.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

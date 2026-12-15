@@ -49,6 +49,8 @@ export interface AppSettings {
   commissionsIn: 'chat' | 'page';
   /** Whether the first-run setup was done or skipped. */
   setupDone: boolean;
+  /** The player stopped the background generation; it waits until they start it again. */
+  generationPaused: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -68,4 +70,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifications: true,
   commissionsIn: 'chat',
   setupDone: false,
+  generationPaused: false,
 };
