@@ -39,6 +39,8 @@ import { createShopSlice } from './slices/createShopSlice';
 import type { ShopSlice } from './slices/createShopSlice';
 import { createGenerationSlice } from './slices/createGenerationSlice';
 import type { GenerationSlice } from './slices/createGenerationSlice';
+import { createLearnerSlice } from './slices/createLearnerSlice';
+import type { LearnerSlice } from './slices/createLearnerSlice';
 
 type BoundStoreState = ProfileSlice &
   CompanionSlice &
@@ -59,7 +61,8 @@ type BoundStoreState = ProfileSlice &
   HearingSlice &
   SetupSlice &
   ShopSlice &
-  GenerationSlice;
+  GenerationSlice &
+  LearnerSlice;
 
 export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createProfileSlice(...a),
@@ -82,4 +85,5 @@ export const useBoundStore = create<BoundStoreState>()((...a) => ({
   ...createSetupSlice(...a),
   ...createShopSlice(...a),
   ...createGenerationSlice(...a),
+  ...createLearnerSlice(...a),
 }));

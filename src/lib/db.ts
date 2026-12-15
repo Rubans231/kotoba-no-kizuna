@@ -1,4 +1,5 @@
 import Database from '@tauri-apps/plugin-sql';
+import type { Observation } from './learner/observations';
 import { appConfigDir, join } from '@tauri-apps/api/path';
 import type {
   UserProfile,
@@ -196,6 +197,24 @@ export async function deleteCompanion(instanceId: string): Promise<void> {
 // ---------------------------------------------------------------------------
 // Daily commissions
 // ---------------------------------------------------------------------------
+
+/** What was seen about the player since `since` (src/lib/learner/observations.ts). */
+export async function loadObservations(since: Date): Promise<Observation[]> {
+  const db = await getDb();
+  const rows = await db.select<{ id: string; at: string; subject_id: string; character_id: string; kind: Observation['kind']; value: Observation['value']; context: string }[]>(
+    'SELECT * FROM learning_observations WHERE at >= ? ORDER BY at',
+    [since.toISOString()],
+  );
+  return rows.map((r) => ({ id: r.id, at: r.at, subjectId: r.subject_id, characterId: r.character_id, kind: r.kind, value: r.value, context: JSON.parse(r.context) }));
+}
+
+export async function insertObservation(o: Observation): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    'INSERT INTO learning_observations (id, at, subject_id, character_id, kind, value, context) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [o.id, o.at, o.subjectId, o.characterId, o.kind, o.value, JSON.stringify(o.context)],
+  );
+}
 
 /** Everything the background generation made, by key (src/lib/generation/). */
 export async function loadGeneratedAssets(): Promise<Record<string, string>> {

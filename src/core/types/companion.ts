@@ -1,6 +1,7 @@
 import type { RelationshipStats } from '../../lib/relationship';
 import { EXPRESSIONS } from './expression';
 import type { Expression } from './expression';
+import type { AnswerCheck, PlayerState } from '../../lib/learner/observations';
 import type { DailyRoutine } from '../../lib/companionStatus';
 import { getCurrentActivity } from '../../lib/companionStatus';
 import type { AbilityEffect } from '../../data/abilities';
@@ -78,6 +79,10 @@ export interface CompanionReply {
   translation: string;
   vocab_introduced: VocabIntroduced[];
   relationship_delta: RelationshipDelta;
+  /** How the player's last message showed them to be (src/lib/learner/observations.ts). */
+  player_state: PlayerState;
+  /** Whether the player's last message answered a question asked in the turn before, and how well. */
+  answer_check: AnswerCheck;
 }
 
 /**
@@ -140,9 +145,15 @@ function subjectBlock({ subject, references }: PromptContext): string {
 
 const EXPRESSION_RULE = `the face you make while saying it, one of ${EXPRESSIONS.join(', ')}; neutral unless the moment clearly calls for another`;
 
+/** Measured, so never guessed: unclear is the answer whenever their words don't show it. */
+const PLAYER_STATE_RULE =
+  "how the player's last message shows them to be: unclear, engaged, pleased, confused, frustrated or bored. Unclear unless their words clearly show it (\"I don't get it\" is confused, \"ugh, again?\" frustrated, \"oh, that's cool!\" pleased); a short or plain message is unclear";
+const ANSWER_CHECK_RULE =
+  "if your previous turn asked the player a question that checks what they know, and their last message answers it: correct, partly or wrong; otherwise none";
+
 const DELIVERY_EXAMPLES = "'delighted, almost laughing' or 'gentle and reassuring'";
 
-const REPLY_SHAPE = `{"speech": "", "delivery": "", "expression": "neutral", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}}`;
+const REPLY_SHAPE = `{"speech": "", "delivery": "", "expression": "neutral", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}, "player_state": "unclear", "answer_check": "none"}`;
 
 /** The same person teaching something else: another language, or any other subject. */
 function buildSubjectPrompt(persona: CompanionPersona, ctx: PromptContext): string {
@@ -171,7 +182,11 @@ REPLY with only this JSON: ${REPLY_SHAPE}
 - expression: ${EXPRESSION_RULE}
 - translation: ${language ? 'the speech in natural English' : 'an empty string'}.
 - vocab_introduced: 0 to 3 ${item} that you really taught in this turn and that are worth a flashcard. word: the ${language ? 'word' : 'term'}. reading: ${language ? 'its pronunciation if the script needs it, else empty' : 'an empty string'}. meaning: a short definition in English. nuance: ${deep ? 'when it applies, or what it is easily confused with' : 'an empty string'}. mnemonic: ${deep ? 'a memory hook' : 'an empty string'}.
-- relationship_delta: small integers, mostly 0; at most two of them 1 or 2 when the moment deserves it.`;
+- relationship_delta: small integers, mostly 0; at most two of them 1 or 2 when the moment deserves it.
+- player_state: ${PLAYER_STATE_RULE}
+- answer_check: ${ANSWER_CHECK_RULE}
+
+CHECKING: now and then, about every fifth turn, ask a short question about something taught a few turns ago, to see what stayed.`;
 }
 
 export function buildSystemPrompt(persona: CompanionPersona, ctx: PromptContext): string {
@@ -244,8 +259,12 @@ RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code f
     "friendship": 0,
     "study_compatibility": 0,
     "shared_memories": 0
-  }
+  },
+  "player_state": "${PLAYER_STATE_RULE}",
+  "answer_check": "${ANSWER_CHECK_RULE}"
 }
+
+Now and then, about every fifth turn, ask a short question about something you taught a few turns ago, to see what stayed.
 
 Only include a word in vocab_introduced if it's a new/notable content word (noun, verb, adjective, set phrase) you deliberately taught this turn - not every word in the sentence. It's fine for vocab_introduced to be empty on turns that are just casual chat.
 

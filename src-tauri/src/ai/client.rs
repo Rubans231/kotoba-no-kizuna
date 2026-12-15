@@ -7,8 +7,10 @@ use serde_json::{json, Map, Value};
 // "just follow the format instruction," so this constrains sampling itself
 // rather than hoping the prompt is obeyed.
 const REPLY_GRAMMAR: &str = r#"
-root ::= "{" ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"expression\":" ws expression "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta ws "}"
+root ::= "{" ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"expression\":" ws expression "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta "," ws "\"player_state\":" ws player-state "," ws "\"answer_check\":" ws answer-check ws "}"
 relationship-delta ::= "{" ws "\"affection\":" ws integer "," ws "\"trust\":" ws integer "," ws "\"respect\":" ws integer "," ws "\"comfort\":" ws integer "," ws "\"friendship\":" ws integer "," ws "\"study_compatibility\":" ws integer "," ws "\"shared_memories\":" ws integer ws "}"
+player-state ::= "\"unclear\"" | "\"engaged\"" | "\"pleased\"" | "\"confused\"" | "\"frustrated\"" | "\"bored\""
+answer-check ::= "\"none\"" | "\"correct\"" | "\"partly\"" | "\"wrong\""
 expression ::= "\"neutral\"" | "\"happy\"" | "\"sad\"" | "\"surprised\"" | "\"thinking\"" | "\"embarrassed\"" | "\"annoyed\""
 vocab-array ::= "[" ws "]" | "[" ws vocab-item (ws "," ws vocab-item)* ws "]"
 vocab-item ::= "{" ws "\"word\":" ws string "," ws "\"reading\":" ws string "," ws "\"meaning\":" ws english-string "," ws "\"nuance\":" ws string "," ws "\"mnemonic\":" ws string "," ws "\"related_words\":" ws string-array ws "}"
@@ -99,6 +101,10 @@ fn english_schema() -> Value {
 
 /// The faces a companion can make, as in src/core/types/expression.ts.
 const EXPRESSIONS: [&str; 7] = ["neutral", "happy", "sad", "surprised", "thinking", "embarrassed", "annoyed"];
+/// How the player's last message showed them to be, as in src/lib/learner/observations.ts. Unclear unless it clearly showed.
+const PLAYER_STATES: [&str; 6] = ["unclear", "engaged", "pleased", "confused", "frustrated", "bored"];
+/// Whether the player's last message answered a question the companion had asked, and how well.
+const ANSWER_CHECKS: [&str; 4] = ["none", "correct", "partly", "wrong"];
 
 fn reply_schema() -> Value {
     let text = || json!({ "type": "string" });
@@ -129,6 +135,8 @@ fn reply_schema() -> Value {
                 ("shared_memories", delta()),
             ]),
         ),
+        ("player_state", json!({ "type": "string", "enum": PLAYER_STATES })),
+        ("answer_check", json!({ "type": "string", "enum": ANSWER_CHECKS })),
     ])
 }
 
@@ -426,10 +434,12 @@ mod tests {
     }
 
     #[test]
-    fn grammar_and_schema_allow_the_same_expressions() {
-        let rule = REPLY_GRAMMAR.lines().find(|l| l.starts_with("expression ::=")).unwrap();
-        let in_grammar: Vec<&str> = rule.split("\\\"").skip(1).step_by(2).collect();
-        assert_eq!(in_grammar, EXPRESSIONS);
+    fn grammar_and_schema_allow_the_same_values() {
+        for (rule, values) in [("expression", &EXPRESSIONS[..]), ("player-state", &PLAYER_STATES[..]), ("answer-check", &ANSWER_CHECKS[..])] {
+            let line = REPLY_GRAMMAR.lines().find(|l| l.starts_with(&format!("{rule} ::="))).unwrap();
+            let in_grammar: Vec<&str> = line.split("\\\"").skip(1).step_by(2).collect();
+            assert_eq!(in_grammar, values);
+        }
     }
 
     #[test]
@@ -467,6 +477,7 @@ mod tests {
             assert!(!has_japanese(&reply["translation"]));
             assert!(reply["relationship_delta"]["shared_memories"].is_i64());
             assert!(EXPRESSIONS.contains(&reply["expression"].as_str().unwrap()));
+            assert!(PLAYER_STATES.contains(&reply["player_state"].as_str().unwrap()));
 
             let concept = generate_character("Invent an original Japanese-teacher character as JSON. One short sentence per field.").await.unwrap();
             println!("{mode}: {concept}");

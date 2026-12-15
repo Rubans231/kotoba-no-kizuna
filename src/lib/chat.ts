@@ -8,7 +8,9 @@ import type { Subject } from '../core/types/subject';
 import { ABILITY_DEFINITIONS } from '../data/abilities';
 import { unlockEarnedAbilities } from './abilityUnlocks';
 import { advanceCommission } from './commissions';
-import { upsertCompanion } from './db';
+import { insertObservation, upsertCompanion } from './db';
+import { observe } from './learner/observations';
+import type { Observation } from './learner/observations';
 import { charsFor, estimateTokens, newestThatFit } from './harness/budget';
 import { askModel, contextTokens } from './harness/model';
 import { runLoop } from './harness/loop';
@@ -200,6 +202,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     createdAt: new Date().toISOString(),
   });
   for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);
+  recordObservations(observe(messages, parsed, { subjectId: subject.id, characterId: instance.characterId }, new Date()));
   recordLesson(instance.instanceId, parsed);
 }
 
@@ -212,6 +215,12 @@ function tidy(reply: CompanionReply): CompanionReply {
       .filter((item) => item.word.trim())
       .map((item) => ({ ...item, meaning: plainMath(item.meaning), nuance: plainMath(item.nuance), mnemonic: plainMath(item.mnemonic) })),
   };
+}
+
+/** What the reply's judgement showed about the player, for src/lib/learner/. */
+function recordObservations(seen: Observation[]): void {
+  useBoundStore.getState().addObservations(seen);
+  for (const observation of seen) void insertObservation(observation);
 }
 
 /** Bond, abilities and commissions. */

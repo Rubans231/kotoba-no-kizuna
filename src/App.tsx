@@ -32,6 +32,7 @@ import { followHearing } from './lib/voice/hearing';
 import { followVoiceLevel } from './lib/voice/player';
 import { followSetup } from './lib/models';
 import { startGeneration } from './lib/generation';
+import { WINDOW_DAYS } from './lib/learner/findings';
 import { SetupWizard } from './features/setup/SetupWizard';
 import { GenerationBar } from './features/generation/GenerationBar';
 import { tickPomodoro } from './lib/pomodoro';
@@ -141,6 +142,7 @@ function App() {
         setActiveCompanion(companions[0]?.instanceId ?? null);
 
         setConversations(await subjectDb.loadChats());
+        useBoundStore.getState().setObservations(await db.loadObservations(new Date(Date.now() - WINDOW_DAYS * 86_400_000)));
         setAnnotations(await subjectDb.loadAnnotations());
 
         // First, because the settings say when a day starts.
