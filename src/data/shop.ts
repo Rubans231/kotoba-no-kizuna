@@ -22,6 +22,8 @@ export interface ShopItem {
   /** How many can be bought each day (daily items) or month (monthly items). */
   stock: number;
   effect: ShopEffect;
+  /** What its picture shows, as tags for the image model (src/lib/generation/shopPictures.ts). */
+  picture: string;
 }
 
 /**
@@ -37,6 +39,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'gems', amount: 40 },
     stock: 2,
     effect: { kind: 'gift', xp: 25, stats: { comfort: 4, trust: 2 } },
+    picture: 'matcha tea set, ceramic tea bowl, bamboo whisk, green tea, wooden tray',
   },
   {
     id: 'taiyaki',
@@ -45,6 +48,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'gems', amount: 30 },
     stock: 3,
     effect: { kind: 'gift', xp: 20, stats: { friendship: 4 } },
+    picture: 'taiyaki, fish-shaped pastry, red bean filling, paper wrapper, steam',
   },
   {
     id: 'flowers',
@@ -53,6 +57,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'gems', amount: 50 },
     stock: 2,
     effect: { kind: 'gift', xp: 30, stats: { affection: 5 } },
+    picture: 'bouquet, pink and white flowers, wrapped in paper, ribbon',
   },
   {
     id: 'notebook',
@@ -61,6 +66,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'gems', amount: 45 },
     stock: 2,
     effect: { kind: 'gift', xp: 25, stats: { respect: 3, studyCompatibility: 3 } },
+    picture: 'notebook, open notebook, pencil, sticky notes, japanese handwriting',
   },
   {
     id: 'hairpin',
@@ -69,6 +75,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'shards', amount: 12 },
     stock: 1,
     effect: { kind: 'gift', xp: 45, stats: { affection: 6, comfort: 3 } },
+    picture: 'hair ornament, flower hairpin, sakura, small gift box, velvet',
   },
   {
     id: 'festival-tickets',
@@ -77,6 +84,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'shards', amount: 20 },
     stock: 1,
     effect: { kind: 'gift', xp: 60, stats: { sharedMemories: 5, friendship: 3 } },
+    picture: 'two tickets, summer festival, paper lanterns, fireworks in the night sky',
   },
   {
     id: 'study-boost',
@@ -85,6 +93,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'gems', amount: 40 },
     stock: 2,
     effect: { kind: 'extraNew', cards: 10 },
+    picture: 'stack of flashcards, glowing, sparkles, open book, star',
   },
   {
     id: 'gems-to-shards',
@@ -93,6 +102,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'gems', amount: 100 },
     stock: 3,
     effect: { kind: 'currency', currency: 'shards', amount: 15 },
+    picture: 'glowing crystal shards, purple and blue crystals, sparkles',
   },
   {
     id: 'shards-to-gems',
@@ -101,6 +111,7 @@ export const DAILY_POOL: ShopItem[] = [
     price: { currency: 'shards', amount: 15 },
     stock: 3,
     effect: { kind: 'currency', currency: 'gems', amount: 70 },
+    picture: 'pile of gemstones, faceted blue gems, sparkles',
   },
 ];
 
@@ -120,6 +131,7 @@ export const MONTHLY_ITEMS: ShopItem[] = [
     price: { currency: 'shards', amount: 150 },
     stock: 1,
     effect: { kind: 'companion', rarity: 4 },
+    picture: 'wrapped present, purple ribbon, glowing light, four stars, mysterious silhouette',
   },
   {
     id: 'companion-5',
@@ -128,6 +140,7 @@ export const MONTHLY_ITEMS: ShopItem[] = [
     price: { currency: 'shards', amount: 600 },
     stock: 1,
     effect: { kind: 'companion', rarity: 5 },
+    picture: 'wrapped present, golden ribbon, radiant golden light, five stars, mysterious silhouette',
   },
   {
     id: 'bouquet-for-all',
@@ -136,6 +149,7 @@ export const MONTHLY_ITEMS: ShopItem[] = [
     price: { currency: 'gems', amount: 250 },
     stock: 1,
     effect: { kind: 'giftAll', xp: 40, stats: { affection: 4, friendship: 3 } },
+    picture: 'large bouquet, many colorful flowers, several small gift cards',
   },
   {
     id: 'shard-chest',
@@ -144,5 +158,6 @@ export const MONTHLY_ITEMS: ShopItem[] = [
     price: { currency: 'gems', amount: 300 },
     stock: 2,
     effect: { kind: 'currency', currency: 'shards', amount: 60 },
+    picture: 'treasure chest, open, full of glowing crystal shards',
   },
 ];

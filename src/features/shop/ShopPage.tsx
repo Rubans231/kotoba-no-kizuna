@@ -3,6 +3,8 @@ import { BookOpen, Gem, Gift, HeartHandshake, Repeat, Sparkles, UserPlus } from 
 import type { LucideIcon } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { ShopEffect } from '../../data/shop';
+import { artSrc } from '../../lib/artUrl';
+import { shopPictureKey } from '../../lib/generation/shopPictures';
 import { notify } from '../../lib/notify';
 import { resolvePersona } from '../../lib/personaResolver';
 import type { Offer } from '../../lib/shop';
@@ -48,6 +50,7 @@ function OfferCard({ offer }: { offer: Offer }) {
   const activeCompanionId = useBoundStore((s) => s.activeCompanionId);
   const firstCompanion = useBoundStore((s) => Object.keys(s.companions)[0] ?? null);
   const left = useBoundStore((s) => inStock(offer, s.shopPurchases));
+  const picture = useBoundStore((s) => s.generatedAssets[shopPictureKey(item.id)]);
   // whyNot reads the store itself; these make the card check again when they change.
   useBoundStore((s) => s.profile);
   useBoundStore((s) => s.companions);
@@ -71,6 +74,7 @@ function OfferCard({ offer }: { offer: Offer }) {
 
   return (
     <article className={`shop-offer ${left === 0 ? 'shop-offer--sold' : ''}`}>
+      {picture && <img className="shop-offer__picture" src={artSrc(picture) ?? ''} alt="" draggable={false} />}
       <header className="shop-offer__head">
         <Icon size={18} aria-hidden />
         <strong>{item.name}</strong>

@@ -1,6 +1,7 @@
 import { useBoundStore } from '../../store/useBoundStore';
 import { loadGeneratedAssets } from '../db';
-import { requestGeneration } from './queue';
+import { addProducer, requestGeneration } from './queue';
+import { shopPictures } from './shopPictures';
 
 let started = false;
 
@@ -9,6 +10,7 @@ export async function startGeneration(): Promise<void> {
   useBoundStore.getState().setGeneratedAssets(await loadGeneratedAssets());
   if (!started) {
     started = true;
+    addProducer(shopPictures);
   }
   requestGeneration();
 }
