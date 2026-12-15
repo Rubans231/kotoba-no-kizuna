@@ -4,13 +4,42 @@
 use rodio::source::{SineWave, Source};
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player};
 use std::io::Cursor;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The voice that is heard now. There is only one at a time.
 static SPEAKING: Mutex<Option<Arc<Player>>> = Mutex::new(None);
 static STOPS: AtomicU64 = AtomicU64::new(0);
+/// How many voices are coming out of the speakers now.
+static PLAYING: AtomicUsize = AtomicUsize::new(0);
+/// When the last one ended, in ms since the UNIX epoch.
+static ENDED_AT: AtomicU64 = AtomicU64::new(0);
+
+/// Whether a voice was heard in the last `ms`: the microphone would pick it up.
+pub fn voice_heard_within(ms: u64) -> bool {
+    PLAYING.load(Ordering::SeqCst) > 0 || now_ms().saturating_sub(ENDED_AT.load(Ordering::SeqCst)) < ms
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+struct Playing;
+
+impl Playing {
+    fn start() -> Self {
+        PLAYING.fetch_add(1, Ordering::SeqCst);
+        Playing
+    }
+}
+
+impl Drop for Playing {
+    fn drop(&mut self) {
+        ENDED_AT.store(now_ms(), Ordering::SeqCst);
+        PLAYING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 /// Opened for each sound, so that it goes to the device that is in use by then.
 fn open_device() -> Result<MixerDeviceSink, String> {
@@ -39,6 +68,7 @@ pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64) -> Result<(), St
             before.stop();
         }
     }
+    let _playing = Playing::start();
     player.append(sound);
     player.sleep_until_end();
     Ok(())
