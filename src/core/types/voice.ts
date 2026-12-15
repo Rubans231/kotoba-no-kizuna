@@ -16,6 +16,8 @@ export interface VoiceSettings {
   voices: Record<string, Voice>;
   /** What the player speaks into the microphone, like "ja". Empty: recognized each time. */
   inputLanguage: string;
+  /** The microphone doesn't hear the speakers, so a conversation can listen while the companion speaks, and she can be interrupted. */
+  headphones: boolean;
 }
 
 /** One line for the backend to speak. */

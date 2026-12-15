@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import type { CSSProperties } from 'react';
-import { AudioLines, Mic } from 'lucide-react';
+import { AudioLines, Headphones, Mic } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Listening } from '../../../core/types/hearing';
 import { cancelListening, finishListening, startListening } from '../../../lib/voice/hearing';
-import { useCanHear } from '../../../lib/voice/voices';
+import { changeVoiceSettings, useCanHear } from '../../../lib/voice/voices';
 
 const STATUS: Record<Listening['state'], string> = {
   listening: 'Listening',
@@ -68,13 +68,36 @@ export function VoiceButtons({ conversationId, name }: { conversationId: string;
 }
 
 /** Above the composer while the microphone is on. */
-export function ListeningStatus({ conversationId }: { conversationId: string }) {
+export function ListeningStatus({ conversationId, name }: { conversationId: string; name: string }) {
   const here = useListeningHere(conversationId);
+  const headphones = useBoundStore((s) => s.settings.voice.headphones);
   if (!here) return null;
-  const hint = here.mode === 'hold' ? 'press the microphone again when you are done' : 'pause to send';
+  const talking = here.mode === 'conversation';
+  const hint = !talking
+    ? 'press the microphone again when you are done'
+    : headphones
+      ? `pause to send, talk over ${name} to interrupt`
+      : `pause to send; ${name} can't hear you while talking`;
   return (
-    <p className="composer__listening" aria-live="polite">
-      {STATUS[here.state]}...{here.state !== 'transcribing' && <span> {hint}, Escape to stop</span>}
-    </p>
+    <div className="composer__listening row row--between" aria-live="polite">
+      <span>
+        {STATUS[here.state]}...{here.state !== 'transcribing' && <span> {hint}, Escape to stop</span>}
+      </span>
+      {talking && (
+        <button
+          type="button"
+          className="btn btn--small"
+          aria-pressed={headphones}
+          title={`With headphones, ${name} keeps listening while talking, so you can interrupt`}
+          onClick={() => {
+            changeVoiceSettings({ headphones: !headphones });
+            // Listening starts again with the new setting.
+            void startListening(conversationId, 'conversation');
+          }}
+        >
+          <Headphones size={13} /> {headphones ? 'Headphones' : 'Speakers'}
+        </button>
+      )}
+    </div>
   );
 }

@@ -180,7 +180,7 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
           send();
         }}
       >
-        <ListeningStatus conversationId={id} />
+        <ListeningStatus conversationId={id} name={name} />
         {quote && (
           <div className="composer__quote">
             <span>{quote.text}</span>

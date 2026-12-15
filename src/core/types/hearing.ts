@@ -5,6 +5,8 @@ export type ListenMode = 'hold' | 'conversation';
 export type HearingEvent =
   | { kind: 'level'; level: number }
   | { kind: 'speaking' }
+  /** The player talked over the companion, who has been stopped. */
+  | { kind: 'interrupted' }
   | { kind: 'transcribing' }
   | { kind: 'heard'; text: string }
   | { kind: 'nothing' }

@@ -80,7 +80,7 @@ function VoiceRow({ characterId, name }: { characterId: string; name: string }) 
 }
 
 export function VoiceOptions() {
-  const { autoRead, autoReadSwitch, volume, inputLanguage } = useBoundStore((s) => s.settings.voice);
+  const { autoRead, autoReadSwitch, volume, inputLanguage, headphones } = useBoundStore((s) => s.settings.voice);
   const companions = useBoundStore((s) => s.companions);
   const generated = useBoundStore((s) => s.proceduralCharacters);
   const problem = useBoundStore((s) => s.engines.voice?.problem);
@@ -106,6 +106,12 @@ export function VoiceOptions() {
         <span>Volume</span>
         <input type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => changeVoiceSettings({ volume: Number(e.target.value) })} />
       </label>
+      <Toggle
+        label="I use headphones"
+        hint="In a spoken conversation, they keep listening while they talk, and stop when you talk over them. With speakers, they would hear themselves."
+        checked={headphones}
+        onChange={(checked) => changeVoiceSettings({ headphones: checked })}
+      />
       <label className="setting">
         <span>
           What you speak into the microphone

@@ -359,7 +359,7 @@ rt {
   font-size: 0.85rem;
 }
 
-.composer__listening span {
+.composer__listening > span > span {
   opacity: 0.7;
 }
 

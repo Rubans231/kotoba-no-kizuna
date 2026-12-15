@@ -25,7 +25,7 @@ export async function startListening(conversationId: string, mode: ListenMode): 
   target = { conversationId, mode };
   setListening({ conversationId, mode, state: 'listening' });
   try {
-    await invoke('start_listening', { mode, language: settings.voice.inputLanguage, lessonLanguage });
+    await invoke('start_listening', { mode, language: settings.voice.inputLanguage, lessonLanguage, headphones: settings.voice.headphones });
   } catch (err) {
     setListening(null);
     notify({ id: 'hearing', kind: 'error', title: "Couldn't listen", text: err instanceof Error ? err.message : String(err) });
@@ -55,6 +55,10 @@ function handle(event: HearingEvent): void {
       break;
     case 'speaking':
       store.setListeningState('hearing');
+      break;
+    case 'interrupted':
+      // The backend has stopped her voice already; this drops the rest of what she was going to say.
+      stopSpeaking();
       break;
     case 'transcribing':
       store.setListeningState('transcribing');
