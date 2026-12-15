@@ -8,6 +8,7 @@ import { SubjectSuggestion } from './features/subjects/SubjectSuggestion';
 import { CommissionsPage } from './features/commissions/Commissions';
 import { Notifications } from './features/notifications/Notifications';
 import { GachaScreen } from './features/gacha/components/GachaScreen';
+import { ShopPage } from './features/shop/ShopPage';
 import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
 import { RandomBannerScreen } from './features/randomBanner/components/RandomBannerScreen';
 import { StudioPanel } from './features/studio/components/StudioPanel';
@@ -61,6 +62,7 @@ const PAGES: Partial<Record<AppTab, ComponentType>> = {
   subjects: SubjectsPage,
   commissions: CommissionsPage,
   gacha: GachaScreen,
+  shop: ShopPage,
   random: RandomBannerScreen,
   abilities: AbilitiesPanel,
   studio: StudioPanel,

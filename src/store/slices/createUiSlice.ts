@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
 
-export type AppTab = 'home' | 'study' | 'add' | 'browse' | 'stats' | 'headmaster' | 'subjects' | 'chat' | 'commissions' | 'gacha' | 'random' | 'abilities' | 'studio' | 'archive' | 'settings' | 'sandbox';
+export type AppTab = 'home' | 'study' | 'add' | 'browse' | 'stats' | 'headmaster' | 'subjects' | 'chat' | 'commissions' | 'gacha' | 'shop' | 'random' | 'abilities' | 'studio' | 'archive' | 'settings' | 'sandbox';
 
 export interface UiSlice {
   activeTab: AppTab;

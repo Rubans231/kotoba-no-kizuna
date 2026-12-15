@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Archive, ChevronRight, ClipboardCheck, Dices, Ellipsis, Flame, FlaskConical, Home, Library, ListTodo, MessageCircle, Palette,
-  BookMarked, GraduationCap, Plus, Search, Settings, ChartColumn, Sparkles, SquarePen, Target, Zap,
+  BookMarked, GraduationCap, Plus, Search, Settings, ChartColumn, ShoppingBag, Sparkles, SquarePen, Target, Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
@@ -37,6 +37,7 @@ const MAIN: NavItem[] = [
   { tab: 'headmaster', label: 'Headmaster', icon: GraduationCap },
   { tab: 'subjects', label: 'Subjects', icon: BookMarked },
   { tab: 'gacha', label: 'Summon', icon: Sparkles },
+  { tab: 'shop', label: 'Shop', icon: ShoppingBag },
   { tab: 'settings', label: 'Settings', icon: Settings },
 ];
 const MORE: NavItem[] = [
