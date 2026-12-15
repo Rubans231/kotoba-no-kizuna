@@ -10,3 +10,7 @@ src-tauri/gen/
 Thumbs.db
 
 AGENTS.md
+
+# Fetched by scripts/fetch-engines.py, and models put there by hand
+src-tauri/engines/
+/models/
