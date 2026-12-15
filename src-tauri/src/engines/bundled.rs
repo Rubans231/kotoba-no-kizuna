@@ -30,8 +30,9 @@ pub fn program(folder: &str, name: &str) -> Option<PathBuf> {
     let dirs = DIRS.get()?;
     let file = executable_name(name);
     let shipped = dirs.resources.join("engines").join(folder);
-    let development = Path::new(env!("CARGO_MANIFEST_DIR")).join("engines").join(folder);
-    let source = [shipped, development].into_iter().find(|dir| dir.join(&file).is_file())?;
+    // Where scripts/fetch-engines.py puts them, for `pnpm tauri dev`.
+    let development = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("engines").join(folder));
+    let source = std::iter::once(shipped).chain(development).find(|dir| dir.join(&file).is_file())?;
     if is_executable(&source.join(&file)) {
         return Some(source.join(file));
     }
