@@ -29,8 +29,8 @@ installed:
 llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 8192 --port 8080
 
 # Terminal 2: app
-npm install
-npm run tauri dev
+pnpm install
+pnpm tauri dev
 ```
 
 Ollama needs three settings:

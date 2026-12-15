@@ -45,15 +45,15 @@ sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl \
 ```bash
 git clone https://github.com/Rubans231/kotoba-no-kizuna.git
 cd kotoba-no-kizuna
-npm install
-npm run tauri dev
+pnpm install
+pnpm tauri dev
 ```
 
 **Arch Linux**: start it with these variables. They select X11 and turn off a WebKitGTK
 renderer that can leave the window blank, most often on Wayland or with NVIDIA drivers:
 
 ```bash
-GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run tauri dev
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri dev
 ```
 
 Start a model server first: [Install → Set up a model server](install.md#2-set-up-a-model-server).
@@ -65,12 +65,12 @@ For settings, copy `src-tauri/.env.example` to `src-tauri/.env`. See
 
 | Command | Does |
 |---|---|
-| `npm run tauri dev` | Run the full app |
-| `npm run dev` | Run the frontend in a browser; backend calls fail |
-| `npm run lint` | Lint with oxlint |
-| `npm test` | Run the frontend tests |
-| `npm run build` | Typecheck and build the frontend |
-| `npm run tauri build` | Build installers for the current system |
+| `pnpm tauri dev` | Run the full app |
+| `pnpm dev` | Run the frontend in a browser; backend calls fail |
+| `pnpm lint` | Lint with oxlint |
+| `pnpm test` | Run the frontend tests |
+| `pnpm build` | Typecheck and build the frontend |
+| `pnpm tauri build` | Build installers for the current system |
 | `./scripts/reset-dev-db.sh` | Start with an empty database; the old one is kept as a backup |
 | `./scripts/download-sam2.sh` | Download the SAM2 model |
 
@@ -81,7 +81,7 @@ folder. A branch with fewer migrations can't open a database used by a newer one
 ## Tests
 
 ```bash
-npm test                    # scheduling, search, streak
+pnpm test                    # scheduling, search, streak
 cd src-tauri && cargo test  # backend
 ```
 

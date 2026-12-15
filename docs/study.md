@@ -92,7 +92,7 @@ Lengths and sound are in **Settings → Timer**.
 
 | File | Role |
 |---|---|
-| `src/lib/study/` | Scheduling, daily limits, search, streak and statistics, without UI. Tested by `npm test` |
+| `src/lib/study/` | Scheduling, daily limits, search, streak and statistics, without UI. Tested by `pnpm test` |
 | `src/lib/studyActions.ts` | Every change to decks, cards and reviews |
 | `src/lib/cardGenerator.ts` | Cards from material |
 | `src/features/study/useStudySession.ts` | The course of a session |

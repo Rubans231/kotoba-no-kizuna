@@ -148,16 +148,16 @@ xattr -dr com.apple.quarantine "/Applications/kotoba-no-kizuna.app"
 
 ```bash
 GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 kotoba-no-kizuna     # installed
-GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run tauri dev    # from source
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri dev    # from source
 ```
 
 ## Development
 
-**Buttons do nothing in the browser**: `npm run dev` has no backend. Use
-`npm run tauri dev`.
+**Buttons do nothing in the browser**: `pnpm dev` has no backend. Use
+`pnpm tauri dev`.
 
 **AppImage build fails with "failed to run linuxdeploy"**: run
-`npm run tauri build -- --verbose --bundles appimage` to see the cause.
+`pnpm tauri build --verbose --bundles appimage` to see the cause.
 
 | Cause | Fix |
 |---|---|

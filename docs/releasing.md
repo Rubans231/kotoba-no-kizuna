@@ -20,7 +20,7 @@ to a draft release. You review the draft and publish it.
    Then update the lock files and commit:
 
    ```bash
-   npm install --package-lock-only
+   pnpm install --lockfile-only
    (cd src-tauri && cargo check)
    git commit -am "packaging: bump version to 0.2.0"
    ```
@@ -92,7 +92,7 @@ Only do this before publishing. Afterwards, release a new version.
 ## Build locally
 
 ```bash
-npm run tauri build
+pnpm tauri build
 ```
 
 On Arch and Fedora, prefix it with `NO_STRIP=true`. Output goes to
@@ -121,7 +121,7 @@ the GitHub Actions build. Use one method per version.
 The current icon is a placeholder. Replace it from a square 1024×1024 PNG:
 
 ```bash
-npm run tauri icon path/to/icon.png
+pnpm tauri icon path/to/icon.png
 ```
 
 Keep the files listed under `bundle.icon` in `tauri.conf.json` and delete the rest.
