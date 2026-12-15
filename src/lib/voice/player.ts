@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { SpokenLine, Voice } from '../../core/types/voice';
+import { followEvent } from '../backendEvents';
 import { notify } from '../notify';
 import { directions, splitForSpeech, spokenLanguage } from './speech';
 
@@ -59,6 +60,11 @@ export async function speak({ id, text, voice, language, delivery = '' }: Speech
     setSpeaking(null);
     notify({ id: 'voice', kind: 'error', title: "Couldn't speak", text: err instanceof Error ? err.message : String(err) });
   }
+}
+
+/** Keeps the store's voiceLevel up to date. Call once at startup. */
+export function followVoiceLevel(): Promise<void> {
+  return followEvent<number>('voice-level', (level) => useBoundStore.getState().setVoiceLevel(level));
 }
 
 export function stopSpeaking(): void {

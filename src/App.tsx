@@ -29,6 +29,7 @@ import { refreshCommissions } from './lib/commissions';
 import { followEngines, warmUp } from './lib/engines';
 import { readsReplies } from './lib/voice/voices';
 import { followHearing } from './lib/voice/hearing';
+import { followVoiceLevel } from './lib/voice/player';
 import { followSetup } from './lib/models';
 import { startGeneration } from './lib/generation';
 import { SetupWizard } from './features/setup/SetupWizard';
@@ -148,6 +149,7 @@ function App() {
         await applyNetworkSettings(settings.network);
         await followEngines(settings.engines);
         await followHearing();
+        await followVoiceLevel();
         await followSetup();
 
         const [decks, cards, reviews] = await Promise.all([studyDb.loadDecks(), studyDb.loadCards(), studyDb.loadReviews()]);

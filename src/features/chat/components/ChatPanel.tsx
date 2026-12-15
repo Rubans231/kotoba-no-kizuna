@@ -8,6 +8,7 @@ import { getCurrentActivity } from '../../../lib/companionStatus';
 import { usePersona } from '../../../lib/personaResolver';
 import { overallBondLevel } from '../../../lib/relationship';
 import { useCompanionArt } from '../../../lib/useCompanionArt';
+import { CharacterSprite } from './CharacterSprite';
 import { Conversation } from './Conversation';
 import { ChatSwitches } from './ChatSwitches';
 import { useReadingAids } from '../useReadingAids';
@@ -24,6 +25,8 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
   const messageCount = useBoundStore((s) => s.conversations[id]?.length ?? 0);
   const busy = useBoundStore((s) => (s.activity[id] ?? IDLE).busy);
   const network = useBoundStore((s) => s.settings.network);
+  const lastExpression = useBoundStore((s) => s.conversations[id]?.findLast((m) => m.sender === 'companion')?.details.expression);
+  const speaking = useBoundStore((s) => s.speaking?.state === 'playing' && Boolean(s.conversations[id]?.some((m) => m.id === s.speaking?.id)));
   const { scene, sprite } = useCompanionArt(characterId);
   const aids = useReadingAids(subject);
 
@@ -47,7 +50,15 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
     <div className="chat-stage">
       {scene && <img className="chat-stage__bg" src={scene} alt="" draggable={false} />}
       {scene && <div className="chat-stage__scrim" />}
-      {sprite && <img className={`chat-stage__sprite ${mood}`} src={sprite} alt={persona.displayName} draggable={false} />}
+      <CharacterSprite
+        characterId={characterId}
+        fallback={sprite}
+        expression={busy ? 'thinking' : (lastExpression ?? 'neutral')}
+        speaking={speaking}
+        justReplied={talking}
+        className={`chat-stage__sprite ${mood}`}
+        alt={persona.displayName}
+      />
       <div className={`chat-stage__column ${scene || sprite ? 'chat-stage__column--with-art' : 'chat-stage__column--centered'}`}>
         <header className="chat-header">
           <button onClick={() => setShowBond((v) => !v)} aria-expanded={showBond}>
