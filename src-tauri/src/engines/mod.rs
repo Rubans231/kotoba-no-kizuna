@@ -1,5 +1,5 @@
 //! Starts the programs the app needs when it needs them, and stops them again:
-//! the model server, ComfyUI and the voice server.
+//! the model server, ComfyUI, the voice server and speech recognition.
 //!
 //! They rarely fit on one graphics card together, and an idle one still keeps
 //! its memory, which makes the others slow. So:
@@ -27,9 +27,10 @@ pub enum Engine {
     Llm,
     Comfy,
     Voice,
+    Hearing,
 }
 
-pub const ALL: [Engine; 3] = [Engine::Llm, Engine::Comfy, Engine::Voice];
+pub const ALL: [Engine; 4] = [Engine::Llm, Engine::Comfy, Engine::Voice, Engine::Hearing];
 
 /// Whether the player is waiting for the result.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -593,7 +594,7 @@ mod tests {
     }
 
     /// Small web servers stand in for the engines. Each "uses" memory while its port is open.
-    fn setup(sizes: [u64; 3]) -> Setup {
+    fn setup(sizes: [u64; 4]) -> Setup {
         let dir = std::env::temp_dir().join(format!("kotoba-engines-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ports: HashMap<Engine, u16> = ALL.into_iter().map(|engine| (engine, free_port())).collect();
@@ -648,7 +649,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn starts_on_use_and_stops_when_idle() {
-        let s = setup([5500, 7000, 2000]);
+        let s = setup([5500, 7000, 2000, 500]);
         assert_eq!(s.state(Engine::Llm), State::Stopped);
         let lease = s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap();
         assert_eq!(s.state(Engine::Llm), State::Running);
@@ -666,7 +667,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn keeps_what_fits_and_closes_what_is_in_the_way() {
-        let s = setup([5500, 7000, 2000]);
+        let s = setup([5500, 7000, 2000, 500]);
         drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
         drop(s.manager.acquire(Engine::Voice, Urgency::Now).await.unwrap());
         assert_eq!((s.state(Engine::Llm), s.state(Engine::Voice)), (State::Running, State::Running), "they fit together");
@@ -678,7 +679,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn waits_for_work_in_progress_and_for_a_pause_in_the_conversation() {
-        let s = setup([8000, 8000, 2000]);
+        let s = setup([8000, 8000, 2000, 500]);
         let talking = s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap();
         let manager = s.manager.clone();
         let drawing = tokio::spawn(async move { manager.acquire(Engine::Comfy, Urgency::Background).await });
@@ -706,7 +707,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn never_stops_what_the_player_started() {
-        let s = setup([5500, 11_000, 2000]);
+        let s = setup([5500, 11_000, 2000, 500]);
         let spec = &s.specs[&Engine::Llm];
         let mut own = Command::new(&spec.program).args(&spec.args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         while s.manager.health(Engine::Llm).await != Health::Ready {
@@ -726,7 +727,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn notices_engines_it_cannot_start() {
-        let s = setup([1, 1, 1]);
+        let s = setup([1, 1, 1, 500]);
         let port = s.ports[&Engine::Llm];
         drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
         let manager = Manager::new(|_| Err("not set up".into()), move |_| format!("http://127.0.0.1:{port}/"), || None, || false, |_| {});
@@ -740,7 +741,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn uses_the_processor_during_training() {
-        let s = setup([5500, 7000, 2000]);
+        let s = setup([5500, 7000, 2000, 500]);
         s.training.store(true, Ordering::SeqCst);
         let lease = s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap();
         assert_eq!(s.state(Engine::Llm), State::Running);
@@ -754,7 +755,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn starts_again_after_a_crash() {
-        let s = setup([5500, 7000, 2000]);
+        let s = setup([5500, 7000, 2000, 500]);
         drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
         s.manager.lock().slots.get_mut(&Engine::Llm).unwrap().child.as_mut().unwrap().kill().unwrap();
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -767,7 +768,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn explains_a_failed_start_and_does_nothing_when_off() {
-        let s = setup([1, 1, 1]);
+        let s = setup([1, 1, 1, 500]);
         s.manager.configure(Config { manage: false, idle_minutes: HashMap::new() });
         drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
         assert_eq!(s.state(Engine::Llm), State::Stopped);

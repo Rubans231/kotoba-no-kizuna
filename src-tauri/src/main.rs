@@ -3,6 +3,7 @@
 mod ai;
 mod audio;
 mod engines;
+mod microphone;
 mod net;
 mod nlp;
 
@@ -142,6 +143,59 @@ fn stop_speech() {
 #[tauri::command]
 async fn play_chime() -> Result<(), String> {
     run_blocking(audio::chime).await
+}
+
+/// What the microphone heard, for the frontend (src/core/types/hearing.ts).
+#[derive(Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum HearingEvent {
+    Level { level: f32 },
+    Speaking,
+    Transcribing,
+    Heard { text: String },
+    Nothing,
+    Error { message: String },
+    Ended { problem: Option<String> },
+}
+
+/// Listens until `finish_listening` or `cancel_listening`, and reports what is
+/// said as `hearing` events. `language` is a hint like "ja", or empty.
+#[tauri::command]
+async fn start_listening(app: tauri::AppHandle, mode: microphone::Mode, language: String) -> Result<(), String> {
+    // Loads the model while the player speaks.
+    tauri::async_runtime::spawn(engines::acquire(engines::Engine::Hearing, engines::Urgency::Now));
+    let emit = move |event: HearingEvent| {
+        let _ = app.emit("hearing", event);
+    };
+    let on_event = move |event: microphone::Event| match event {
+        microphone::Event::Level(level) => emit(HearingEvent::Level { level }),
+        microphone::Event::Speaking => emit(HearingEvent::Speaking),
+        microphone::Event::Nothing => emit(HearingEvent::Nothing),
+        microphone::Event::Ended(problem) => emit(HearingEvent::Ended { problem }),
+        microphone::Event::Utterance(samples) => {
+            emit(HearingEvent::Transcribing);
+            let (emit, language) = (emit.clone(), language.clone());
+            tauri::async_runtime::spawn(async move {
+                emit(match ai::hearing::transcribe(&samples, &language).await {
+                    Ok(text) if text.is_empty() => HearingEvent::Nothing,
+                    Ok(text) => HearingEvent::Heard { text },
+                    Err(message) => HearingEvent::Error { message },
+                });
+            });
+        }
+    };
+    run_blocking(move || microphone::start(mode, on_event)).await
+}
+
+/// Hold to talk: writes down what was said. Conversation: stops.
+#[tauri::command]
+fn finish_listening() {
+    microphone::finish();
+}
+
+#[tauri::command]
+fn cancel_listening() {
+    microphone::cancel();
 }
 
 async fn run_blocking(job: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
@@ -576,6 +630,9 @@ fn main() {
             play_speech,
             stop_speech,
             play_chime,
+            start_listening,
+            finish_listening,
+            cancel_listening,
             configure_engines,
             engine_status,
             warm_up_engine,

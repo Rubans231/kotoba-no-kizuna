@@ -47,6 +47,7 @@ pub fn health_url(engine: Engine) -> String {
         Engine::Llm => (ai::client::base_url(), "health"),
         Engine::Comfy => (ai::comfyui::base_url(), "system_stats"),
         Engine::Voice => (ai::voice::base_url(), "health"),
+        Engine::Hearing => (ai::hearing::base_url(), "health"),
     };
     format!("{}/{path}", address.trim().trim_end_matches('/').trim_end_matches("/v1"))
 }
@@ -56,11 +57,13 @@ pub fn spec(engine: Engine, data_dir: &Path) -> Result<Spec, String> {
         Engine::Llm => "llama-server.log",
         Engine::Comfy => "comfyui.log",
         Engine::Voice => "voice.log",
+        Engine::Hearing => "hearing.log",
     });
     match engine {
         Engine::Llm => llm(log),
         Engine::Comfy => comfyui(log),
         Engine::Voice => voice(&voice_dir(data_dir), log),
+        Engine::Hearing => hearing(log),
     }
 }
 
@@ -132,6 +135,25 @@ fn voice(dir: &Path, log: PathBuf) -> Result<Spec, String> {
         dir: None,
         env: vec![("SPEECH_NO_UPDATE_CHECK".into(), "1".into())],
         memory_mb: size_mb(&model) + 400,
+        log,
+    })
+}
+
+fn hearing(log: PathBuf) -> Result<Spec, String> {
+    let port = local_port(&ai::hearing::base_url())?;
+    let model = setting("HEARING_MODEL").ok_or("Set HEARING_MODEL to a speech recognition model so that the app can start whisper-server.")?;
+    let model = existing(model.into(), "HEARING_MODEL")?;
+    let mut args = vec!["-m".into(), model.to_string_lossy().into_owned()];
+    args.extend(["--host".into(), "127.0.0.1".into(), "--port".into(), port.to_string()]);
+    // Its default is English; each request says otherwise if it knows.
+    args.extend(words("-l auto --inference-path /v1/audio/transcriptions"));
+    Ok(Spec {
+        program: setting("HEARING_SERVER").unwrap_or_else(|| "whisper-server".into()).into(),
+        args,
+        cpu_args: Some(words("--no-gpu")),
+        dir: None,
+        env: vec![],
+        memory_mb: size_mb(&model) + 300,
         log,
     })
 }
