@@ -20,24 +20,28 @@ runs (`--version`) before packaging it. Models are not shipped: GitHub allows at
 
 ## Publish a release
 
-1. For a new version, change it in all three files. They must match.
+1. Choose the version. Versions go by year: `YEAR.RELEASE.FIX`, such as `2026.1.0` for
+   the first release of 2026, `2026.2.0` for the next, and `2026.2.1` for a fix to it.
+   The first release of a new year starts again at `.1.0`.
+
+   Change it in all three files, which must match:
 
    - `package.json`
    - `src-tauri/Cargo.toml`
-   - `src-tauri/tauri.conf.json`
+   - `src-tauri/tauri.conf.json`, both `version` and `bundle.windows.wix.version`. Windows
+     Installer allows at most 255 for the first number, so the `.msi` counts years from
+     2000: `2026.1.0` is `26.1.0` there.
 
    The complete edition's overlay, `src-tauri/tauri.complete.conf.json`, takes the
-   version from there.
+   version from there. On a tag, CI checks that all of them agree with it.
 
    Then update the lock files and commit:
 
    ```bash
    pnpm install --lockfile-only
    (cd src-tauri && cargo check)
-   git commit -am "packaging: bump version to 0.2.0"
+   git commit -am "packaging: version 2026.2.0"
    ```
-
-   The first release, 0.1.0, is already set.
 
 2. Merge to `main`.
 
@@ -58,8 +62,8 @@ runs (`--version`) before packaging it. Models are not shipped: GitHub allows at
    git pull --ff-only origin main
    git log -1 --oneline                      # must be the merge you just made
    ls .github/workflows/release.yml          # must exist
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v2026.1.0
+   git push origin v2026.1.0
    ```
 
    A tag on an older commit without that workflow file builds nothing.
@@ -75,7 +79,7 @@ runs (`--version`) before packaging it. Models are not shipped: GitHub allows at
    least one installer, edit the notes, and press **Publish release**. Or:
 
    ```bash
-   gh release edit v0.1.0 --draft=false
+   gh release edit v2026.1.0 --draft=false
    ```
 
 ## Test the build without releasing
@@ -93,10 +97,10 @@ The installers are attached to the run under **Actions**, not to a release.
 Fix it on `main`, then move the tag. Skip the first command if there is no draft release.
 
 ```bash
-gh release delete v0.1.0 --yes
-git push origin :refs/tags/v0.1.0
-git tag -f v0.1.0
-git push origin v0.1.0
+gh release delete v2026.1.0 --yes
+git push origin :refs/tags/v2026.1.0
+git tag -f v2026.1.0
+git push origin v2026.1.0
 ```
 
 Only do this before publishing. Afterwards, release a new version.
@@ -120,7 +124,7 @@ Actions files for public releases, not ones built on a rolling distribution.
 ```bash
 cd src-tauri/target/release/bundle
 sha256sum deb/*.deb rpm/*.rpm appimage/*.AppImage > SHA256SUMS   # rename them to end in -lean or -complete first
-gh release create v0.1.0 --draft --title "Kotoba no Kizuna v0.1.0" --generate-notes \
+gh release create v2026.1.0 --draft --title "Kotoba no Kizuna v2026.1.0" --generate-notes \
   deb/*.deb rpm/*.rpm appimage/*.AppImage SHA256SUMS
 ```
 

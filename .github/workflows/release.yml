@@ -23,9 +23,19 @@ jobs:
 
       - name: Check that the tag matches the app version
         run: |
-          version="v$(jq -r .version src-tauri/tauri.conf.json)"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag is $GITHUB_REF_NAME but tauri.conf.json says $version"
+            exit 1
+          fi
+          for other in "$(jq -r .version package.json)" "$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)"; do
+            [ "$other" = "$version" ] || { echo "::error::package.json and Cargo.toml must say $version too, not $other"; exit 1; }
+          done
+          # Windows Installer allows at most 255 for the first number: 2026.1.0 is 26.1.0 there.
+          IFS=. read -r year release fix <<< "$version"
+          msi="$((year - 2000)).$release.$fix"
+          if [ "$(jq -r .bundle.windows.wix.version src-tauri/tauri.conf.json)" != "$msi" ]; then
+            echo "::error::bundle.windows.wix.version in tauri.conf.json must be $msi"
             exit 1
           fi
 
