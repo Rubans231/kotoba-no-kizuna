@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the companions' voices and speech recognition: the speech.cpp
-# program, the Qwen3-TTS model and the Qwen3-ASR model, about 2.8 GB. One time; the app itself never downloads anything. Safe
+# program, the Qwen3-TTS model and the Cohere Transcribe model, about 3.2 GB. One time; the app itself never downloads anything. Safe
 # to run again: files that are already there and intact are skipped. Nothing is
 # started, and nothing outside the app's data dir is changed.
 #
@@ -8,7 +8,7 @@
 #   --cpu   Linux: the build without Vulkan, for computers without a graphics card
 #
 # Program: nyosegawa/speech.cpp 0.18.1, MIT.
-# Models:  Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice and Qwen/Qwen3-ASR-0.6B,
+# Models:  Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice and CohereLabs/cohere-transcribe-2.0,
 #          Apache-2.0, as GGUF by sakasegawa.
 
 set -euo pipefail
@@ -19,10 +19,10 @@ PROGRAM_URL="https://github.com/nyosegawa/speech.cpp/releases/download/v$VERSION
 MODEL="Qwen3-TTS-12Hz-1.7B-CustomVoice-Q6_K.gguf"
 MODEL_SHA="c4f49f4a1d2e15f5649a1e2f6af95e359f97088313a0c832a9d894f9aac44c51"
 MODEL_URL="https://huggingface.co/sakasegawa/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/resolve/a72e6c6575d67652488cdffc1c863215a9899978"
-ASR_MODEL="Qwen3-ASR-0.6B-Q8_0.gguf"
-ASR_MODEL_SHA="416e10c15b4a3d9002bd337d18fc450233fdf68502b6e10d1379d2789838afd0"
-ASR_MODEL_URL="https://huggingface.co/sakasegawa/Qwen3-ASR-0.6B-GGUF/resolve/e6744a19008a6296a361d58868077101e85d210b"
-NEEDED_MB=3000
+ASR_MODEL="cohere-transcribe-2.1B-v2.0-Q4_K.gguf"
+ASR_MODEL_SHA="f211ccfaa8babe6765906848b49d4e348d40f7132cae4634ba68664f440615c2"
+ASR_MODEL_URL="https://huggingface.co/sakasegawa/cohere-transcribe-2.0-GGUF/resolve/2216e3e003943341daeebb0bdcd82cf9f749c188"
+NEEDED_MB=3300
 
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)

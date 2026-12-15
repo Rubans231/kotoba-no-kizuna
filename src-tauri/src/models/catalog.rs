@@ -109,21 +109,32 @@ pub const MODELS: &[CatalogModel] = &[
         bytes: 2_287_780_352,
         sha256: "1bc0ef69547c003507b6536639a6080c8856382f4d0963b15d4475528330592d",
     },
-    // Speech recognition.
+    // Speech recognition, always on the processor. Cohere Transcribe understands learners'
+    // Japanese best and never mistakes it for Chinese; Qwen3-ASR knows 30 languages to its 14.
     CatalogModel {
-        id: "qwen3-asr-0.6b-q6",
+        id: "cohere-transcribe-nano",
         engine: Engine::Hearing,
-        name: "Qwen3-ASR 0.6B, 6-bit",
-        repo: "sakasegawa/Qwen3-ASR-0.6B-GGUF",
-        commit: "e6744a19008a6296a361d58868077101e85d210b",
-        file: "Qwen3-ASR-0.6B-Q6_K.gguf",
-        bytes: 681_496_704,
-        sha256: "8bd6c92f19ef50e65b1f489d2427bc611d122eaf967ccc7f1b7e8f8996112a79",
+        name: "Cohere Transcribe 2.0 nano, 6-bit",
+        repo: "sakasegawa/cohere-transcribe-2.0-nano-GGUF",
+        commit: "4155e4a616703c5ca9c62e75b3fb73c12abaaecf",
+        file: "cohere-transcribe-456M-v2.0-Q6_K.gguf",
+        bytes: 383_467_008,
+        sha256: "c1e78a7e01e811501870e8290df9eea3ab6c7de59826e6e3bb7399cab995bd63",
+    },
+    CatalogModel {
+        id: "cohere-transcribe",
+        engine: Engine::Hearing,
+        name: "Cohere Transcribe 2.0, 4-bit",
+        repo: "sakasegawa/cohere-transcribe-2.0-GGUF",
+        commit: "2216e3e003943341daeebb0bdcd82cf9f749c188",
+        file: "cohere-transcribe-2.1B-v2.0-Q4_K.gguf",
+        bytes: 1_223_161_888,
+        sha256: "f211ccfaa8babe6765906848b49d4e348d40f7132cae4634ba68664f440615c2",
     },
     CatalogModel {
         id: "qwen3-asr-0.6b",
         engine: Engine::Hearing,
-        name: "Qwen3-ASR 0.6B, 8-bit",
+        name: "Qwen3-ASR 0.6B, 8-bit (30 languages)",
         repo: "sakasegawa/Qwen3-ASR-0.6B-GGUF",
         commit: "e6744a19008a6296a361d58868077101e85d210b",
         file: "Qwen3-ASR-0.6B-Q8_0.gguf",
@@ -133,22 +144,12 @@ pub const MODELS: &[CatalogModel] = &[
     CatalogModel {
         id: "qwen3-asr-1.7b",
         engine: Engine::Hearing,
-        name: "Qwen3-ASR 1.7B, 6-bit",
+        name: "Qwen3-ASR 1.7B, 6-bit (30 languages)",
         repo: "sakasegawa/Qwen3-ASR-1.7B-GGUF",
         commit: "0403ffb5f8dd48f1e8b8dfc21544a9f4ae98dee5",
         file: "Qwen3-ASR-1.7B-Q6_K.gguf",
         bytes: 1_683_632_800,
         sha256: "2a05df6866d3e033ca3ca2bc8f9573abf57b431328e85ccc40eb367e93bdc987",
-    },
-    CatalogModel {
-        id: "qwen3-asr-1.7b-q8",
-        engine: Engine::Hearing,
-        name: "Qwen3-ASR 1.7B, 8-bit",
-        repo: "sakasegawa/Qwen3-ASR-1.7B-GGUF",
-        commit: "0403ffb5f8dd48f1e8b8dfc21544a9f4ae98dee5",
-        file: "Qwen3-ASR-1.7B-Q8_0.gguf",
-        bytes: 2_176_109_216,
-        sha256: "5f219b78a1d9c3b9e97da27708b36f8a0bc1bfc1650b541c0a6dbaf87c9a62d0",
     },
 ];
 
@@ -188,10 +189,10 @@ impl Preset {
 
 /// Least first.
 pub const PRESETS: [Preset; 4] = [
-    Preset { tier: Tier::Low, from_mb: 0, llm: "gemma-4-e2b", context: 8192, voice: "qwen3-tts-0.6b", hearing: "qwen3-asr-0.6b-q6", art: false },
-    Preset { tier: Tier::Medium, from_mb: 5_500, llm: "gemma-4-e4b", context: 16_384, voice: "qwen3-tts-1.7b-q4", hearing: "qwen3-asr-0.6b", art: false },
-    Preset { tier: Tier::High, from_mb: 10_000, llm: "gemma-4-12b", context: 16_384, voice: "qwen3-tts-1.7b", hearing: "qwen3-asr-1.7b", art: true },
-    Preset { tier: Tier::Ultra, from_mb: 15_000, llm: "gemma-4-26b-a4b", context: 32_768, voice: "qwen3-tts-1.7b-q8", hearing: "qwen3-asr-1.7b-q8", art: true },
+    Preset { tier: Tier::Low, from_mb: 0, llm: "gemma-4-e2b", context: 8192, voice: "qwen3-tts-0.6b", hearing: "cohere-transcribe-nano", art: false },
+    Preset { tier: Tier::Medium, from_mb: 5_500, llm: "gemma-4-e4b", context: 16_384, voice: "qwen3-tts-1.7b-q4", hearing: "cohere-transcribe", art: false },
+    Preset { tier: Tier::High, from_mb: 10_000, llm: "gemma-4-12b", context: 16_384, voice: "qwen3-tts-1.7b", hearing: "cohere-transcribe", art: true },
+    Preset { tier: Tier::Ultra, from_mb: 15_000, llm: "gemma-4-26b-a4b", context: 32_768, voice: "qwen3-tts-1.7b-q8", hearing: "cohere-transcribe", art: true },
 ];
 
 /// About what ComfyUI, its Python and the Anima models take on disk.

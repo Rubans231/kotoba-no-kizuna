@@ -84,7 +84,8 @@ pub fn voice_dir(data_dir: &Path) -> PathBuf {
 }
 
 const VOICE_MODEL: &str = "Qwen3-TTS-12Hz-1.7B-CustomVoice-Q6_K.gguf";
-const HEARING_MODEL: &str = "Qwen3-ASR-0.6B-Q8_0.gguf";
+/// What scripts/install-voice.sh installs.
+const HEARING_MODEL: &str = "cohere-transcribe-2.1B-v2.0-Q4_K.gguf";
 
 /// Where an engine says whether it is ready, also if it runs elsewhere.
 pub fn health_url(engine: Engine) -> String {
@@ -198,10 +199,16 @@ fn voice(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
     speech_server(speech_program(data_dir), model, local_port(&ai::voice::base_url())?, log)
 }
 
-/// A second speech.cpp, with Qwen3-ASR, so that each is started and stopped on its own.
+/// A second speech.cpp, with a recognition model, so that each is started and
+/// stopped on its own. Always on the processor: a sentence takes a fraction of
+/// a second there, and the graphics card stays free for the models that need it.
 fn hearing(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
     let model = model(Engine::Hearing, "HEARING_MODEL", Some(voice_dir(data_dir).join(HEARING_MODEL)), data_dir)?;
-    speech_server(speech_program(data_dir), model, local_port(&ai::hearing::base_url())?, log)
+    let mut spec = speech_server(speech_program(data_dir), model, local_port(&ai::hearing::base_url())?, log)?;
+    spec.args.extend(words("--device cpu"));
+    spec.cpu_args = Some(vec![]);
+    spec.memory_mb = 0;
+    Ok(spec)
 }
 
 /// Free memory of the graphics card in MB. None without NVIDIA's tools.

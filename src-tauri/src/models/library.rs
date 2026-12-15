@@ -35,7 +35,8 @@ pub fn model_dirs(data_dir: &Path) -> Vec<PathBuf> {
 pub fn engine_of(file: &Path) -> Option<Engine> {
     let name = file.file_name()?.to_string_lossy().to_lowercase();
     let extension = file.extension()?.to_string_lossy().to_lowercase();
-    let hearing = name.contains("whisper") || name.contains("asr") || (extension == "bin" && name.starts_with("ggml-"));
+    let hearing = ["whisper", "asr", "transcribe", "parakeet", "reazonspeech"].iter().any(|kind| name.contains(kind))
+        || (extension == "bin" && name.starts_with("ggml-"));
     // Projectors for images or sound belong to another model.
     if name.contains("mmproj") || name.contains("vad") || !matches!(extension.as_str(), "gguf" | "bin") {
         return None;
@@ -98,6 +99,7 @@ mod tests {
         assert_eq!(engine("Qwen3-TTS-12Hz-1.7B-CustomVoice-Q6_K.gguf"), Some(Engine::Voice));
         assert_eq!(engine("ggml-large-v3-turbo-q5_0.bin"), Some(Engine::Hearing));
         assert_eq!(engine("Qwen3-ASR-0.6B-Q8_0.gguf"), Some(Engine::Hearing));
+        assert_eq!(engine("cohere-transcribe-2.1B-v2.0-Q4_K.gguf"), Some(Engine::Hearing));
         assert_eq!(engine("mmproj-gemma-4-E4B-f16.gguf"), None);
         assert_eq!(engine("ggml-silero-v5.1.2-vad.bin"), None);
         assert_eq!(engine("big-model-00002-of-00003.gguf"), None);
