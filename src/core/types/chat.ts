@@ -29,6 +29,8 @@ export interface ChatMessage {
     quote?: Quote;
     /** How it is said, in words, for the voice. */
     delivery?: string;
+    /** The player said it, and speech recognition wrote it down. */
+    spoken?: boolean;
     sources?: Source[];
     proposals?: Proposal[];
   };

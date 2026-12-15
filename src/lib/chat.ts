@@ -47,7 +47,7 @@ export async function sendDraft(conversation: string, options: { lookUp: boolean
     sender: 'player',
     text,
     translation: '',
-    details: quote ? { quote } : {},
+    details: { ...(quote && { quote }), ...(store.spokenDrafts[conversation] && { spoken: true }) },
     createdAt: new Date().toISOString(),
   };
   putMessage(message);

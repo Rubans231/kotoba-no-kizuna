@@ -89,6 +89,6 @@ function write(text: string): void {
   const { drafts, setDraft, activity } = useBoundStore.getState();
   const { conversationId, mode } = target;
   const before = (drafts[conversationId] ?? '').trim();
-  setDraft(conversationId, before ? `${before} ${text}` : text);
+  setDraft(conversationId, before ? `${before} ${text}` : text, true);
   if (mode === 'conversation' && !activity[conversationId]?.busy) void sendDraft(conversationId, { lookUp: false });
 }

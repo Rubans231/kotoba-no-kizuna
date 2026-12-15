@@ -22,7 +22,10 @@ export interface ChatSlice {
   setAnnotations: (annotations: Annotation[]) => void;
   addAnnotation: (annotation: Annotation) => void;
   drafts: Record<string, string>;
-  setDraft: (conversationId: string, text: string) => void;
+  /** Drafts with words from the microphone in them. */
+  spokenDrafts: Record<string, boolean>;
+  /** `spoken`: the text came from the microphone. Once it did, the draft stays spoken until it is empty. */
+  setDraft: (conversationId: string, text: string, spoken?: boolean) => void;
   /** What the next message replies to. */
   quotes: Record<string, Quote | null>;
   setQuote: (conversationId: string, quote: Quote | null) => void;
@@ -50,7 +53,9 @@ export const createChatSlice: StateCreator<ChatSlice> = (set) => ({
   setAnnotations: (annotations) => set({ annotations }),
   addAnnotation: (annotation) => set((s) => ({ annotations: [...s.annotations, annotation] })),
   drafts: {},
-  setDraft: (id, text) => set((s) => ({ drafts: { ...s.drafts, [id]: text } })),
+  spokenDrafts: {},
+  setDraft: (id, text, spoken = false) =>
+    set((s) => ({ drafts: { ...s.drafts, [id]: text }, spokenDrafts: { ...s.spokenDrafts, [id]: Boolean(text) && (spoken || Boolean(s.spokenDrafts[id])) } })),
   quotes: {},
   setQuote: (id, quote) => set((s) => ({ quotes: { ...s.quotes, [id]: quote } })),
   activity: {},
