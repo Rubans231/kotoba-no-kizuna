@@ -1,11 +1,13 @@
-//! Speech recognition, from a local server with OpenAI's transcription API.
+//! Speech recognition, from a local server with OpenAI's transcription API:
+//! speech.cpp running Qwen3-ASR, which tells Japanese and English apart by
+//! itself, also within one utterance.
 
 use crate::engines::{self, Engine, Urgency};
 use crate::microphone;
 use std::time::Duration;
 
 pub fn base_url() -> String {
-    std::env::var("HEARING_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8191".to_string())
+    std::env::var("HEARING_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8196".to_string())
 }
 
 /// What recognition models write when there was only noise: the ends of the
@@ -54,11 +56,8 @@ pub async fn transcribe(samples: &[f32], language: &str) -> Result<String, Strin
         .file_name("speech.wav")
         .mime_str("audio/wav")
         .map_err(|e| e.to_string())?;
-    let mut form = reqwest::multipart::Form::new()
-        .part("file", file)
-        .text("model", "local")
-        .text("response_format", "json")
-        .text("temperature", "0");
+    // speech.cpp refuses fields it doesn't know, such as `temperature`.
+    let mut form = reqwest::multipart::Form::new().part("file", file).text("response_format", "json");
     if !language.trim().is_empty() {
         form = form.text("language", language.trim().to_string());
     }
@@ -98,5 +97,30 @@ mod tests {
     fn keeps_what_was_said() {
         assert_eq!(clean(" 今日は何を勉強する？ "), "今日は何を勉強する？");
         assert_eq!(clean("Thank you, Rin. What does 猫 mean?"), "Thank you, Rin. What does 猫 mean?");
+    }
+
+    /// Speaks sentences with the voice server and recognizes them again, through
+    /// the same resampling as the microphone. With both servers running:
+    ///   cargo test live_hearing -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore = "needs the voice and speech recognition servers"]
+    async fn live_hearing() {
+        use rodio::Source;
+        for (text, language, expected) in [("今日は何を勉強しようか。", "ja", "勉強"), ("What does this word mean?", "en", "word")] {
+            let line = crate::ai::voice::Line { text: text.into(), speaker: "ono_anna".into(), language: language.into(), delivery: String::new(), seed: 1 };
+            let wav = crate::ai::voice::speak(&line).await.unwrap();
+            let sound = rodio::Decoder::new_wav(std::io::Cursor::new(wav)).unwrap();
+            let (rate, channels) = (sound.sample_rate().get(), sound.channels().get() as usize);
+            let samples: Vec<f32> = sound.collect();
+            let mut resampler = microphone::Resampler::new(rate, microphone::RATE);
+            let mut speech = Vec::new();
+            for frame in samples.chunks(channels) {
+                resampler.push(frame.iter().sum::<f32>() / channels as f32, |s| speech.push(s));
+            }
+            let begin = std::time::Instant::now();
+            let heard = transcribe(&speech, "").await.unwrap();
+            println!("{text} -> {heard} ({:.2?} for {:.1} s of speech)", begin.elapsed(), speech.len() as f32 / microphone::RATE as f32);
+            assert!(heard.contains(expected), "{heard}");
+        }
     }
 }

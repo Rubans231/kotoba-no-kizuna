@@ -40,6 +40,7 @@ pub fn voice_dir(data_dir: &Path) -> PathBuf {
 }
 
 const VOICE_MODEL: &str = "Qwen3-TTS-12Hz-1.7B-CustomVoice-Q6_K.gguf";
+const HEARING_MODEL: &str = "Qwen3-ASR-0.6B-Q8_0.gguf";
 
 /// Where an engine says whether it is ready, also if it runs elsewhere.
 pub fn health_url(engine: Engine) -> String {
@@ -63,7 +64,7 @@ pub fn spec(engine: Engine, data_dir: &Path) -> Result<Spec, String> {
         Engine::Llm => llm(log),
         Engine::Comfy => comfyui(log),
         Engine::Voice => voice(&voice_dir(data_dir), log),
-        Engine::Hearing => hearing(log),
+        Engine::Hearing => hearing(&voice_dir(data_dir), log),
     }
 }
 
@@ -117,15 +118,17 @@ fn comfyui(log: PathBuf) -> Result<Spec, String> {
     })
 }
 
-fn voice(dir: &Path, log: PathBuf) -> Result<Spec, String> {
-    let port = local_port(&ai::voice::base_url())?;
-    let missing = |what: &Path| format!("{} doesn't exist. Run scripts/install-voice.sh to install the voices.", what.display());
-    let program = setting("SPEECH_BIN").map(PathBuf::from).unwrap_or_else(|| dir.join(if cfg!(windows) { "speech.exe" } else { "speech" }));
-    // A file rather than a model's name: for a name, the program would go online to fetch it.
-    let model = setting("VOICE_MODEL").map(PathBuf::from).unwrap_or_else(|| dir.join(VOICE_MODEL));
+/// speech.cpp, which both speaks and recognizes speech.
+fn speech_program(dir: &Path) -> PathBuf {
+    setting("SPEECH_BIN").map(PathBuf::from).unwrap_or_else(|| dir.join(if cfg!(windows) { "speech.exe" } else { "speech" }))
+}
+
+/// `speech serve` with one model, which decides what the server does.
+fn speech_server(program: PathBuf, model: PathBuf, port: u16, log: PathBuf) -> Result<Spec, String> {
     if let Some(path) = [&program, &model].into_iter().find(|path| !path.exists()) {
-        return Err(missing(path));
+        return Err(format!("{} doesn't exist. Run scripts/install-voice.sh to install it.", path.display()));
     }
+    // A file rather than a model's name: for a name, the program would go online to fetch it.
     let mut args = vec!["serve".into(), model.to_string_lossy().into_owned()];
     args.extend(["--host".into(), "127.0.0.1".into(), "--port".into(), port.to_string()]);
     Ok(Spec {
@@ -139,23 +142,15 @@ fn voice(dir: &Path, log: PathBuf) -> Result<Spec, String> {
     })
 }
 
-fn hearing(log: PathBuf) -> Result<Spec, String> {
-    let port = local_port(&ai::hearing::base_url())?;
-    let model = setting("HEARING_MODEL").ok_or("Set HEARING_MODEL to a speech recognition model so that the app can start whisper-server.")?;
-    let model = existing(model.into(), "HEARING_MODEL")?;
-    let mut args = vec!["-m".into(), model.to_string_lossy().into_owned()];
-    args.extend(["--host".into(), "127.0.0.1".into(), "--port".into(), port.to_string()]);
-    // Its default is English; each request says otherwise if it knows.
-    args.extend(words("-l auto --inference-path /v1/audio/transcriptions"));
-    Ok(Spec {
-        program: setting("HEARING_SERVER").unwrap_or_else(|| "whisper-server".into()).into(),
-        args,
-        cpu_args: Some(words("--no-gpu")),
-        dir: None,
-        env: vec![],
-        memory_mb: size_mb(&model) + 300,
-        log,
-    })
+fn voice(dir: &Path, log: PathBuf) -> Result<Spec, String> {
+    let model = setting("VOICE_MODEL").map(PathBuf::from).unwrap_or_else(|| dir.join(VOICE_MODEL));
+    speech_server(speech_program(dir), model, local_port(&ai::voice::base_url())?, log)
+}
+
+/// A second speech.cpp, with Qwen3-ASR, so that each is started and stopped on its own.
+fn hearing(dir: &Path, log: PathBuf) -> Result<Spec, String> {
+    let model = setting("HEARING_MODEL").map(PathBuf::from).unwrap_or_else(|| dir.join(HEARING_MODEL));
+    speech_server(speech_program(dir), model, local_port(&ai::hearing::base_url())?, log)
 }
 
 /// Free memory of the graphics card in MB. None without NVIDIA's tools.
