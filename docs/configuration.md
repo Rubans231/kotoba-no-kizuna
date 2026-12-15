@@ -55,7 +55,7 @@ needs none of these settings. For the lean edition, or to use your own:
 - any folder or file you add there
 
 Put a `.gguf` file in one of them and it shows up. Its name tells what it is for: with
-`TTS` in it, it is a voice model; with `ASR` or `whisper`, speech recognition; anything
+`TTS` in it, it is a voice model; with `ASR`, `transcribe`, `parakeet`, `reazonspeech` or `whisper`, speech recognition; anything
 else is a language model. Image and sound projectors (`mmproj`) are left out.
 
 Without a choice, an engine runs the largest model of its kind it finds. A choice in

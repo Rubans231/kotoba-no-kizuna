@@ -77,10 +77,10 @@ The complete edition opens a setup dialog:
 
    | Preset | For | Language model | Download |
    |---|---|---|---|
-   | Low | The processor, 8 GB of RAM | Gemma 4 E2B | 4.5 GB |
-   | Medium | A graphics card with 6 to 8 GB | Gemma 4 E4B | 6.8 GB |
-   | High | 12 GB | Gemma 4 12B, and character art | 10.5 GB + 15 GB |
-   | Ultra | 16 GB or more | Gemma 4 26B-A4B, and character art | 19 GB + 15 GB |
+   | Low | The processor, 8 GB of RAM | Gemma 4 E2B | 4.2 GB |
+   | Medium | A graphics card with 6 to 8 GB | Gemma 4 E4B | 7.1 GB |
+   | High | 12 GB | Gemma 4 12B, and character art | 10 GB + 15 GB |
+   | Ultra | 16 GB or more | Gemma 4 26B-A4B, and character art | 18 GB + 15 GB |
 
    Each also has a voice model and a speech recognition model that suit it.
 3. **Download**. You can use the app meanwhile; each part works once its model is there.

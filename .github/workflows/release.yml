@@ -48,7 +48,7 @@ jobs:
           Setup: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md
 
           **complete**: the app with llama.cpp, speech.cpp and uv inside. On first start it
-          looks at your computer and downloads models that suit it (4.5 to 19 GB).
+          looks at your computer and downloads models that suit it (4 to 18 GB).
           **lean**: the app alone, for model servers you run yourself.
 
           | System | File |

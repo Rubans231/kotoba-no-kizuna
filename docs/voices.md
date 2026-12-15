@@ -10,12 +10,12 @@ Everything is made and recognized on your computer.
 ./scripts/install-voice.sh
 ```
 
-It downloads 2.8 GB into the [data folder](configuration.md#file-locations):
+It downloads 3.2 GB into the [data folder](configuration.md#file-locations):
 
 | | What | Licence |
 |---|---|---|
 | Voices | [Qwen3-TTS 1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice), 6-bit | Apache-2.0 |
-| Speech recognition | [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), 8-bit | Apache-2.0 |
+| Speech recognition | [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), 4-bit | Apache-2.0 |
 | Program | [speech.cpp](https://github.com/nyosegawa/speech.cpp) 0.18.1 | MIT |
 
 All are pinned to a version and checked against their SHA-256. Restart the app afterwards.
@@ -46,16 +46,39 @@ Two buttons next to **Send**, once speech recognition is installed:
 | Microphone | Speak, press it again, and what you said lands in the message box to check or change |
 | Waves | A conversation: what you say is sent when you pause, and the answers are spoken. Press it again, or Escape, to end it |
 
-Speak Japanese, English or both: recognition tells them apart, also within one sentence. If
-it mistakes a short phrase for another language, set the language you speak in
-**Settings > Voices**.
+Speak Japanese, English or one after the other. Each message is recognized in the language
+you speak; set it in **Settings > Voices** if you only speak one.
 
-While a companion speaks, the conversation doesn't listen, so that it doesn't hear her
-through your speakers. Wait for her to finish, or use headphones.
+A Japanese word in the middle of an English sentence ("How do you say library?
+としょかん?") is the hard case: every model tried spells it in Latin letters or hears a
+similar English word. The companion is told that the message was spoken, and reads it as
+what you most likely said, knowing the conversation.
 
-Recognition is a second speech.cpp server with its own model, started and stopped like
-the others. It needs about 1 GB of memory, and is quick enough on the processor alone:
-about half a second for a sentence.
+### Interrupting
+
+With speakers, the conversation doesn't listen while a companion talks, or the microphone
+would hear her. With **headphones**, turn on **I use headphones** in Settings > Voices, or
+the switch next to the status while you talk: she keeps listening, and stops as soon as you
+talk over her for a moment, as in a real conversation.
+
+### Models
+
+Recognition is a second speech.cpp server, started and stopped like the others, and always
+on the processor, so it never takes memory on the graphics card. Measured on 18 clips of
+native and English-accented Japanese, English and both mixed, on the processor:
+
+| Model | Wrong characters | Learner's Japanese | Time for a sentence |
+|---|---|---|---|
+| Cohere Transcribe 2.0, 1.2 GB (Medium and up) | 14% | 12% | 0.23 s |
+| Cohere Transcribe 2.0 nano, 0.4 GB (Low) | 17% | 21% | 0.09 s |
+| Qwen3-ASR 1.7B | 15% | 21% | 0.68 s |
+| Qwen3-ASR 0.6B | 16% | 21% | 0.36 s |
+
+Cohere Transcribe knows 14 languages: Arabic, Chinese, Dutch, English, French, German,
+Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. For a subject
+in another language, choose Qwen3-ASR in Settings > Models, which knows 30. Qwen3-ASR
+sometimes takes a short Japanese phrase for Chinese; the app then recognizes it again in
+the lesson's language.
 
 ## How it sounds
 
@@ -69,6 +92,10 @@ Three things decide it:
    such as "delighted, almost laughing".
 
 The first sentence is spoken as soon as it is ready, while the next ones are made.
+
+The voice model sometimes babbles, says a sentence twice or draws a word out: about one
+line in eight when measured. Each line therefore has a time limit from its length, and a
+line that runs over is made again, differently, up to three times.
 
 ## Another server
 
