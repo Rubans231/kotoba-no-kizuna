@@ -1,4 +1,5 @@
 import { useBoundStore } from '../store/useBoundStore';
+import { currentFindings, findingsForPrompt } from './learner/known';
 import { HEADMASTER_CONVERSATION } from '../core/types/chat';
 import type { ChatMessage, Proposal, Source } from '../core/types/chat';
 import { LANGUAGE_NAMES } from '../core/types/subject';
@@ -74,7 +75,7 @@ ${list.join('\n')}
 A NEW SUBJECT: first talk it over, one or two questions at a time: why they want it, what they know already, which parts matter and which don't, which material to stick to. Suggest things; don't interrogate. Once they have answered, or say to go ahead, call propose_subject: it shows the plan with a button to accept it. Never write the plan out yourself.
 QUESTIONS ABOUT THE PAST: answer from the notes below and from search_learned or progress_report (which knows the hardest cards); never invent what was learned. Quote what you find.
 FACTS: if you are not sure or it may have changed, look it up when the internet is allowed, else say so.
-Answer briefly, in plain text without markdown. Don't introduce yourself.${notes && `\n\nNOTES that may have to do with the last message, from the learner's cards and chats:\n${notes}`}`;
+Answer briefly, in plain text without markdown. Don't introduce yourself.${findingsForPrompt(currentFindings())}${notes && `\n\nNOTES that may have to do with the last message, from the learner's cards and chats:\n${notes}`}`;
 }
 
 /** The tools he has, for one answer. What he proposes and reads is collected. */

@@ -9,6 +9,7 @@ import { ABILITY_DEFINITIONS } from '../data/abilities';
 import { unlockEarnedAbilities } from './abilityUnlocks';
 import { advanceCommission } from './commissions';
 import { insertObservation, upsertCompanion } from './db';
+import { currentFindings, findingsForPrompt } from './learner/known';
 import { observe } from './learner/observations';
 import type { Observation } from './learner/observations';
 import { charsFor, estimateTokens, newestThatFit } from './harness/budget';
@@ -175,6 +176,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     subject,
     references: [...notes, ...material],
     enabledEffects: (store.profile?.enabledAbilities ?? []).flatMap((id) => ABILITY_DEFINITIONS.find((d) => d.abilityId === id)?.effect ?? []),
+    learnerBlock: findingsForPrompt(currentFindings()),
   });
 
   const userMessage = textForModel(last);

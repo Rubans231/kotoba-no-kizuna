@@ -46,6 +46,8 @@ export interface PromptContext {
   references: { title: string; text: string }[];
   /** Effects of currently-toggled-on global ability passives (see data/abilities.ts). Applies regardless of which companion unlocked them. */
   enabledEffects: AbilityEffect[];
+  /** What is known with confidence about how the player learns, already worded for the prompt (src/lib/learner/known.ts). */
+  learnerBlock: string;
 }
 
 export interface VocabIntroduced {
@@ -172,7 +174,7 @@ WAY OF SPEAKING: keep the character of this, but not the Japanese: ${persona.spe
 You know ${subject.name} well. Stay in character, but the facts come first: if you are not sure, say so.
 Let the relationship shape your tone without mentioning it (0-100): trust ${stats.trust}, comfort ${stats.comfort}, friendship ${stats.friendship}, affection ${stats.affection}.
 
-LEVEL: ${subject.level || 'beginner'}.${known}${subjectBlock(ctx)}
+LEVEL: ${subject.level || 'beginner'}.${known}${subjectBlock(ctx)}${ctx.learnerBlock}
 
 ONE TURN: teach one idea, in 2 to 6 sentences, then let the player respond, often with a question that makes them use it. Correct mistakes kindly and say what was right about them.
 
@@ -233,7 +235,7 @@ LEARNER LEVEL: The player is roughly ${ctx.subject.level || 'a beginner'}. ${voc
 
 TEACHING DEPTH: ${teachingDepthInstruction(persona.rarity, forceDeep)}${abilitiesBlock}
 
-LANGUAGE RULE: "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}
+LANGUAGE RULE: "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${ctx.learnerBlock}
 
 RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape:
 {
