@@ -102,8 +102,10 @@ impl Default for Config {
 
 struct Slot {
     child: Option<Child>,
-    /// Started while training had the card.
+    /// Started on the processor: while training had the card, or because it was full.
     on_cpu: bool,
+    /// When it last failed to start on the card for lack of memory.
+    card_full_at: Option<Instant>,
     state: State,
     leases: u32,
     last_used: Instant,
@@ -160,6 +162,8 @@ const CONVERSATION_PAUSE: Duration = Duration::from_secs(180);
 const BACKGROUND_WAIT: Duration = Duration::from_secs(4 * 3600);
 /// The longest render, and a bit.
 const FOREGROUND_WAIT: Duration = Duration::from_secs(330);
+/// After the card was too full for an engine, how long it stays on the processor before trying again.
+const CARD_RETRY: Duration = Duration::from_secs(600);
 /// How long an engine may be too busy to answer before it counts as stuck.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -186,7 +190,7 @@ impl Manager {
         card_is_taken: impl Fn() -> bool + Send + Sync + 'static,
         on_change: impl Fn(Vec<Status>) + Send + Sync + 'static,
     ) -> Arc<Self> {
-        let slot = || Slot { child: None, on_cpu: false, state: State::Stopped, leases: 0, last_used: Instant::now(), measured_mb: None };
+        let slot = || Slot { child: None, on_cpu: false, card_full_at: None, state: State::Stopped, leases: 0, last_used: Instant::now(), measured_mb: None };
         Arc::new(Manager {
             inner: Mutex::new(Inner { slots: ALL.into_iter().map(|e| (e, slot())).collect(), config: Config::default() }),
             starting: tokio::sync::Mutex::new(()),
@@ -285,7 +289,8 @@ impl Manager {
                 let (ours, alone, slow_for_no_reason) = {
                     let inner = self.lock();
                     let slot = &inner.slots[&engine];
-                    (slot.child.is_some(), slot.leases == 1, slot.on_cpu && slot.leases == 1 && !(self.card_is_taken)())
+                    let card_was_full = slot.card_full_at.is_some_and(|at| at.elapsed() < CARD_RETRY);
+                    (slot.child.is_some(), slot.leases == 1, slot.on_cpu && slot.leases == 1 && !(self.card_is_taken)() && !card_was_full)
                 };
                 silent_since = (health == Health::NotYet).then(|| silent_since.unwrap_or_else(Instant::now));
                 let stuck = silent_since.is_some_and(|since| since.elapsed() > PATIENCE);
@@ -306,7 +311,15 @@ impl Manager {
                         match self.make_room(engine, &spec, urgency).await {
                             Room::Wait => {}
                             room => {
-                                self.start(engine, &spec, matches!(room, Room::CpuOnly)).await?;
+                                let cpu_only = matches!(room, Room::CpuOnly);
+                                match self.start(engine, &spec, cpu_only).await {
+                                    // The card is full with something that isn't ours: the processor will do.
+                                    Err(_) if !cpu_only && spec.cpu_args.is_some() && ran_out_of_memory(&spec.log) => {
+                                        self.lock().slots.get_mut(&engine).expect("every engine has a slot").card_full_at = Some(Instant::now());
+                                        self.start(engine, &spec, true).await?;
+                                    }
+                                    started => started?,
+                                }
                                 return Ok(lease);
                             }
                         }
@@ -486,6 +499,12 @@ fn open_log(path: &PathBuf) -> Result<(File, File), String> {
     let out = File::create(path).map_err(failed)?;
     let err = out.try_clone().map_err(failed)?;
     Ok((out, err))
+}
+
+/// Whether the engine's log says the graphics card had no room for it.
+fn ran_out_of_memory(log: &PathBuf) -> bool {
+    let text = String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).to_lowercase();
+    ["out_of_memory", "out of memory", "outofdevicememory", "failed to allocate"].iter().any(|sign| text.contains(sign))
 }
 
 fn log_tail(path: &PathBuf) -> String {
@@ -792,6 +811,29 @@ mod tests {
         let error = manager.acquire(Engine::Llm, Urgency::Now).await.err().unwrap();
         assert!(error.contains("stopped while starting") && error.contains("no such model"), "{error}");
         assert_eq!(manager.lock().slots[&Engine::Llm].leases, 0);
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn falls_back_to_the_processor_when_the_card_is_full() {
+        let s = setup([1, 1, 1, 1]);
+        let port = s.ports[&Engine::Voice];
+        // Out of memory on the card; fine with --cpu, which comes last.
+        let script = "import sys, http.server, socketserver\n\
+if sys.argv[-1] != '--cpu':\n    print('speech: out_of_memory: cannot allocate the weights', flush=True); sys.exit(1)\n\
+socketserver.TCPServer(('127.0.0.1', int(sys.argv[1])), http.server.SimpleHTTPRequestHandler).serve_forever()";
+        let mut spec = s.specs[&Engine::Voice].clone();
+        spec.args = vec!["-c".into(), script.into(), port.to_string()];
+        spec.cpu_args = Some(vec!["--cpu".into()]);
+        let manager = Manager::new(move |_| Ok(spec.clone()), move |_| format!("http://127.0.0.1:{port}/"), || Some(CARD_MB), || false, |_| {});
+        manager.configure(Config { manage: true, ..Config::default() });
+        drop(manager.acquire(Engine::Voice, Urgency::Now).await.unwrap());
+        assert_eq!(manager.status().iter().find(|st| st.engine == Engine::Voice).unwrap().state, State::Running);
+        assert!(manager.lock().slots[&Engine::Voice].on_cpu);
+        // And it stays there, instead of failing on the card again for every line.
+        drop(manager.acquire(Engine::Voice, Urgency::Now).await.unwrap());
+        assert!(manager.lock().slots[&Engine::Voice].on_cpu);
+        manager.stop_all();
         s.finish();
     }
 
