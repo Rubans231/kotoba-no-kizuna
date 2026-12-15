@@ -16,13 +16,13 @@ export const SPEAKERS: { id: string; name: string; description: string }[] = [
 
 export const HEADMASTER_VOICE = 'headmaster';
 
-/** Who speaks how, unless the player chose otherwise. By character ID. */
+/** Who speaks how, unless the player chose otherwise. By character ID. Pace isn't part of it: it depends on the conversation (src/lib/voice/speech.ts). */
 export const BUILT_IN_VOICES: Record<string, Voice> = {
-  aoi_grammar: { speaker: 'serena', style: 'Calm, precise and quietly warm, at an unhurried pace, like a kind teacher over tea.' },
-  rin_slang: { speaker: 'ono_anna', style: 'Loud, cheeky and full of energy, fast, like a big sister who is teasing.' },
+  aoi_grammar: { speaker: 'serena', style: 'Calm, precise and quietly warm, like a kind teacher over tea.' },
+  rin_slang: { speaker: 'ono_anna', style: 'Loud, cheeky and full of energy, like a big sister who is teasing.' },
   yui_kanji: { speaker: 'vivian', style: 'Cool and dry, a little low, with dramatic pauses, like a detective revealing a clue.' },
   sora_news: { speaker: 'sohee', style: 'Bright, clear and cheerful, like a popular presenter greeting the audience.' },
-  [HEADMASTER_VOICE]: { speaker: 'uncle_fu', style: 'Warm, calm and slow, with dry humour, like an old headmaster by the fire.' },
+  [HEADMASTER_VOICE]: { speaker: 'uncle_fu', style: 'Warm and calm, with dry humour, like an old headmaster by the fire.' },
 };
 
 /** For companions from the Random banner. */
@@ -31,11 +31,11 @@ export const ARCHETYPE_VOICES: Record<TeachingArchetype, Voice> = {
   big_sister: { speaker: 'ono_anna', style: 'Casual, affectionate and energetic.' },
   detective: { speaker: 'vivian', style: 'Cool and dry, with dramatic pauses.' },
   idol: { speaker: 'sohee', style: 'Bright and cheerful, like on a stage.' },
-  historian: { speaker: 'serena', style: 'Soft and slow, like someone telling an old story.' },
+  historian: { speaker: 'serena', style: 'Soft, like someone telling an old story.' },
 };
 
 /** For flashcards, where pronunciation is what counts. */
 const NATIVE_SPEAKERS: Record<string, string> = { ja: 'ono_anna', zh: 'serena', ko: 'sohee' };
 export function cardVoice(language: string): Voice {
-  return { speaker: NATIVE_SPEAKERS[language] ?? 'ryan', style: 'Clearly and naturally, at a calm pace.' };
+  return { speaker: NATIVE_SPEAKERS[language] ?? 'ryan', style: 'Clearly and naturally.' };
 }

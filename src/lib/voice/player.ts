@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { SpokenLine, Voice } from '../../core/types/voice';
 import { notify } from '../notify';
-import { splitForSpeech, spokenLanguage } from './speech';
+import { directions, splitForSpeech, spokenLanguage } from './speech';
 
 /** Fixed, so that a character sounds the same every time. */
 const SEED = 20;
@@ -33,7 +33,7 @@ export async function speak({ id, text, voice, language, delivery = '' }: Speech
       text: part,
       speaker: voice.speaker,
       language: spokenLanguage(part, language),
-      delivery: [voice.style, delivery].map((words) => words.trim()).filter(Boolean).join(' '),
+      delivery: directions(voice.style, delivery, language),
       seed: SEED,
     }),
   );

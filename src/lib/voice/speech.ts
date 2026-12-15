@@ -1,3 +1,25 @@
+/** For a learner: slower than in a normal conversation, so that every word can be heard. */
+export const LESSON_PACE = 'A little slower than usual, with every word clear, for someone learning the language.';
+export const NATURAL_PACE = 'At a natural, conversational pace.';
+
+/** Without the parts of a direction that slow the speech down. */
+function withoutSlowness(delivery: string): string {
+  return delivery
+    .split(/[,;]/)
+    .map((part) => part.trim())
+    .filter((part) => part && !/\b(slow(ly|er)?|unhurried|leisurely|drawn[- ]out)\b/i.test(part))
+    .join(', ');
+}
+
+/**
+ * How a line is to be said: the character's manner, the moment's, and a pace
+ * that suits the conversation. Only a language lesson is slower than normal.
+ */
+export function directions(style: string, delivery: string, lessonLanguage: string): string {
+  const moment = lessonLanguage ? delivery.trim() : withoutSlowness(delivery);
+  return [style.trim(), moment, lessonLanguage ? LESSON_PACE : NATURAL_PACE].filter(Boolean).join(' ');
+}
+
 /** What the model can be told to speak. */
 const LANGUAGES = ['de', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'zh'];
 const SCRIPTS: [string, RegExp][] = [

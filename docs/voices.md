@@ -90,6 +90,9 @@ Three things decide it:
    like in Settings.
 3. **The moment.** With each reply, the companion writes a direction for how it is said,
    such as "delighted, almost laughing".
+4. **The conversation.** In a language lesson, and for cards, speech is a little slower and
+   every word clear. Anywhere else it is at a natural pace, also when the moment asks for
+   slow.
 
 The first sentence is spoken as soon as it is ready, while the next ones are made.
 

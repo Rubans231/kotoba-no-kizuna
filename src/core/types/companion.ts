@@ -134,7 +134,7 @@ function subjectBlock({ subject, references }: PromptContext): string {
   ].join('');
 }
 
-const DELIVERY_EXAMPLES = "'delighted, almost laughing' or 'gentle and slow, reassuring'";
+const DELIVERY_EXAMPLES = "'delighted, almost laughing' or 'gentle and reassuring'";
 
 const REPLY_SHAPE = `{"speech": "", "delivery": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}}`;
 

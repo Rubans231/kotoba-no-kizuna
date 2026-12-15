@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { splitForSpeech, spokenLanguage, withoutDecoration } from './speech';
+import { LESSON_PACE, NATURAL_PACE, directions, splitForSpeech, spokenLanguage, withoutDecoration } from './speech';
+
+describe('directions', () => {
+  it('speaks at a natural pace outside a language lesson, also when the moment asks for slow', () => {
+    expect(directions('Warm and calm.', 'gentle and slow, reassuring', '')).toBe(`Warm and calm. reassuring ${NATURAL_PACE}`);
+    expect(directions('Warm and calm.', 'slowly', '')).toBe(`Warm and calm. ${NATURAL_PACE}`);
+  });
+  it('is slower and clear in a language lesson, keeping the moment as it is', () => {
+    expect(directions('Cheeky.', 'gentle and slow', 'ja')).toBe(`Cheeky. gentle and slow ${LESSON_PACE}`);
+    expect(directions('', '', 'ja')).toBe(LESSON_PACE);
+  });
+});
 
 describe('spokenLanguage', () => {
   it('goes by the script first', () => {
