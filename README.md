@@ -10,6 +10,7 @@ companions. It runs entirely on your machine, against your own local model.
 - **Plan** any subject with the headmaster, and learn it from your own material
 - **Generate** cards from your own notes
 - **Collect** companions through gacha, or have the model invent new ones
+- **Shop** for gifts and study boosts that change every day, and a companion of the month
 - **Bond** with them to unlock better teaching
 - **Talk** to them by voice: they answer aloud, and hear what you say
 - **Draw** new companions with a local ComfyUI (optional)
@@ -59,6 +60,7 @@ Ollama needs three settings:
 - [Companions](docs/companions.md)
 - [Abilities](docs/abilities.md)
 - [Banners and currency](docs/banners.md)
+- [Shop](docs/shop.md)
 - [Daily commissions](docs/commissions.md)
 - [Character art](docs/art-and-lora.md)
 - [Voices](docs/voices.md)
@@ -78,7 +80,6 @@ by the Electronic Dictionary Research and Development Group, under CC BY-SA 4.0.
 
 ## Planned
 
-- Shop with daily and weekly rotation
 - Seasonal events and outfits
 - Companion expressions and animation
 - Desktop overlay with OCR and clipboard translation

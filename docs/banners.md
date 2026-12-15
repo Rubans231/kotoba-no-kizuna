@@ -4,8 +4,8 @@ A new profile starts with 300 gems and 60 shards.
 
 | Currency | Spent on | Earned from |
 |---|---|---|
-| Gems | Standard Summon | [Commissions](commissions.md), duplicate refunds |
-| Shards | Random banner | Every [Standard Summon](#standard-summon) pull |
+| Gems | Standard Summon, the [Shop](shop.md) | [Commissions](commissions.md), duplicate refunds, the Shop |
+| Shards | Random banner, the Shop | Every [Standard Summon](#standard-summon) pull, the Shop |
 
 ## Standard Summon
 
