@@ -32,3 +32,7 @@ review in the [Studio](art-and-lora.md#studio). Configured in
 | Chance of a companion | 1 in 6 |
 | Rarity when successful | ★3 68%, ★4 25%, ★5 7% |
 | Limit | 12 generated companions. Discard or wager one to make room; they stay in the [Archive](art-and-lora.md#archive) |
+
+A hit joins at once: at every start, and after every hit, the app has the language model
+make two ★3 companions, one ★4 and one ★5 ahead, while you aren't chatting. If none of
+the rarity is waiting, she is made on the spot, which takes a minute.
