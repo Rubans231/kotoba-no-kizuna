@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import { followEvent } from '../backendEvents';
+import { HEADMASTER_CONVERSATION } from '../../core/types/chat';
 import type { HearingEvent, ListenMode } from '../../core/types/hearing';
 import { sendDraft } from '../chat';
 import { notify } from '../notify';
@@ -15,13 +16,16 @@ export function followHearing(): Promise<void> {
 }
 
 export async function startListening(conversationId: string, mode: ListenMode): Promise<void> {
-  const { setListening, settings } = useBoundStore.getState();
+  const { setListening, settings, subjects } = useBoundStore.getState();
+  // What the player speaks besides English: the language of the lesson.
+  const subjectId = conversationId === HEADMASTER_CONVERSATION ? null : conversationId.split(':')[0];
+  const lessonLanguage = subjects.find((s) => s.id === subjectId)?.language ?? '';
   // The microphone would hear it.
   stopSpeaking();
   target = { conversationId, mode };
   setListening({ conversationId, mode, state: 'listening' });
   try {
-    await invoke('start_listening', { mode, language: settings.voice.inputLanguage });
+    await invoke('start_listening', { mode, language: settings.voice.inputLanguage, lessonLanguage });
   } catch (err) {
     setListening(null);
     notify({ id: 'hearing', kind: 'error', title: "Couldn't listen", text: err instanceof Error ? err.message : String(err) });

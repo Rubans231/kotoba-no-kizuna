@@ -160,9 +160,10 @@ enum HearingEvent {
 }
 
 /// Listens until `finish_listening` or `cancel_listening`, and reports what is
-/// said as `hearing` events. `language` is a hint like "ja", or empty.
+/// said as `hearing` events. `language`: what the player speaks, like "ja", or
+/// empty to recognize it each time. `lesson_language`: the subject's, or empty.
 #[tauri::command]
-async fn start_listening(app: tauri::AppHandle, mode: microphone::Mode, language: String) -> Result<(), String> {
+async fn start_listening(app: tauri::AppHandle, mode: microphone::Mode, language: String, lesson_language: String) -> Result<(), String> {
     // Loads the model while the player speaks.
     tauri::async_runtime::spawn(engines::acquire(engines::Engine::Hearing, engines::Urgency::Now));
     let emit = move |event: HearingEvent| {
@@ -175,9 +176,10 @@ async fn start_listening(app: tauri::AppHandle, mode: microphone::Mode, language
         microphone::Event::Ended(problem) => emit(HearingEvent::Ended { problem }),
         microphone::Event::Utterance(samples) => {
             emit(HearingEvent::Transcribing);
-            let (emit, language) = (emit.clone(), language.clone());
+            let (emit, language, lesson) = (emit.clone(), language.clone(), lesson_language.clone());
             tauri::async_runtime::spawn(async move {
-                emit(match ai::hearing::transcribe(&samples, &language).await {
+                let languages = ai::hearing::Languages { spoken: &language, lesson: &lesson };
+                emit(match ai::hearing::transcribe(&samples, languages).await {
                     Ok(text) if text.is_empty() => HearingEvent::Nothing,
                     Ok(text) => HearingEvent::Heard { text },
                     Err(message) => HearingEvent::Error { message },

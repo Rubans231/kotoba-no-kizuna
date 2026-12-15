@@ -45,19 +45,50 @@ pub fn clean(text: &str) -> String {
     }
 }
 
-/// What was said. `language` is a hint like "ja"; empty to let the model tell.
-pub async fn transcribe(samples: &[f32], language: &str) -> Result<String, String> {
+/// What the player may speak.
+#[derive(Clone, Copy, Default)]
+pub struct Languages<'a> {
+    /// Chosen in Settings, like "ja": recognition is told it. Empty: it finds out itself.
+    pub spoken: &'a str,
+    /// The lesson's language, like "ja", spoken besides English. Empty outside a language.
+    pub lesson: &'a str,
+}
+
+/// The language to recognize again in, when the model heard one the player
+/// doesn't speak: Qwen3-ASR takes a short はい for Chinese. Models that don't
+/// say what they heard (Cohere Transcribe) are taken at their word.
+fn retry_in<'a>(heard: Option<&str>, languages: Languages<'a>) -> Option<&'a str> {
+    let unexpected = heard.is_some_and(|heard| heard != "en" && heard != languages.lesson);
+    (unexpected && languages.spoken.is_empty() && !languages.lesson.is_empty()).then_some(languages.lesson)
+}
+
+/// What was said, without what was only noise.
+pub async fn transcribe(samples: &[f32], languages: Languages<'_>) -> Result<String, String> {
     // One at a time, so that what was said first arrives first.
     static IN_ORDER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _turn = IN_ORDER.lock().await;
     let _lease = engines::acquire(Engine::Hearing, Urgency::Now).await?;
+    let wav = microphone::wav(samples);
+    let mut heard = recognize(&wav, languages.spoken).await?;
+    if let Some(language) = retry_in(heard.language.as_deref(), languages) {
+        heard = recognize(&wav, language).await?;
+    }
+    Ok(clean(&heard.text))
+}
+
+struct Heard {
+    text: String,
+    language: Option<String>,
+}
+
+async fn recognize(wav: &[u8], language: &str) -> Result<Heard, String> {
     let url = format!("{}/v1/audio/transcriptions", base_url().trim().trim_end_matches('/').trim_end_matches("/v1"));
-    let file = reqwest::multipart::Part::bytes(microphone::wav(samples))
+    let file = reqwest::multipart::Part::bytes(wav.to_vec())
         .file_name("speech.wav")
         .mime_str("audio/wav")
         .map_err(|e| e.to_string())?;
-    // speech.cpp refuses fields it doesn't know, such as `temperature`.
-    let mut form = reqwest::multipart::Form::new().part("file", file).text("response_format", "json");
+    // verbose_json says which language was heard. speech.cpp refuses fields it doesn't know, such as `temperature`.
+    let mut form = reqwest::multipart::Form::new().part("file", file).text("response_format", "verbose_json");
     if !language.trim().is_empty() {
         form = form.text("language", language.trim().to_string());
     }
@@ -73,11 +104,9 @@ pub async fn transcribe(samples: &[f32], language: &str) -> Result<String, Strin
     if !status.is_success() {
         return Err(format!("Speech recognition returned an error ({status}): {body}"));
     }
-    let text = serde_json::from_str::<serde_json::Value>(&body)
-        .ok()
-        .and_then(|json| json["text"].as_str().map(String::from))
-        .ok_or_else(|| format!("Speech recognition answered something unexpected: {body}"))?;
-    Ok(clean(&text))
+    let json: serde_json::Value = serde_json::from_str(&body).map_err(|_| format!("Speech recognition answered something unexpected: {body}"))?;
+    let text = json["text"].as_str().ok_or_else(|| format!("Speech recognition answered something unexpected: {body}"))?;
+    Ok(Heard { text: text.to_string(), language: json["language"].as_str().map(String::from) })
 }
 
 #[cfg(test)]
@@ -91,6 +120,17 @@ mod tests {
         assert_eq!(clean("[BLANK_AUDIO]"), "");
         assert_eq!(clean("(音楽)"), "");
         assert_eq!(clean("…"), "");
+    }
+
+    #[test]
+    fn recognizes_again_only_a_language_the_player_does_not_speak() {
+        let lesson = Languages { spoken: "", lesson: "ja" };
+        assert_eq!(retry_in(Some("zh"), lesson), Some("ja"));
+        assert_eq!(retry_in(Some("ja"), lesson), None);
+        assert_eq!(retry_in(Some("en"), lesson), None);
+        assert_eq!(retry_in(None, lesson), None, "Cohere names none");
+        assert_eq!(retry_in(Some("zh"), Languages { spoken: "ja", lesson: "ja" }), None, "already told");
+        assert_eq!(retry_in(Some("zh"), Languages { spoken: "", lesson: "" }), None, "not a language lesson");
     }
 
     #[test]
@@ -118,7 +158,7 @@ mod tests {
                 resampler.push(frame.iter().sum::<f32>() / channels as f32, |s| speech.push(s));
             }
             let begin = std::time::Instant::now();
-            let heard = transcribe(&speech, "").await.unwrap();
+            let heard = transcribe(&speech, Languages::default()).await.unwrap();
             println!("{text} -> {heard} ({:.2?} for {:.1} s of speech)", begin.elapsed(), speech.len() as f32 / microphone::RATE as f32);
             assert!(heard.contains(expected), "{heard}");
         }
