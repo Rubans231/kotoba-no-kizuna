@@ -20,7 +20,7 @@ dotenvy = "0.15"
 flate2 = "1"
 scraper = "0.29"
 url = "2"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 # ONNX Runtime, for SAM2 character segmentation (CPU). Pinned: 2.0 release candidates break API between versions.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
 rodio = { version = "0.23", default-features = false, features = ["playback", "recording", "wav"] }

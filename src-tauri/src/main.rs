@@ -370,6 +370,49 @@ fn cancel_comfyui_install() {
     engines::install::cancel();
 }
 
+/// Keeps a sprite given as bytes (the shipped WebP ones) as a PNG file, for
+/// expression frames to be drawn from. Returns its path.
+#[tauri::command]
+async fn store_sprite(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<String, String> {
+    let dir = data_dir(&app)?.join("generated_images").join("sprites");
+    run_blocking_value(move || ai::expressions::store_sprite(&bytes, &dir).map(|path| path.to_string_lossy().into_owned())).await?
+}
+
+/// Where the face is in a sprite, or null if none is found.
+#[tauri::command]
+async fn find_face(app: tauri::AppHandle, sprite_path: String) -> Result<Option<ai::expressions::FaceBox>, String> {
+    let work = data_dir(&app)?.join("generated_images").join("work");
+    ai::expressions::find_face(std::path::Path::new(&sprite_path), &work).await
+}
+
+/// The sprite with its face (another expression) or mouth (open, for
+/// lip-sync) redrawn. Every other pixel, and the transparency, stay.
+#[tauri::command]
+async fn draw_expression_frame(
+    app: tauri::AppHandle,
+    sprite_path: String,
+    face: ai::expressions::FaceBox,
+    region: ai::expressions::Region,
+    denoise: f32,
+    positive_prompt: String,
+    negative_prompt: String,
+    lora_name: Option<String>,
+    lora_weight: Option<f32>,
+) -> Result<String, String> {
+    let images = data_dir(&app)?.join("generated_images");
+    let frame = ai::expressions::Frame {
+        sprite: std::path::Path::new(&sprite_path),
+        face,
+        region,
+        denoise,
+        prompt: &positive_prompt,
+        negative: &negative_prompt,
+        lora: lora_name.as_deref().map(|name| ai::comfyui::LoraInjection { name, weight: lora_weight.unwrap_or(1.0) }),
+    };
+    let path = ai::expressions::draw_frame(frame, &images.join("work"), &images.join("expressions")).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// Generates one image via ComfyUI using the named workflow config. Returns
 /// the local file path of the saved PNG. `kind` selects which config in
 /// src-tauri/comfyui/configs/ to use - see src-tauri/comfyui/README.md.
@@ -433,6 +476,7 @@ async fn generate_character_image(
         mask_png,
         lora,
         size,
+        None,
         &output_dir.to_string_lossy(),
         if background { engines::Urgency::Background } else { engines::Urgency::Now },
     )
@@ -794,6 +838,9 @@ fn main() {
             cancel_download,
             install_comfyui,
             cancel_comfyui_install,
+            store_sprite,
+            find_face,
+            draw_expression_frame,
             configure_engines,
             engine_status,
             warm_up_engine,

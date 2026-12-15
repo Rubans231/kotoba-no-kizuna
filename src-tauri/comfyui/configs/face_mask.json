@@ -1,0 +1,8 @@
+{
+  "_comment": "Finds the faces in an image and returns them as a white mask on black. Used to redraw only a companion's face, or mouth, for her expression frames.",
+  "workflow_file": "face_mask.json",
+  "input_image_node_id": "21",
+  "output_node_id": "35",
+  "output_filename_node_id": "35",
+  "output_filename_field": "filename_prefix"
+}

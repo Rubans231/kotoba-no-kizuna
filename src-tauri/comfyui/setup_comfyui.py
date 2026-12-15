@@ -78,7 +78,7 @@ TRAINING_HOME = Path.home() / "comfy"
 TORCH = ["torch==2.14.1", "torchvision==0.29.1", "--index-url", "https://download.pytorch.org/whl/cu130"]
 
 # The workflows the app submits. regional and t2i_upscale are manual-only.
-APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i", "inpaint"]
+APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i", "inpaint", "face_mask"]
 
 
 def comfy(workspace: Path, *args: str) -> None:

@@ -5,6 +5,7 @@
   "negative_prompt_node_id": "25",
   "input_image_node_id": "21",
   "mask_image_node_id": "600",
+  "denoise_node_id": "50",
   "lora_tag_node_id": "26",
   "output_node_id": "35",
   "output_filename_node_id": "35",

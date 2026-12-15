@@ -36,6 +36,9 @@ pub struct WorkflowConfig {
     /// needed for workflows that should support a caller-chosen output size
     /// (banners/splash art are not the default 896x1152 portrait).
     pub width_node_id: Option<String>,
+    /// Node ID (Input Parameters) whose `denoise` says how much of the image
+    /// is redrawn; only for workflows that let the caller choose it.
+    pub denoise_node_id: Option<String>,
     /// Node ID (an `easy int`) that feeds the latent image height.
     pub height_node_id: Option<String>,
     /// Node ID (the LoraManager loader) whose `loras` list the app replaces
@@ -43,6 +46,10 @@ pub struct WorkflowConfig {
     /// trained character LoRA when one is requested. The node ignores its
     /// `text` widget at queue time (see patch_lora_list).
     pub lora_tag_node_id: Option<String>,
+    /// The output node's field for the file name: `filename` for Image Saver,
+    /// `filename_prefix` for ComfyUI's own SaveImage, which takes the folder too.
+    #[serde(default)]
+    pub output_filename_field: Option<String>,
     /// Node ID (a Save-Image-style node) whose output we should fetch. Only
     /// used to detect job completion via /history - the actual filename
     /// used to *locate* the file comes from output_filename_node_id, since
@@ -503,6 +510,7 @@ pub async fn generate_image(
     mask_png: Option<Vec<u8>>,
     lora: Option<LoraInjection<'_>>,
     size: Option<(u32, u32)>,
+    denoise: Option<f32>,
     output_dir: &str,
     urgency: Urgency,
 ) -> Result<String, String> {
@@ -558,6 +566,13 @@ pub async fn generate_image(
         }
     }
 
+    if let Some(denoise) = denoise {
+        let node_id = config.denoise_node_id.as_ref().ok_or_else(|| format!("comfyui/configs/{kind}.json doesn't declare denoise_node_id"))?;
+        if let Some(inputs) = workflow.get_mut(node_id).and_then(|n| n.get_mut("inputs")) {
+            inputs["denoise"] = json!((denoise.clamp(0.0, 1.0) * 100.0).round() / 100.0);
+        }
+    }
+
     sanitize_seed_nodes(&mut workflow);
 
     // Give the output a unique, findable name rather than trusting the
@@ -568,7 +583,11 @@ pub async fn generate_image(
         .output_filename_node_id
         .clone()
         .unwrap_or_else(|| config.output_node_id.clone());
-    patch_image_node_field(&mut workflow, &filename_node_id, "filename", &unique_marker);
+    match config.output_filename_field.as_deref() {
+        Some("filename_prefix") => patch_image_node_field(&mut workflow, &filename_node_id, "filename_prefix", &format!("kotoba_app/{unique_marker}")),
+        Some(field) => patch_image_node_field(&mut workflow, &filename_node_id, field, &unique_marker),
+        None => patch_image_node_field(&mut workflow, &filename_node_id, "filename", &unique_marker),
+    }
     if let Some(path_node_id) = &config.output_path_node_id {
         patch_image_node_field(&mut workflow, path_node_id, "path", "kotoba_app");
     }
@@ -747,7 +766,7 @@ mod tests {
         let kind = if references.is_empty() { "t2i_base" } else { "single_ipa" };
         let prompt = "1girl, solo, short brown hair, school uniform, upper body, standing, looking at viewer, \
                       simple background, green background, flat color";
-        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), &out, Urgency::Now)
+        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), None, &out, Urgency::Now)
             .await
             .unwrap();
         println!("rendered {image}");
