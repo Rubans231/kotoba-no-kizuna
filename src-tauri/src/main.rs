@@ -725,6 +725,12 @@ fn main() {
             sql: include_str!("../migrations/016_subjects.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 17,
+            description: "shop",
+            sql: include_str!("../migrations/017_shop.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

@@ -197,6 +197,26 @@ export async function deleteCompanion(instanceId: string): Promise<void> {
 // Daily commissions
 // ---------------------------------------------------------------------------
 
+/** Shop purchases in these periods, by "period/itemId" (src/lib/shop.ts). */
+export async function loadShopPurchases(periods: string[]): Promise<Record<string, number>> {
+  if (periods.length === 0) return {};
+  const db = await getDb();
+  const rows = await db.select<{ period: string; item_id: string; count: number }[]>(
+    `SELECT period, item_id, count FROM shop_purchases WHERE period IN (${periods.map(() => '?').join(', ')})`,
+    periods,
+  );
+  return Object.fromEntries(rows.map((r) => [`${r.period}/${r.item_id}`, r.count]));
+}
+
+export async function recordShopPurchase(period: string, itemId: string): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `INSERT INTO shop_purchases (period, item_id, count) VALUES (?, ?, 1)
+     ON CONFLICT(period, item_id) DO UPDATE SET count = count + 1`,
+    [period, itemId],
+  );
+}
+
 export async function loadCommissions(date: string): Promise<DailyCommission[]> {
   const db = await getDb();
   const rows = await db.select<any[]>('SELECT * FROM daily_commissions WHERE date = ?', [date]);
