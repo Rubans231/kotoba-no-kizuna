@@ -3,7 +3,8 @@
 //! - **Hold to talk**: everything from `start` to `finish` is one utterance.
 //! - **Conversation**: listens until stopped, and hands on each utterance when
 //!   the player pauses. What the app says itself is ignored, because the
-//!   microphone hears the speakers too.
+//!   microphone hears the speakers too. With headphones it isn't: the player
+//!   can talk over the companion, which stops her.
 //!
 //! Not in the webview: WebKitGTK refuses the microphone unless asked in ways
 //! Tauri doesn't offer, and this way it works the same on every system.
@@ -31,6 +32,8 @@ pub enum Event {
     Level(f32),
     /// The player began to speak (conversation only).
     Speaking,
+    /// The player speaks while the companion does (headphones only): she should stop.
+    Interrupt,
     /// What was said, at `RATE`, mono.
     Utterance(Vec<f32>),
     /// Nothing was said (hold to talk), or a sound was too short to be speech.
@@ -60,6 +63,28 @@ const MIN_LEVEL: f32 = 0.008;
 const ABOVE_NOISE: f32 = 3.2;
 /// Spent measuring the background before anything counts as speech.
 const CALIBRATION_FRAMES: u32 = 10;
+
+/// Speech over the companion this long stops her; less may be a cough or a click.
+const INTERRUPT_MS: u32 = 300;
+
+/// Says when the player talks over the companion: once per utterance.
+#[derive(Default)]
+pub struct Interrupter {
+    fired: bool,
+}
+
+impl Interrupter {
+    /// `voiced_ms`: of the utterance going on, if any. `playing`: the companion speaks.
+    pub fn update(&mut self, voiced_ms: Option<u32>, playing: bool) -> bool {
+        let Some(voiced_ms) = voiced_ms else {
+            self.fired = false;
+            return false;
+        };
+        let fire = playing && !self.fired && voiced_ms >= INTERRUPT_MS;
+        self.fired |= fire;
+        fire
+    }
+}
 
 #[derive(Debug, PartialEq)]
 pub enum Cut {
@@ -103,6 +128,11 @@ impl Segmenter {
         self.before.clear();
         self.loud_in_a_row = 0;
         self.speech = None;
+    }
+
+    /// How much of the utterance going on was speech, if one is.
+    pub fn voiced_ms(&self) -> Option<u32> {
+        self.speech.as_ref().map(|_| self.voiced_ms)
     }
 
     pub fn is_loud(&self, level: f32) -> bool {
@@ -227,8 +257,9 @@ fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
 }
 
 /// Starts listening, instead of what listened before. Returns once the
-/// microphone is open, or why it couldn't be.
-pub fn start(mode: Mode, on_event: impl Fn(Event) + Send + 'static) -> Result<(), String> {
+/// microphone is open, or why it couldn't be. `headphones`: the microphone
+/// doesn't hear the companion, so it listens while she speaks.
+pub fn start(mode: Mode, headphones: bool, on_event: impl Fn(Event) + Send + 'static) -> Result<(), String> {
     cancel();
     let stop = Arc::new(AtomicBool::new(false));
     let finish = Arc::new(AtomicBool::new(false));
@@ -236,7 +267,7 @@ pub fn start(mode: Mode, on_event: impl Fn(Event) + Send + 'static) -> Result<()
     let (thread_stop, thread_finish) = (stop.clone(), finish.clone());
     std::thread::Builder::new()
         .name("microphone".into())
-        .spawn(move || listen(mode, &thread_stop, &thread_finish, opened, &on_event))
+        .spawn(move || listen(mode, headphones, &thread_stop, &thread_finish, opened, &on_event))
         .map_err(|e| e.to_string())?;
     result.recv().map_err(|_| "The microphone stopped while opening.".to_string())??;
     *session() = Some(Session { stop, finish });
@@ -257,7 +288,7 @@ pub fn cancel() {
     }
 }
 
-fn listen(mode: Mode, stop: &AtomicBool, finish: &AtomicBool, opened: mpsc::Sender<Result<(), String>>, on_event: &dyn Fn(Event)) {
+fn listen(mode: Mode, headphones: bool, stop: &AtomicBool, finish: &AtomicBool, opened: mpsc::Sender<Result<(), String>>, on_event: &dyn Fn(Event)) {
     let microphone = MicrophoneBuilder::new()
         .default_device()
         .and_then(|builder| builder.default_config())
@@ -274,6 +305,7 @@ fn listen(mode: Mode, stop: &AtomicBool, finish: &AtomicBool, opened: mpsc::Send
     let channels = microphone.config().channel_count.get() as usize;
     let mut resampler = Resampler::new(microphone.config().sample_rate.get(), RATE);
     let mut segmenter = Segmenter::default();
+    let mut interrupter = Interrupter::default();
     let mut held: Vec<f32> = Vec::new();
     let mut spoke = false;
     let mut frame: Vec<f32> = Vec::with_capacity(FRAME);
@@ -315,13 +347,18 @@ fn listen(mode: Mode, stop: &AtomicBool, finish: &AtomicBool, opened: mpsc::Send
                 }
             }
             // The app's own voice, or its echo.
-            Mode::Conversation if crate::audio::voice_heard_within(400) => segmenter.reset(),
-            Mode::Conversation => match segmenter.push(&frame) {
-                Some(Cut::Started) => on_event(Event::Speaking),
-                Some(Cut::Utterance(speech)) => on_event(Event::Utterance(speech)),
-                Some(Cut::Dropped) => on_event(Event::Nothing),
-                None => {}
-            },
+            Mode::Conversation if !headphones && crate::audio::voice_heard_within(400) => segmenter.reset(),
+            Mode::Conversation => {
+                match segmenter.push(&frame) {
+                    Some(Cut::Started) => on_event(Event::Speaking),
+                    Some(Cut::Utterance(speech)) => on_event(Event::Utterance(speech)),
+                    Some(Cut::Dropped) => on_event(Event::Nothing),
+                    None => {}
+                }
+                if interrupter.update(segmenter.voiced_ms(), crate::audio::voice_heard_within(0)) {
+                    on_event(Event::Interrupt);
+                }
+            }
         }
         frame.clear();
     }
@@ -384,6 +421,25 @@ mod tests {
         let mut segmenter = Segmenter::default();
         let cuts = run(&mut segmenter, &[noise(500, 0.002), tone(MAX_UTTERANCE_MS + 1000, 0.2)].concat());
         assert!(matches!(cuts.get(1), Some(Cut::Utterance(s)) if s.len() >= ms_to_samples(MAX_UTTERANCE_MS)), "{:?}", cuts.len());
+    }
+
+    #[test]
+    fn interrupts_once_when_the_player_talks_over_her() {
+        let mut interrupter = Interrupter::default();
+            assert!(!interrupter.update(Some(240), true), "too short yet: a cough");
+        assert!(interrupter.update(Some(330), true));
+        assert!(!interrupter.update(Some(600), true), "once per utterance");
+        assert!(!interrupter.update(None, true));
+        assert!(!interrupter.update(Some(400), false), "she is silent");
+        assert!(interrupter.update(Some(420), true), "a new utterance can again");
+    }
+
+    #[test]
+    fn tells_how_much_was_speech() {
+        let mut segmenter = Segmenter::default();
+        assert_eq!(segmenter.voiced_ms(), None);
+        run(&mut segmenter, &[noise(500, 0.002), tone(600, 0.2)].concat());
+        assert!(segmenter.voiced_ms().is_some_and(|ms| (500..=600).contains(&ms)), "{:?}", segmenter.voiced_ms());
     }
 
     #[test]

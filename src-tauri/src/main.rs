@@ -152,6 +152,8 @@ async fn play_chime() -> Result<(), String> {
 enum HearingEvent {
     Level { level: f32 },
     Speaking,
+    /// The player talked over the companion, who was stopped.
+    Interrupted,
     Transcribing,
     Heard { text: String },
     Nothing,
@@ -162,8 +164,15 @@ enum HearingEvent {
 /// Listens until `finish_listening` or `cancel_listening`, and reports what is
 /// said as `hearing` events. `language`: what the player speaks, like "ja", or
 /// empty to recognize it each time. `lesson_language`: the subject's, or empty.
+/// `headphones`: listen while the companion speaks, and stop her when talked over.
 #[tauri::command]
-async fn start_listening(app: tauri::AppHandle, mode: microphone::Mode, language: String, lesson_language: String) -> Result<(), String> {
+async fn start_listening(
+    app: tauri::AppHandle,
+    mode: microphone::Mode,
+    language: String,
+    lesson_language: String,
+    headphones: bool,
+) -> Result<(), String> {
     // Loads the model while the player speaks.
     tauri::async_runtime::spawn(engines::acquire(engines::Engine::Hearing, engines::Urgency::Now));
     let emit = move |event: HearingEvent| {
@@ -172,6 +181,11 @@ async fn start_listening(app: tauri::AppHandle, mode: microphone::Mode, language
     let on_event = move |event: microphone::Event| match event {
         microphone::Event::Level(level) => emit(HearingEvent::Level { level }),
         microphone::Event::Speaking => emit(HearingEvent::Speaking),
+        microphone::Event::Interrupt => {
+            // Here rather than in the frontend, so that she stops at once.
+            audio::stop_voice();
+            emit(HearingEvent::Interrupted);
+        }
         microphone::Event::Nothing => emit(HearingEvent::Nothing),
         microphone::Event::Ended(problem) => emit(HearingEvent::Ended { problem }),
         microphone::Event::Utterance(samples) => {
@@ -187,7 +201,7 @@ async fn start_listening(app: tauri::AppHandle, mode: microphone::Mode, language
             });
         }
     };
-    run_blocking(move || microphone::start(mode, on_event)).await
+    run_blocking(move || microphone::start(mode, headphones, on_event)).await
 }
 
 /// Hold to talk: writes down what was said. Conversation: stops.
