@@ -54,6 +54,9 @@ A Japanese word in the middle of an English sentence ("How do you say library?
 similar English word. The companion is told that the message was spoken, and reads it as
 what you most likely said, knowing the conversation.
 
+Her lips follow her voice, and her face changes with each reply: see
+[Faces and lip-sync](art-and-lora.md#faces-and-lip-sync).
+
 ### Interrupting
 
 With speakers, the conversation doesn't listen while a companion talks, or the microphone

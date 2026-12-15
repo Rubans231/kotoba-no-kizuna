@@ -5,9 +5,12 @@
 For Japanese. Other subjects use a shorter prompt; see [Subjects](subjects.md).
 
 1. `buildSystemPrompt` combines the persona, relationship stats, up to 40 known
-   words, time of day and enabled [abilities](abilities.md).
+   words, time of day, enabled [abilities](abilities.md), and what is
+   [known about how you learn](learning.md).
 2. `send_chat_message` sends it to the model server. The output is constrained to
-   `{ speech, delivery, translation, vocab_introduced[], relationship_delta{} }`.
+   `{ speech, delivery, expression, translation, vocab_introduced[], relationship_delta{},
+   player_state, answer_check }`. `expression` picks her face in the chat; the last two are
+   [observations](learning.md#what-is-measured) about your message.
 3. Each taught word becomes a card in the companion's [deck](study.md). For a word you
    already have, only missing details are filled in.
 4. The relationship changes are applied.

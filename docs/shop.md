@@ -1,7 +1,8 @@
 # Shop
 
 **Shop** in the sidebar sells gifts, study boosts, currency and companions for
-[gems and shards](banners.md). Defined in `src/data/shop.ts`.
+[gems and shards](banners.md). Defined in `src/data/shop.ts`. With ComfyUI, every item gets
+a picture, made in the [background](art-and-lora.md#background-generation).
 
 ## Today
 

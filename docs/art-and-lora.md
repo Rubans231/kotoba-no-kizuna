@@ -86,6 +86,30 @@ its prompt, including replaced, rejected and discarded ones. Companions you disc
 wagered stay there too. Nothing is deleted from disk; a companion takes about 40 MB, plus
 about 1 MB for each change.
 
+## Faces and lip-sync
+
+Each companion, and the headmaster, gets frames of her sprite: her normal face with the
+mouth open, and six expressions (happy, sad, surprised, thinking, embarrassed, annoyed),
+each with the mouth closed and open. With each reply the companion picks the face she
+makes; while she writes one, she is thinking. While her voice plays, her mouth opens
+whenever the voice is louder than a whisper; a reply that isn't spoken moves her lips for a
+moment as it lands.
+
+Only her face is redrawn, with the inpaint workflow, and only the lower middle of it for an
+open mouth. The face is found with ComfyUI's face detector (`workflows/face_mask.json`).
+Her sprite's transparency is put back on each frame, so all frames have the same outline
+and switch without a jump. A new sprite gets new frames. Without ComfyUI, or if no face is
+found, she keeps her one picture.
+
+## Background generation
+
+Shop pictures, faces and lip-sync frames, and [companions made ahead](banners.md#random-banner)
+are made in the background, one at a time, and a bar in the top right shows what. Its
+button pauses it after the item being made; the pause lasts across restarts. Nothing about
+a run is remembered: each time it asks what is missing, so it continues with what wasn't
+made, also after a crash. What fails is tried again on the next start, or when you press
+continue. The code is in `src/lib/generation/`.
+
 ## LoRA training (experimental)
 
 Worth it mainly for full scenes. In a comparison on Aoi, four reference images matched her
