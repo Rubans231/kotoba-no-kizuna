@@ -41,7 +41,7 @@ export function EngineOptions() {
         label="Start and stop them as needed"
         hint="Each starts when something needs it and stops after a while without work, or when another one needs the memory. Off: the app only uses what you start yourself. It never stops something you started."
         checked={manage}
-        onChange={(checked) => changeEngineSettings({ manage: checked })}
+        onChange={(checked) => void changeEngineSettings({ manage: checked })}
       />
       {ENGINES.map(({ engine, name, use }) => {
         const status = engines[engine];
@@ -64,7 +64,7 @@ export function EngineOptions() {
                   value={idleMinutes[engine]}
                   min={1}
                   max={240}
-                  onChange={(minutes) => changeEngineSettings({ idleMinutes: { ...idleMinutes, [engine]: minutes } })}
+                  onChange={(minutes) => void changeEngineSettings({ idleMinutes: { ...idleMinutes, [engine]: minutes } })}
                 />
                 min idle
               </label>

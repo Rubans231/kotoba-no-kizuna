@@ -12,10 +12,11 @@ export async function followEngines(settings: EngineSettings): Promise<void> {
   await refreshEngines();
 }
 
-export function changeEngineSettings(patch: Partial<EngineSettings>): void {
+/** Resolves once the backend has them. */
+export function changeEngineSettings(patch: Partial<EngineSettings>): Promise<void> {
   const engines = { ...useBoundStore.getState().settings.engines, ...patch };
   changeSettings({ engines });
-  void invoke('configure_engines', { config: engines });
+  return invoke('configure_engines', { config: engines });
 }
 
 /** Also finds out about engines that the player started or stopped. */

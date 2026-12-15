@@ -6,6 +6,7 @@ import { changeSettings } from '../../../lib/settings';
 import { GeneralSettings, PomodoroSettings, StudyDefaults } from './StudySettings';
 import { ChatViewOptions, NetworkOptions } from './ChatSettings';
 import { EngineOptions } from './EngineSettings';
+import { ModelOptions } from './ModelSettings';
 import { Toggle } from './Toggle';
 import { TrainingControls } from './TrainingControls';
 import { VoiceOptions } from './VoiceSettings';
@@ -95,7 +96,7 @@ function ResetProgress() {
   );
 }
 
-const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Engines', 'App'] as const;
+const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Models', 'Engines', 'App'] as const;
 
 export function SettingsPanel() {
   const [section, setSection] = useState<(typeof SECTIONS)[number]>('Study');
@@ -115,6 +116,7 @@ export function SettingsPanel() {
       {section === 'Voices' && <VoiceOptions />}
       {section === 'Network' && <NetworkOptions />}
       {section === 'Companions' && <CharacterArtSettings />}
+      {section === 'Models' && <ModelOptions />}
       {section === 'Engines' && <EngineOptions />}
       {section === 'App' && (
         <>
