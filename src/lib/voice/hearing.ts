@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { useBoundStore } from '../../store/useBoundStore';
+import { followEvent } from '../backendEvents';
 import type { HearingEvent, ListenMode } from '../../core/types/hearing';
 import { sendDraft } from '../chat';
 import { notify } from '../notify';
@@ -10,8 +10,8 @@ import { stopSpeaking } from './player';
 let target: { conversationId: string; mode: ListenMode } | null = null;
 
 /** Call once at startup. */
-export async function followHearing(): Promise<void> {
-  await listen<HearingEvent>('hearing', ({ payload }) => handle(payload));
+export function followHearing(): Promise<void> {
+  return followEvent<HearingEvent>('hearing', handle);
 }
 
 export async function startListening(conversationId: string, mode: ListenMode): Promise<void> {

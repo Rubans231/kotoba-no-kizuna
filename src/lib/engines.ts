@@ -1,13 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { useBoundStore } from '../store/useBoundStore';
+import { followEvent } from './backendEvents';
 import type { EngineName, EngineSettings, EngineStatus } from '../core/types/engine';
 import { isTrainingActive } from './gpuGate';
 import { changeSettings } from './settings';
 
 /** Tells the backend what it may start, and keeps the store up to date. Call once at startup. */
 export async function followEngines(settings: EngineSettings): Promise<void> {
-  await listen<EngineStatus[]>('engine-status', ({ payload }) => useBoundStore.getState().setEngines(payload));
+  await followEvent<EngineStatus[]>('engine-status', (status) => useBoundStore.getState().setEngines(status));
   await invoke('configure_engines', { config: settings });
   await refreshEngines();
 }

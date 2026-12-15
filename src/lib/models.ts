@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { useBoundStore } from '../store/useBoundStore';
+import { followEvent } from './backendEvents';
 import type { EngineName } from '../core/types/engine';
 import type { Catalog, CatalogModel, FoundModel, Preset, Scan, SetupInfo } from '../core/types/models';
 import { changeEngineSettings, stopEngine } from './engines';
@@ -11,9 +11,9 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 /** The catalog, the edition and the models on disk. Call once at startup. */
 export async function followSetup(): Promise<void> {
   const { setSetupData, patchDownload, setComfyInstall } = useBoundStore.getState();
-  await listen<{ id: string; done: number; total: number }>('download-progress', ({ payload: { id, done, total } }) => patchDownload(id, { done, total }));
-  await listen<string>('comfyui-install', ({ payload }) =>
-    setComfyInstall((before) => before && { ...before, lines: [...before.lines.slice(-199), payload] }),
+  await followEvent<{ id: string; done: number; total: number }>('download-progress', ({ id, done, total }) => patchDownload(id, { done, total }));
+  await followEvent<string>('comfyui-install', (line) =>
+    setComfyInstall((before) => before && { ...before, lines: [...before.lines.slice(-199), line] }),
   );
   const [catalog, setupInfo] = await Promise.all([invoke<Catalog>('model_catalog'), invoke<SetupInfo>('setup_info')]);
   setSetupData({ catalog, setupInfo });
