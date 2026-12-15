@@ -9,6 +9,7 @@ import type { Deck } from '../../core/types/study';
 import { DeckSelect } from '../shell/DeckSelect';
 import { Heatmap } from '../home/Heatmap';
 import { BarChart } from './BarChart';
+import { HowYouLearn } from './HowYouLearn';
 import { ProgressBar } from './ProgressBar';
 import '../../panels.css';
 import './stats.css';
@@ -154,6 +155,8 @@ export function StatsPage() {
         <h3>Decks</h3>
         {childrenOf(decks, null).map((deck) => deckRow(deck, 0))}
       </section>
+
+      <HowYouLearn />
 
       <Heatmap />
     </div>

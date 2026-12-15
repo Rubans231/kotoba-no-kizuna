@@ -4,17 +4,19 @@ import { resolvePersona } from '../personaResolver';
 import { allFindings, retentionEvidence } from './findings';
 import type { Finding } from './findings';
 
+type Store = ReturnType<typeof useBoundStore.getState>;
+/** What the findings rest on. */
+export type LearnerEvidence = Pick<Store, 'reviews' | 'cards' | 'observations' | 'proceduralCharacters'>;
+
 /** What is known, now, from the player's reviews and conversations. */
-export function currentFindings(): Finding[] {
-  const { reviews, cards, observations, proceduralCharacters } = useBoundStore.getState();
+export function currentFindings({ reviews, cards, observations, proceduralCharacters }: LearnerEvidence = useBoundStore.getState()): Finding[] {
   const nameOf = (characterId: string) =>
     characterId === HEADMASTER_VOICE ? 'the headmaster' : resolvePersona(characterId, proceduralCharacters)?.displayName;
   return allFindings({ reviews, cards, nameOf, now: new Date() }, observations);
 }
 
 /** How much there is to go on, for when nothing is known yet. */
-export function evidenceSoFar(): { reviews: number; messages: number; answers: number } {
-  const { reviews, cards, observations } = useBoundStore.getState();
+export function evidenceSoFar({ reviews, cards, observations }: LearnerEvidence): { reviews: number; messages: number; answers: number } {
   return {
     reviews: retentionEvidence({ reviews, cards, nameOf: () => undefined, now: new Date() }).reviews,
     messages: observations.filter((o) => o.kind === 'state').length,

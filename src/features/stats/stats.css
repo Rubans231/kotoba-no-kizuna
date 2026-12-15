@@ -43,3 +43,11 @@
 .deck-stat__bar {
   flex: 1;
 }
+
+.findings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
