@@ -7,8 +7,9 @@ use serde_json::{json, Map, Value};
 // "just follow the format instruction," so this constrains sampling itself
 // rather than hoping the prompt is obeyed.
 const REPLY_GRAMMAR: &str = r#"
-root ::= "{" ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta ws "}"
+root ::= "{" ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"expression\":" ws expression "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta ws "}"
 relationship-delta ::= "{" ws "\"affection\":" ws integer "," ws "\"trust\":" ws integer "," ws "\"respect\":" ws integer "," ws "\"comfort\":" ws integer "," ws "\"friendship\":" ws integer "," ws "\"study_compatibility\":" ws integer "," ws "\"shared_memories\":" ws integer ws "}"
+expression ::= "\"neutral\"" | "\"happy\"" | "\"sad\"" | "\"surprised\"" | "\"thinking\"" | "\"embarrassed\"" | "\"annoyed\""
 vocab-array ::= "[" ws "]" | "[" ws vocab-item (ws "," ws vocab-item)* ws "]"
 vocab-item ::= "{" ws "\"word\":" ws string "," ws "\"reading\":" ws string "," ws "\"meaning\":" ws english-string "," ws "\"nuance\":" ws string "," ws "\"mnemonic\":" ws string "," ws "\"related_words\":" ws string-array ws "}"
 string-array ::= "[" ws "]" | "[" ws string (ws "," ws string)* ws "]"
@@ -96,6 +97,9 @@ fn english_schema() -> Value {
     })
 }
 
+/// The faces a companion can make, as in src/core/types/expression.ts.
+const EXPRESSIONS: [&str; 7] = ["neutral", "happy", "sad", "surprised", "thinking", "embarrassed", "annoyed"];
+
 fn reply_schema() -> Value {
     let text = || json!({ "type": "string" });
     let delta = || json!({ "type": "integer", "minimum": -99, "maximum": 99 });
@@ -110,6 +114,7 @@ fn reply_schema() -> Value {
     object_schema(vec![
         ("speech", text()),
         ("delivery", english_schema()),
+        ("expression", json!({ "type": "string", "enum": EXPRESSIONS })),
         ("translation", english_schema()),
         ("vocab_introduced", json!({ "type": "array", "items": vocab_item })),
         (
@@ -421,6 +426,13 @@ mod tests {
     }
 
     #[test]
+    fn grammar_and_schema_allow_the_same_expressions() {
+        let rule = REPLY_GRAMMAR.lines().find(|l| l.starts_with("expression ::=")).unwrap();
+        let in_grammar: Vec<&str> = rule.split("\\\"").skip(1).step_by(2).collect();
+        assert_eq!(in_grammar, EXPRESSIONS);
+    }
+
+    #[test]
     fn sends_exactly_one_kind_of_constraint() {
         let grammar = REPLY.constraint("").unwrap();
         assert!(grammar.contains_key("grammar") && !grammar.contains_key("response_format"));
@@ -454,6 +466,7 @@ mod tests {
             let reply: Value = serde_json::from_str(&reply).unwrap();
             assert!(!has_japanese(&reply["translation"]));
             assert!(reply["relationship_delta"]["shared_memories"].is_i64());
+            assert!(EXPRESSIONS.contains(&reply["expression"].as_str().unwrap()));
 
             let concept = generate_character("Invent an original Japanese-teacher character as JSON. One short sentence per field.").await.unwrap();
             println!("{mode}: {concept}");

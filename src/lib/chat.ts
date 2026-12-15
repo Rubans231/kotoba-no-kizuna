@@ -23,6 +23,7 @@ import { subtreeIds } from './study/decks';
 import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
 import { readsReplies, speakMessage, talksIn } from './voice/voices';
+import { isExpression } from '../core/types/expression';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
 
 /** What backend calls set aside for a companion's reply. */
@@ -189,7 +190,13 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     sender: 'companion',
     text: parsed.speech,
     translation: parsed.translation,
-    details: { vocab: parsed.vocab_introduced, delivery: parsed.delivery, ...(sources.length > 0 && { sources }) },
+    details: {
+      vocab: parsed.vocab_introduced,
+      delivery: parsed.delivery,
+      // Older models or replies without it stay neutral.
+      expression: isExpression(parsed.expression) ? parsed.expression : 'neutral',
+      ...(sources.length > 0 && { sources }),
+    },
     createdAt: new Date().toISOString(),
   });
   for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);

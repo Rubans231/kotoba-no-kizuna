@@ -1,4 +1,5 @@
 import type { VocabIntroduced } from './companion';
+import type { Expression } from './expression';
 
 export interface Source {
   title: string;
@@ -31,6 +32,8 @@ export interface ChatMessage {
     delivery?: string;
     /** The player said it, and speech recognition wrote it down. */
     spoken?: boolean;
+    /** The face the companion made while saying it. */
+    expression?: Expression;
     sources?: Source[];
     proposals?: Proposal[];
   };
