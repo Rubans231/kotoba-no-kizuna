@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
-import { COMPANIONS } from '../../../data/companions';
-import { defaultRelationshipStats } from '../../../lib/relationship';
 import {
   RANDOM_BANNER_CONFIG,
   pullRoulette,
@@ -10,15 +8,8 @@ import {
   isRandomRosterFull,
 } from '../../../lib/randomBanner';
 import type { RandomBannerRarity } from '../../../lib/randomBanner';
-import { generateProceduralCharacter } from '../../../lib/characterGenerator';
-import {
-  upsertCompanion,
-  deleteCompanion,
-  saveProceduralCharacter,
-  saveProfile,
-} from '../../../lib/db';
-import { queueMissingArt } from '../../../lib/artQueue';
-import { processStudio } from '../../../lib/studioQueue';
+import { adoptGeneratedCompanion } from '../../../lib/generatedCompanions';
+import { deleteCompanion, saveProfile } from '../../../lib/db';
 import { SplashArt } from '../../art/components/SplashArt';
 
 const RARITY_COLOR: Record<number, string> = { 3: '#8ab4f8', 4: '#d19cff', 5: 'var(--gold)' };
@@ -29,8 +20,6 @@ export function RandomBannerScreen() {
   const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
   const spendShards = useBoundStore((s) => s.spendShards);
   const addShards = useBoundStore((s) => s.addShards);
-  const setCompanions = useBoundStore((s) => s.setCompanions);
-  const addProceduralCharacter = useBoundStore((s) => s.addProceduralCharacter);
   const removeCompanion = useBoundStore((s) => s.removeCompanion);
 
   const [isPulling, setIsPulling] = useState(false);
@@ -44,36 +33,7 @@ export function RandomBannerScreen() {
   const rosterCount = countRandomCompanions(companions, proceduralCharacters);
   const rosterFull = isRandomRosterFull(companions, proceduralCharacters);
 
-  const existingSpecialties = () => [
-    ...Object.values(COMPANIONS).map((p) => p.specialty),
-    ...Object.values(proceduralCharacters).map((p) => p.specialty),
-  ];
-
-  const addNewRandomCompanion = async (rarity: RandomBannerRarity) => {
-    const persona = await generateProceduralCharacter(rarity, 'random_banner', existingSpecialties());
-    addProceduralCharacter(persona);
-    await saveProceduralCharacter(persona);
-
-    const instance = {
-      instanceId: `inst_${persona.characterId}`,
-      characterId: persona.characterId,
-      affectionLevel: 1,
-      affectionXp: 0,
-      relationshipStats: defaultRelationshipStats(),
-      currentOutfitId: 'default',
-      isFavorite: false,
-      unlockedVoiceLines: [],
-      updatedAt: new Date().toISOString(),
-    };
-    const updated = { ...useBoundStore.getState().companions, [instance.instanceId]: instance };
-    setCompanions(Object.values(updated));
-    await upsertCompanion(instance);
-    // Draw her design for the player to review, and her chat scene. Her other
-    // art follows once she is approved.
-    void processStudio();
-    queueMissingArt(persona.characterId);
-    return persona;
-  };
+  const addNewRandomCompanion = (rarity: RandomBannerRarity) => adoptGeneratedCompanion(rarity, 'random_banner');
 
   const handlePull = async () => {
     setError(null);
