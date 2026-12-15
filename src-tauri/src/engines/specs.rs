@@ -1,9 +1,53 @@
 //! How each engine is started on this computer, from the environment
 //! (docs/configuration.md).
 
-use super::{Engine, Spec};
+use super::{bundled, Config, Engine, Spec};
 use crate::ai;
+use crate::models::library;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+
+/// What the player chose in Settings, which wins over the environment.
+#[derive(Default)]
+struct Choice {
+    models: HashMap<Engine, PathBuf>,
+    folders: Vec<PathBuf>,
+    context: Option<u32>,
+}
+
+static CHOICE: RwLock<Option<Choice>> = RwLock::new(None);
+
+pub fn choose(config: &Config) {
+    let choice = Choice { models: config.models.clone(), folders: config.model_folders.clone(), context: config.context };
+    *CHOICE.write().unwrap_or_else(|e| e.into_inner()) = Some(choice);
+}
+
+fn with_choice<T>(read: impl FnOnce(&Choice) -> T) -> T {
+    read(CHOICE.read().unwrap_or_else(|e| e.into_inner()).as_ref().unwrap_or(&Choice::default()))
+}
+
+/// Every folder models are looked for in.
+pub fn model_folders(data_dir: &Path) -> Vec<PathBuf> {
+    let mut folders = library::model_dirs(data_dir);
+    folders.extend(with_choice(|choice| choice.folders.clone()));
+    folders
+}
+
+/// The model an engine runs: the player's choice, then `variable`, then
+/// `default` if it exists, then the largest one found in the model folders.
+fn model(engine: Engine, variable: &str, default: Option<PathBuf>, data_dir: &Path) -> Result<PathBuf, String> {
+    let chosen = with_choice(|choice| choice.models.get(&engine).cloned());
+    if let Some(path) = chosen.or_else(|| setting(variable).map(PathBuf::from)) {
+        return existing(path, variable);
+    }
+    default
+        .filter(|path| path.exists())
+        .or_else(|| library::find(&model_folders(data_dir)).into_iter().filter(|m| m.engine == engine).max_by_key(|m| m.size_mb).map(|m| m.path))
+        .ok_or_else(|| {
+            format!("There is no model for it yet. Choose or download one in Settings > Models, or put one in {}.", data_dir.join("models").display())
+        })
+}
 
 fn setting(name: &str) -> Option<String> {
     std::env::var(name).ok().map(|value| value.trim().to_string()).filter(|value| !value.is_empty())
@@ -23,7 +67,7 @@ fn existing(path: PathBuf, variable: &str) -> Result<PathBuf, String> {
     if path.exists() {
         Ok(path)
     } else {
-        Err(format!("{} doesn't exist. Set {variable} to where it is.", path.display()))
+        Err(format!("{} doesn't exist. Choose another in Settings > Models, or set {variable}.", path.display()))
     }
 }
 
@@ -61,23 +105,23 @@ pub fn spec(engine: Engine, data_dir: &Path) -> Result<Spec, String> {
         Engine::Hearing => "hearing.log",
     });
     match engine {
-        Engine::Llm => llm(log),
+        Engine::Llm => llm(data_dir, log),
         Engine::Comfy => comfyui(log),
-        Engine::Voice => voice(&voice_dir(data_dir), log),
-        Engine::Hearing => hearing(&voice_dir(data_dir), log),
+        Engine::Voice => voice(data_dir, log),
+        Engine::Hearing => hearing(data_dir, log),
     }
 }
 
-fn llm(log: PathBuf) -> Result<Spec, String> {
+fn llm(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
     let port = local_port(&ai::client::base_url())?;
-    let model = setting("LLAMA_SERVER_MODEL").ok_or("Set LLAMA_SERVER_MODEL to a model file (.gguf) so that the app can start llama-server.")?;
-    let model = existing(model.into(), "LLAMA_SERVER_MODEL")?;
+    let model = model(Engine::Llm, "LLAMA_SERVER_MODEL", None, data_dir)?;
     let mut args = vec!["-m".into(), model.to_string_lossy().into_owned()];
     args.extend(["--host".into(), "127.0.0.1".into(), "--port".into(), port.to_string()]);
     // One conversation at a time, so that it gets the whole context.
-    args.extend(words(&setting("LLAMA_SERVER_ARGS").unwrap_or_else(|| "--jinja -c 16384 -np 1".into())));
+    let context = with_choice(|choice| choice.context).unwrap_or(16_384);
+    args.extend(words(&setting("LLAMA_SERVER_ARGS").unwrap_or_else(|| format!("--jinja -c {context} -np 1"))));
     Ok(Spec {
-        program: setting("LLAMA_SERVER").unwrap_or_else(|| "llama-server".into()).into(),
+        program: llama_server(),
         args,
         cpu_args: Some(words("--device none")),
         dir: None,
@@ -86,6 +130,11 @@ fn llm(log: PathBuf) -> Result<Spec, String> {
         memory_mb: size_mb(&model) + 1200,
         log,
     })
+}
+
+/// The one that came with the app, if any.
+pub fn llama_server() -> PathBuf {
+    setting("LLAMA_SERVER").map(PathBuf::from).or_else(|| bundled::program("llama", "llama-server")).unwrap_or_else(|| "llama-server".into())
 }
 
 fn comfyui(log: PathBuf) -> Result<Spec, String> {
@@ -118,15 +167,17 @@ fn comfyui(log: PathBuf) -> Result<Spec, String> {
     })
 }
 
-/// speech.cpp, which both speaks and recognizes speech.
-fn speech_program(dir: &Path) -> PathBuf {
-    setting("SPEECH_BIN").map(PathBuf::from).unwrap_or_else(|| dir.join(if cfg!(windows) { "speech.exe" } else { "speech" }))
+/// speech.cpp, which both speaks and recognizes speech: the one that came
+/// with the app, else the one scripts/install-voice.sh put in the data folder.
+fn speech_program(data_dir: &Path) -> PathBuf {
+    let installed = || voice_dir(data_dir).join(if cfg!(windows) { "speech.exe" } else { "speech" });
+    setting("SPEECH_BIN").map(PathBuf::from).or_else(|| bundled::program("speech", "speech")).unwrap_or_else(installed)
 }
 
 /// `speech serve` with one model, which decides what the server does.
 fn speech_server(program: PathBuf, model: PathBuf, port: u16, log: PathBuf) -> Result<Spec, String> {
-    if let Some(path) = [&program, &model].into_iter().find(|path| !path.exists()) {
-        return Err(format!("{} doesn't exist. Run scripts/install-voice.sh to install it.", path.display()));
+    if !program.exists() {
+        return Err(format!("{} doesn't exist. Install the complete edition, or run scripts/install-voice.sh.", program.display()));
     }
     // A file rather than a model's name: for a name, the program would go online to fetch it.
     let mut args = vec!["serve".into(), model.to_string_lossy().into_owned()];
@@ -142,15 +193,15 @@ fn speech_server(program: PathBuf, model: PathBuf, port: u16, log: PathBuf) -> R
     })
 }
 
-fn voice(dir: &Path, log: PathBuf) -> Result<Spec, String> {
-    let model = setting("VOICE_MODEL").map(PathBuf::from).unwrap_or_else(|| dir.join(VOICE_MODEL));
-    speech_server(speech_program(dir), model, local_port(&ai::voice::base_url())?, log)
+fn voice(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
+    let model = model(Engine::Voice, "VOICE_MODEL", Some(voice_dir(data_dir).join(VOICE_MODEL)), data_dir)?;
+    speech_server(speech_program(data_dir), model, local_port(&ai::voice::base_url())?, log)
 }
 
 /// A second speech.cpp, with Qwen3-ASR, so that each is started and stopped on its own.
-fn hearing(dir: &Path, log: PathBuf) -> Result<Spec, String> {
-    let model = setting("HEARING_MODEL").map(PathBuf::from).unwrap_or_else(|| dir.join(HEARING_MODEL));
-    speech_server(speech_program(dir), model, local_port(&ai::hearing::base_url())?, log)
+fn hearing(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
+    let model = model(Engine::Hearing, "HEARING_MODEL", Some(voice_dir(data_dir).join(HEARING_MODEL)), data_dir)?;
+    speech_server(speech_program(data_dir), model, local_port(&ai::hearing::base_url())?, log)
 }
 
 /// Free memory of the graphics card in MB. None without NVIDIA's tools.

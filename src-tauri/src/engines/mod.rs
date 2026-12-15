@@ -11,6 +11,7 @@
 //! - An engine that was already running, started by the player, is used and
 //!   never stopped.
 
+pub mod bundled;
 pub mod specs;
 
 use serde::{Deserialize, Serialize};
@@ -80,12 +81,21 @@ pub struct Config {
     /// Off: engines are only used if they are running.
     pub manage: bool,
     pub idle_minutes: HashMap<Engine, f64>,
+    /// The model file each engine runs, as chosen in Settings.
+    #[serde(default)]
+    pub models: HashMap<Engine, PathBuf>,
+    /// More folders to find models in.
+    #[serde(default)]
+    pub model_folders: Vec<PathBuf>,
+    /// Tokens of conversation for the language model.
+    #[serde(default)]
+    pub context: Option<u32>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         // Nothing is started before the frontend has passed on the settings.
-        Config { manage: false, idle_minutes: HashMap::new() }
+        Config { manage: false, idle_minutes: HashMap::new(), models: HashMap::new(), model_folders: vec![], context: None }
     }
 }
 
@@ -193,6 +203,7 @@ impl Manager {
     }
 
     pub fn configure(&self, config: Config) {
+        specs::choose(&config);
         self.lock().config = config;
         self.report();
     }
@@ -630,7 +641,7 @@ mod tests {
             move || for_training.load(Ordering::SeqCst),
             |_| {},
         );
-        manager.configure(Config { manage: true, idle_minutes: HashMap::new() });
+        manager.configure(Config { manage: true, ..Config::default() });
         Setup { manager, training, specs, ports, dir }
     }
 
@@ -769,14 +780,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn explains_a_failed_start_and_does_nothing_when_off() {
         let s = setup([1, 1, 1, 500]);
-        s.manager.configure(Config { manage: false, idle_minutes: HashMap::new() });
+        s.manager.configure(Config::default());
         drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
         assert_eq!(s.state(Engine::Llm), State::Stopped);
 
         let mut broken = s.specs[&Engine::Llm].clone();
         broken.args = vec!["-c".into(), "raise SystemExit('no such model')".into()];
         let manager = Manager::new(move |_| Ok(broken.clone()), |_| "http://127.0.0.1:9/".into(), || None, || false, |_| {});
-        manager.configure(Config { manage: true, idle_minutes: HashMap::new() });
+        manager.configure(Config { manage: true, ..Config::default() });
         let error = manager.acquire(Engine::Llm, Urgency::Now).await.err().unwrap();
         assert!(error.contains("stopped while starting") && error.contains("no such model"), "{error}");
         assert_eq!(manager.lock().slots[&Engine::Llm].leases, 0);
@@ -792,7 +803,7 @@ mod tests {
         let dir = std::env::temp_dir().join("kotoba-live-engines");
         let data_dir = dir.clone();
         let manager = Manager::new(move |engine| specs::spec(engine, &data_dir), specs::health_url, specs::free_memory_mb, || false, |_| {});
-        manager.configure(Config { manage: true, idle_minutes: HashMap::new() });
+        manager.configure(Config { manage: true, ..Config::default() });
         for engine in [Engine::Llm, Engine::Comfy, Engine::Llm] {
             let begin = Instant::now();
             let lease = manager.acquire(engine, Urgency::Now).await.unwrap();

@@ -4,6 +4,7 @@ mod ai;
 mod audio;
 mod engines;
 mod microphone;
+mod models;
 mod net;
 mod nlp;
 
@@ -596,10 +597,11 @@ fn main() {
         )
         .setup(|app| {
             load_env(app.path().app_config_dir().ok().as_deref());
+            let data_dir = app.path().app_data_dir()?;
             if let Ok(dir) = app.path().resource_dir() {
                 ai::comfyui::set_resource_dir(&dir);
+                engines::bundled::set_dirs(&dir, &data_dir);
             }
-            let data_dir = app.path().app_data_dir()?;
             let handle = app.handle().clone();
             engines::init(engines::Manager::new(
                 move |engine| engines::specs::spec(engine, &data_dir),
