@@ -347,6 +347,22 @@ rt {
   cursor: default;
 }
 
+.composer__mic[aria-pressed='true'] {
+  /* Grows with the voice. */
+  box-shadow: 0 0 0 calc(var(--level, 0) * 7px) color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: box-shadow 90ms linear;
+}
+
+.composer__listening {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+.composer__listening span {
+  opacity: 0.7;
+}
+
 .composer__quote {
   display: flex;
   align-items: center;

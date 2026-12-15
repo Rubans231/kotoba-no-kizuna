@@ -12,6 +12,18 @@ import { SpeakButton } from '../../voice/SpeakButton';
 import { Toggle } from './Toggle';
 import '../../../panels.css';
 
+/** For the microphone. Recognition is surer, and quicker, when it knows. */
+const INPUT_LANGUAGES = [
+  ['', 'Recognize it each time'],
+  ['ja', 'Japanese'],
+  ['en', 'English'],
+  ['zh', 'Chinese'],
+  ['ko', 'Korean'],
+  ['es', 'Spanish'],
+  ['fr', 'French'],
+  ['de', 'German'],
+];
+
 const SAMPLES = {
   japanese: { text: 'おはよう！今日は何を勉強しようか。一緒にがんばろうね。', language: 'ja' },
   english: { text: 'Good to see you. Shall we pick up where we left off?', language: '' },
@@ -68,7 +80,7 @@ function VoiceRow({ characterId, name }: { characterId: string; name: string }) 
 }
 
 export function VoiceOptions() {
-  const { autoRead, autoReadSwitch, volume } = useBoundStore((s) => s.settings.voice);
+  const { autoRead, autoReadSwitch, volume, inputLanguage } = useBoundStore((s) => s.settings.voice);
   const companions = useBoundStore((s) => s.companions);
   const generated = useBoundStore((s) => s.proceduralCharacters);
   const problem = useBoundStore((s) => s.engines.voice?.problem);
@@ -93,6 +105,19 @@ export function VoiceOptions() {
       <label className="setting">
         <span>Volume</span>
         <input type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => changeVoiceSettings({ volume: Number(e.target.value) })} />
+      </label>
+      <label className="setting">
+        <span>
+          What you speak into the microphone
+          <small>Recognizing it each time works for mixed languages, but can mistake a short phrase for another language.</small>
+        </span>
+        <select className="field" value={inputLanguage} onChange={(e) => changeVoiceSettings({ inputLanguage: e.target.value })}>
+          {INPUT_LANGUAGES.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </select>
       </label>
       <VoiceRow characterId={HEADMASTER_VOICE} name={HEADMASTER_NAME} />
       {Object.values(companions).map(({ characterId }) => (

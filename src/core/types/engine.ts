@@ -1,5 +1,5 @@
 /** The programs that do the heavy work (src-tauri/src/engines/). */
-export type EngineName = 'llm' | 'comfy' | 'voice';
+export type EngineName = 'llm' | 'comfy' | 'voice' | 'hearing';
 
 export interface EngineStatus {
   engine: EngineName;

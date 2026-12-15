@@ -61,8 +61,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   network: { enabled: false, web: true, youtube: true, searxngUrl: '' },
   chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
   // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
-  engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5 } },
-  voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, voices: {} },
+  engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5, hearing: 5 } },
+  voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, voices: {}, inputLanguage: '' },
   notifications: true,
   commissionsIn: 'chat',
 };

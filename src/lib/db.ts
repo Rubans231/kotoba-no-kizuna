@@ -62,7 +62,11 @@ export async function loadSettings(): Promise<AppSettings> {
     pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...saved.pomodoro },
     network: { ...DEFAULT_SETTINGS.network, ...saved.network },
     chatView: { ...DEFAULT_SETTINGS.chatView, ...saved.chatView },
-    engines: { ...DEFAULT_SETTINGS.engines, ...saved.engines },
+    engines: {
+      ...DEFAULT_SETTINGS.engines,
+      ...saved.engines,
+      idleMinutes: { ...DEFAULT_SETTINGS.engines.idleMinutes, ...saved.engines?.idleMinutes },
+    },
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
   };
 }

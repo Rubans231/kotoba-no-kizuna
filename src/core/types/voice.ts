@@ -14,6 +14,8 @@ export interface VoiceSettings {
   volume: number;
   /** The player's choices, by character ID. */
   voices: Record<string, Voice>;
+  /** What the player speaks into the microphone, like "ja". Empty: recognized each time. */
+  inputLanguage: string;
 }
 
 /** One line for the backend to speak. */

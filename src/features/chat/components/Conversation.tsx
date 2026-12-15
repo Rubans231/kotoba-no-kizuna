@@ -14,6 +14,7 @@ import { MessageBubble } from './MessageBubble';
 import type { HoverTarget, ReadingAids } from './MessageText';
 import { PassageCard } from './PassageCard';
 import type { Passage } from './PassageCard';
+import { ListeningStatus, VoiceButtons } from './VoiceInput';
 
 interface ConversationProps {
   id: string;
@@ -179,6 +180,7 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
           send();
         }}
       >
+        <ListeningStatus conversationId={id} />
         {quote && (
           <div className="composer__quote">
             <span>{quote.text}</span>
@@ -216,6 +218,7 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
               }
             }}
           />
+          <VoiceButtons conversationId={id} name={name} />
           <button className="composer__button composer__button--send" disabled={busy || !draft.trim()} aria-label="Send">
             <SendHorizontal size={18} />
           </button>

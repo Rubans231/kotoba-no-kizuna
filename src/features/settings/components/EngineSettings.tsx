@@ -10,6 +10,7 @@ const ENGINES: { engine: EngineName; name: string; use: string }[] = [
   { engine: 'llm', name: 'Language model', use: 'Chats, explanations and new cards.' },
   { engine: 'comfy', name: 'ComfyUI', use: 'Draws companions, scenes and training images.' },
   { engine: 'voice', name: 'Voices', use: 'Speaks messages and cards.' },
+  { engine: 'hearing', name: 'Speech recognition', use: 'Writes down what you say into the microphone.' },
 ];
 
 function describe(status: EngineStatus | undefined): string {

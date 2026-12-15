@@ -28,6 +28,18 @@ function canSpeak({ engines: { voice } }: Pick<EngineSlice, 'engines'>): boolean
 }
 export const useCanSpeak = () => useBoundStore(canSpeak);
 
+/** Whether there is anything to recognize speech with. */
+function canHear({ engines: { hearing } }: Pick<EngineSlice, 'engines'>): boolean {
+  return Boolean(hearing && (!hearing.problem || hearing.state === 'external'));
+}
+export const useCanHear = () => useBoundStore(canHear);
+
+/** Whether the player is in a spoken conversation in this chat. */
+export function talksIn(conversation: string): boolean {
+  const { listening } = useBoundStore.getState();
+  return listening?.mode === 'conversation' && listening.conversationId === conversation;
+}
+
 /** Whether replies are spoken as they arrive. */
 export function readsReplies(): boolean {
   const state = useBoundStore.getState();

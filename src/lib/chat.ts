@@ -22,7 +22,7 @@ import { learnWord } from './studyActions';
 import { subtreeIds } from './study/decks';
 import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
-import { readsReplies, speakMessage } from './voice/voices';
+import { readsReplies, speakMessage, talksIn } from './voice/voices';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
 
 /** What backend calls set aside for a companion's reply. */
@@ -66,7 +66,9 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
     setActivity(conversation, { busy: false, status: null });
     const answer = useBoundStore.getState().conversations[conversation]?.at(-1);
     if (!isOpen(conversation)) announceReply(conversation);
-    else if (answer && readsReplies()) speakMessage(answer);
+    else if (answer && (readsReplies() || talksIn(conversation))) speakMessage(answer);
+    // What the player said while the reply was written.
+    if (talksIn(conversation)) await sendDraft(conversation, options);
   } catch (err) {
     setActivity(conversation, { busy: false, status: null, error: err instanceof Error ? err.message : String(err) });
   }
