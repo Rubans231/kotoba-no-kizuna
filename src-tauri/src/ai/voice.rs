@@ -58,19 +58,35 @@ async fn request(line: &Line) -> Result<Vec<u8>, String> {
     if !line.delivery.trim().is_empty() {
         body["instructions"] = json!(line.delivery);
     }
+    let (status, audio) = post(&url, &body).await?;
+    // Smaller models, such as Qwen3-TTS 0.6B, refuse directions for the delivery.
+    let (status, audio) = if status == reqwest::StatusCode::BAD_REQUEST && body.get("instructions").is_some() && mentions(&audio, "instructions") {
+        body.as_object_mut().map(|fields| fields.remove("instructions"));
+        post(&url, &body).await?
+    } else {
+        (status, audio)
+    };
+    if !status.is_success() {
+        return Err(format!("The voice server returned an error ({status}): {}", String::from_utf8_lossy(&audio)));
+    }
+    Ok(audio)
+}
+
+fn mentions(answer: &[u8], word: &str) -> bool {
+    String::from_utf8_lossy(answer).contains(word)
+}
+
+async fn post(url: &str, body: &serde_json::Value) -> Result<(reqwest::StatusCode, Vec<u8>), String> {
     let response = reqwest::Client::new()
-        .post(&url)
-        .json(&body)
+        .post(url)
+        .json(body)
         .timeout(Duration::from_secs(120))
         .send()
         .await
         .map_err(|e| format!("Couldn't reach the voice server at {url}: {e}. Is it installed? See docs/voices.md."))?;
     let status = response.status();
     let audio = response.bytes().await.map_err(|e| format!("The voice server stopped in the middle: {e}"))?;
-    if !status.is_success() {
-        return Err(format!("The voice server returned an error ({status}): {}", String::from_utf8_lossy(&audio)));
-    }
-    Ok(audio.to_vec())
+    Ok((status, audio.to_vec()))
 }
 
 #[cfg(test)]
