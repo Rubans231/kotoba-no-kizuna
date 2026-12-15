@@ -8,7 +8,7 @@ import { deleteGeneratedAssets } from '../db';
 import { resolvePersona } from '../personaResolver';
 import { BASE_NEGATIVE } from '../renderImage';
 import { lookOf } from '../studioState';
-import { asset, canDraw, recordAsset } from './assets';
+import { asset, canDraw, recordAsset, waitToDraw } from './assets';
 import type { GenerationTask, Producer } from './queue';
 
 /**
@@ -80,6 +80,7 @@ async function storeShipped(url: string): Promise<string> {
 
 /** Keeps the sprite as a PNG to draw from, and finds the face in it. Drops frames of an older sprite. */
 async function prepare(sprite: Sprite): Promise<void> {
+  await waitToDraw();
   await deleteGeneratedAssets(`frames:${sprite.characterId}:`);
   useBoundStore.getState().dropGeneratedAssets(`frames:${sprite.characterId}:`);
   const path = isShippedArt(sprite.source) ? await storeShipped(sprite.source) : sprite.source;
@@ -90,6 +91,7 @@ async function prepare(sprite: Sprite): Promise<void> {
 }
 
 async function draw(sprite: Sprite, expression: Expression, mouth: Mouth): Promise<void> {
+  await waitToDraw();
   const face = JSON.parse(asset(faceKey(sprite.characterId)) ?? 'null');
   // The open mouth is drawn over the same face with the mouth closed.
   const from = mouth === 'open' ? asset(frameKey(sprite.characterId, expression, 'closed')) : base(sprite.characterId)?.path;

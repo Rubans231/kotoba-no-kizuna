@@ -371,6 +371,13 @@ fn cancel_comfyui_install() {
     engines::install::cancel();
 }
 
+/// Asks ComfyUI to give back its graphics memory, if it isn't drawing.
+/// Returns whether it was asked.
+#[tauri::command]
+async fn free_comfyui_memory() -> bool {
+    ai::comfyui::unload_models_if_idle().await
+}
+
 /// Keeps a sprite given as bytes (the shipped WebP ones) as a PNG file, for
 /// expression frames to be drawn from. Returns its path.
 #[tauri::command]
@@ -846,6 +853,7 @@ fn main() {
             install_comfyui,
             cancel_comfyui_install,
             store_sprite,
+            free_comfyui_memory,
             find_face,
             draw_expression_frame,
             configure_engines,
