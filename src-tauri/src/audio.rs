@@ -4,7 +4,7 @@
 use rodio::source::{SineWave, Source};
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player};
 use std::io::Cursor;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,6 +41,56 @@ impl Drop for Playing {
     }
 }
 
+/// Passes a sound through, and keeps how loud it is now: the RMS of the last
+/// 20 ms, which the lips follow.
+struct Metered<S> {
+    inner: S,
+    level: Arc<AtomicU32>,
+    window: u32,
+    sum: f32,
+    count: u32,
+}
+
+impl<S: Source> Metered<S> {
+    fn new(inner: S, level: Arc<AtomicU32>) -> Self {
+        let window = (inner.sample_rate().get() * inner.channels().get() as u32 / 50).max(1);
+        Metered { inner, level, window, sum: 0.0, count: 0 }
+    }
+}
+
+impl<S: Source> Iterator for Metered<S> {
+    type Item = rodio::Sample;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let sample = self.inner.next()?;
+        self.sum += sample * sample;
+        self.count += 1;
+        if self.count == self.window {
+            self.level.store((self.sum / self.count as f32).sqrt().to_bits(), Ordering::Relaxed);
+            (self.sum, self.count) = (0.0, 0);
+        }
+        Some(sample)
+    }
+}
+
+impl<S: Source> Source for Metered<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.inner.current_span_len()
+    }
+    fn channels(&self) -> rodio::ChannelCount {
+        self.inner.channels()
+    }
+    fn sample_rate(&self) -> rodio::SampleRate {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+}
+
+/// How often the level is passed on while a voice plays.
+const LEVEL_EVERY: Duration = Duration::from_millis(40);
+
 /// Opened for each sound, so that it goes to the device that is in use by then.
 fn open_device() -> Result<MixerDeviceSink, String> {
     let mut device = DeviceSinkBuilder::open_default_sink().map_err(|e| format!("Couldn't open the sound device: {e}"))?;
@@ -53,8 +103,9 @@ pub fn stop_count() -> u64 {
     STOPS.load(Ordering::SeqCst)
 }
 
-/// Plays a WAV file until it ends or is stopped. Blocks.
-pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64) -> Result<(), String> {
+/// Plays a WAV file until it ends or is stopped. Blocks. Calls `on_level`
+/// with how loud it is (RMS, 0 to 1) about 25 times a second, and with 0 at the end.
+pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64, on_level: &dyn Fn(f32)) -> Result<(), String> {
     let sound = Decoder::new_wav(Cursor::new(wav)).map_err(|e| format!("The voice server sent sound that can't be read: {e}"))?;
     let device = open_device()?;
     let player = Arc::new(Player::connect_new(device.mixer()));
@@ -69,8 +120,13 @@ pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64) -> Result<(), St
         }
     }
     let _playing = Playing::start();
-    player.append(sound);
-    player.sleep_until_end();
+    let level = Arc::new(AtomicU32::new(0));
+    player.append(Metered::new(sound, level.clone()));
+    while !player.empty() {
+        on_level(f32::from_bits(level.load(Ordering::Relaxed)));
+        std::thread::sleep(LEVEL_EVERY);
+    }
+    on_level(0.0);
     Ok(())
 }
 
@@ -115,7 +171,18 @@ mod tests {
 
     #[test]
     fn refuses_what_is_not_sound() {
-        assert!(play_voice(b"{}".to_vec(), 1.0, stop_count()).is_err());
+        assert!(play_voice(b"{}".to_vec(), 1.0, stop_count(), &|_| {}).is_err());
+    }
+
+    #[test]
+    fn measures_how_loud_the_sound_is_without_changing_it() {
+        let tone: Vec<f32> = (0..4800).map(|i| 0.5 * (i as f32 * 0.1).sin()).collect();
+        let source = rodio::buffer::SamplesBuffer::new(1.try_into().unwrap(), 24_000.try_into().unwrap(), tone.clone());
+        let level = Arc::new(AtomicU32::new(0));
+        let played: Vec<f32> = Metered::new(source, level.clone()).collect();
+        assert_eq!(played, tone);
+        let rms = f32::from_bits(level.load(Ordering::Relaxed));
+        assert!((rms - 0.5 / 2f32.sqrt()).abs() < 0.02, "{rms}");
     }
 
     /// Silence, on the real device: cargo test live_sound -- --ignored
@@ -123,17 +190,17 @@ mod tests {
     #[ignore = "needs a sound device"]
     fn live_sound() {
         let begin = std::time::Instant::now();
-        play_voice(silence(700), 1.0, stop_count()).unwrap();
+        play_voice(silence(700), 1.0, stop_count(), &|_| {}).unwrap();
         assert!((600..1500).contains(&begin.elapsed().as_millis()), "{:?}", begin.elapsed());
 
         let begin = std::time::Instant::now();
         let stops = stop_count();
-        let playing = std::thread::spawn(move || play_voice(silence(5000), 1.0, stops));
+        let playing = std::thread::spawn(move || play_voice(silence(5000), 1.0, stops, &|_| {}));
         std::thread::sleep(Duration::from_millis(500));
         stop_voice();
         playing.join().unwrap().unwrap();
         assert!(begin.elapsed() < Duration::from_secs(2), "stops at once");
-        play_voice(silence(5000), 1.0, stops).unwrap();
+        play_voice(silence(5000), 1.0, stops, &|_| {}).unwrap();
         assert!(begin.elapsed() < Duration::from_secs(3), "stopped before it began");
     }
 }

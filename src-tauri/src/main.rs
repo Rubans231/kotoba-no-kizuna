@@ -129,11 +129,12 @@ async fn prepare_speech(line: ai::voice::Line) -> Result<(), String> {
 }
 
 /// Returns when the line has been spoken, or `stop_speech` was called.
+/// While it plays, `voice-level` events say how loud it is, for the lips.
 #[tauri::command]
-async fn play_speech(line: ai::voice::Line, volume: f32) -> Result<(), String> {
+async fn play_speech(app: tauri::AppHandle, line: ai::voice::Line, volume: f32) -> Result<(), String> {
     let stops = audio::stop_count();
     let sound = ai::voice::speak(&line).await?;
-    run_blocking(move || audio::play_voice(sound, volume, stops)).await
+    run_blocking(move || audio::play_voice(sound, volume, stops, &|level| drop(app.emit("voice-level", level)))).await
 }
 
 #[tauri::command]
