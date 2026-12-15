@@ -141,4 +141,14 @@ mod tests {
         assert!(!asked.await.unwrap().contains("instructions"));
         std::env::remove_var("VOICE_BASE_URL");
     }
+
+    /// A model that refuses directions still speaks, without them. With
+    /// Qwen3-TTS 0.6B served at VOICE_BASE_URL:
+    ///   cargo test live_voice_without_directions -- --ignored
+    #[tokio::test]
+    #[ignore = "needs a voice server with Qwen3-TTS 0.6B"]
+    async fn live_voice_without_directions() {
+        let audio = speak(&line("Speak softly, almost whispering.")).await.unwrap();
+        assert_eq!(&audio[..4], b"RIFF");
+    }
 }
