@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewEntry, StudyCard } from '../../core/types/study';
-import { retentionEvidence, retentionFindings } from './findings';
+import { conversationFindings, retentionEvidence, retentionFindings } from './findings';
+import type { Observation } from './observations';
 import type { Evidence } from './findings';
 import { confidentlyDifferent, zScore } from './stats';
 
@@ -65,5 +66,34 @@ describe('retentionFindings', () => {
     const found = retentionFindings(evidence([rin, other], [...reviews('a', 60, 0.95, 9), ...reviews('b', 60, 0.6, 20), ...practice]));
     expect(found.map((f) => f.id).sort()).toEqual(['teacher:rin', 'time:in the evening', 'time:in the morning']);
     expect(found.find((f) => f.id === 'teacher:rin')?.text).toMatch(/what Rin teaches best/);
+  });
+});
+
+describe('conversationFindings', () => {
+  const seen = (kind: 'state' | 'answer', value: string, context: Partial<{ replyChars: number; replyWords: number; sessionMinutes: number }>, characterId = 'rin') => ({
+    id: Math.random().toString(), at: NOW.toISOString(), subjectId: 's', characterId, kind, value,
+    context: { replyChars: 100, replyWords: 0, sessionMinutes: 5, ...context },
+  }) as Observation;
+  const many = (count: number, make: (i: number) => Observation) => Array.from({ length: count }, (_, i) => make(i));
+
+  it('finds that long turns confuse, only with enough of each', () => {
+    const observations = [
+      ...many(40, (i) => seen('state', i < 16 ? 'confused' : 'unclear', { replyChars: 600 }, i % 2 ? 'rin' : 'x')),
+      ...many(40, (i) => seen('state', i < 2 ? 'confused' : 'unclear', { replyChars: 150 }, i % 2 ? 'rin' : 'x')),
+    ];
+    const found = conversationFindings(observations, (id) => ({ rin: 'Rin' })[id], NOW);
+    expect(found.map((f) => f.id)).toEqual(['long-turns']);
+    expect(found[0].text).toMatch(/after long explanations: 40% of the time against 5%/);
+    expect(conversationFindings(observations.slice(0, 50), () => undefined, NOW)).toEqual([]);
+  });
+
+  it('finds that attention drops late in a conversation', () => {
+    const observations = [
+      ...many(35, (i) => seen('answer', i < 30 ? 'correct' : 'wrong', { sessionMinutes: 5 })),
+      ...many(35, (i) => seen('answer', i < 15 ? 'correct' : 'partly', { sessionMinutes: 30 })),
+    ];
+    const found = conversationFindings(observations, () => undefined, NOW);
+    expect(found.map((f) => f.id)).toEqual(['attention']);
+    expect(found[0].text).toMatch(/less well after 20 minutes/);
   });
 });

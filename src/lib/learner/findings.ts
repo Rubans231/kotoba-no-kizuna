@@ -1,4 +1,5 @@
 import type { ReviewEntry, StudyCard } from '../../core/types/study';
+import type { Observation } from './observations';
 import type { Group } from './stats';
 import { MIN_GROUP, confidentlyDifferent, percent, rate } from './stats';
 
@@ -128,4 +129,65 @@ export function retentionFindings(evidence: Evidence): Finding[] {
 export function retentionEvidence(evidence: Evidence): { reviews: number; enough: boolean } {
   const reviews = recallReviews(evidence).length;
   return { reviews, enough: reviews >= MIN_GROUP * 2 };
+}
+
+/** Struggling: confused or frustrated, as their own words showed. */
+const struggled = (o: Observation) => o.value === 'confused' || o.value === 'frustrated';
+const answeredRight = (o: Observation) => o.value === 'correct';
+
+/** A turn this long or longer is a long one. */
+const LONG_TURN = 400;
+/** After this much of a conversation, attention may drop. */
+const LONG_SESSION_MINUTES = 20;
+
+/** What their conversations show: what confuses them, when attention drops, who suits them. */
+export function conversationFindings(observations: Observation[], nameOf: Evidence['nameOf'], now: Date): Finding[] {
+  const since = now.getTime() - WINDOW_DAYS * 86_400_000;
+  const recent = observations.filter((o) => Date.parse(o.at) >= since);
+  const states = recent.filter((o) => o.kind === 'state');
+  const answers = recent.filter((o) => o.kind === 'answer');
+  const found: (Finding | null)[] = [
+    compare(states, struggled, {
+      id: 'long-turns',
+      in: (o) => o.context.replyChars >= LONG_TURN,
+      better: (a, b) => `Gets confused or frustrated more after long explanations: ${a} of the time against ${b} after short ones. Keep turns short.`,
+      worse: (a, b) => `Copes better with long explanations than short ones (confused or frustrated ${a} against ${b}). Explain fully.`,
+    }, 'messages'),
+    compare(states, struggled, {
+      id: 'many-words',
+      in: (o) => o.context.replyWords >= 2,
+      better: (a, b) => `Gets confused or frustrated more when a turn teaches several words: ${a} against ${b}. Teach one word at a time.`,
+      worse: (a, b) => `Handles several new words in a turn well (confused or frustrated ${a} against ${b} with one).`,
+    }, 'messages'),
+    compare(answers, answeredRight, {
+      id: 'attention',
+      in: (o) => o.context.sessionMinutes >= LONG_SESSION_MINUTES,
+      better: (a, b) => `Answers checks better later in a conversation: ${a} right after ${LONG_SESSION_MINUTES} minutes, ${b} before.`,
+      worse: (a, b) => `Answers checks less well after ${LONG_SESSION_MINUTES} minutes of conversation: ${a} right against ${b} before. Suggest a break, or review, then.`,
+    }, 'answers'),
+  ];
+  for (const characterId of new Set(recent.map((o) => o.characterId))) {
+    const name = nameOf(characterId);
+    if (!name) continue;
+    found.push(
+      compare(states, (o) => o.value === 'pleased', {
+        id: `pleased:${characterId}`,
+        in: (o) => o.characterId === characterId,
+        better: (a, b) => `Is pleased more often with ${name}: ${a} of messages against ${b} with others.`,
+        worse: (a, b) => `Is pleased less often with ${name}: ${a} of messages against ${b} with others.`,
+      }, 'messages'),
+      compare(answers, answeredRight, {
+        id: `answers:${characterId}`,
+        in: (o) => o.characterId === characterId,
+        better: (a, b) => `Answers ${name}'s checks better: ${a} right against ${b} with others.`,
+        worse: (a, b) => `Answers ${name}'s checks less well: ${a} right against ${b} with others.`,
+      }, 'answers'),
+    );
+  }
+  return found.filter((f): f is Finding => f !== null);
+}
+
+/** Everything known with confidence, retention first. */
+export function allFindings(evidence: Evidence, observations: Observation[]): Finding[] {
+  return [...retentionFindings(evidence), ...conversationFindings(observations, evidence.nameOf, evidence.now)];
 }
