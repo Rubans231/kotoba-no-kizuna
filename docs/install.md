@@ -1,10 +1,16 @@
 # Install
 
-Set up the app and a local model server. Everything runs on your machine.
+Everything runs on your machine. Each release comes in two editions:
+
+| Edition | What's inside | Then |
+|---|---|---|
+| **complete** | The app, llama.cpp, speech.cpp and uv | On first start it looks at your computer and downloads models that suit it |
+| **lean** | The app alone | You run a model server yourself, or point it to your own programs |
 
 1. [Install the app](#1-install-the-app)
-2. [Set up a model server](#2-set-up-a-model-server): llama-server or Ollama
-3. [Optional: character art](#3-optional-character-art)
+2. [First start](#2-first-start): choose a preset (complete edition)
+3. [Set up a model server](#3-set-up-a-model-server) (lean edition): llama-server or Ollama
+4. [Optional: character art](#4-optional-character-art)
 
 To run from source instead, see [Development](development.md).
 
@@ -15,12 +21,16 @@ To run from source instead, see [Development](development.md).
 | Windows | 10 or 11, x64 |
 | macOS | 14, Apple Silicon |
 | Linux | x64, glibc 2.38, WebKitGTK 4.1 (Ubuntu 24.04, Debian 13, Fedora 39 or newer) |
-| Memory for the model | About 8 GB of VRAM, or RAM if running on the CPU |
+| Memory for the models | 8 GB of RAM for the Low preset, on the processor. A graphics card with 6 GB or more for the others |
+| Disk | 5 to 20 GB for the models, depending on the preset, and 15 GB more for character art |
+| Complete edition on Linux | The Vulkan loader, OpenMP and OpenSSL 3 (`libvulkan1`, `libgomp1`, `libssl3`); the `.deb` and `.rpm` install them |
 
 ## 1. Install the app
 
-Download the file for your system from
-[Releases](https://github.com/Rubans231/kotoba-no-kizuna/releases).
+Download the file for your system and edition from
+[Releases](https://github.com/Rubans231/kotoba-no-kizuna/releases). Each file's name ends
+in `-complete` or `-lean`. To check a download, compare its SHA-256 with the
+`SHA256SUMS` file of the same system and edition.
 
 **Windows**: run the `.exe` installer. Builds are unsigned, so SmartScreen may
 warn: choose **More info → Run anyway**.
@@ -35,31 +45,55 @@ xattr -dr com.apple.quarantine "/Applications/kotoba-no-kizuna.app"
 **Ubuntu / Debian**
 
 ```bash
-sudo apt install ./kotoba-no-kizuna_*_amd64.deb
+sudo apt install ./kotoba-no-kizuna_*_amd64-complete.deb
 ```
 
 **Fedora**
 
 ```bash
-sudo dnf install ./kotoba-no-kizuna-*.x86_64.rpm
+sudo dnf install ./kotoba-no-kizuna-*.x86_64-complete.rpm
 ```
 
 **Other Linux**
 
 ```bash
-chmod +x kotoba-no-kizuna_*_amd64.AppImage
-./kotoba-no-kizuna_*_amd64.AppImage
+chmod +x kotoba-no-kizuna_*_amd64-complete.AppImage
+./kotoba-no-kizuna_*_amd64-complete.AppImage
 ```
 
 On Arch, or if the window is blank or crashes on Wayland, start it with:
 
 ```bash
-GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 ./kotoba-no-kizuna_*_amd64.AppImage
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 ./kotoba-no-kizuna_*_amd64-complete.AppImage
 ```
 
-## 2. Set up a model server
+## 2. First start
 
-Use **one** of these. llama-server needs no app configuration and is what the app is
+The complete edition opens a setup dialog:
+
+1. **Scan this computer** finds the graphics card, memory and free disk space.
+2. Choose a preset, like a game's graphics settings. The one that suits the computer is
+   marked:
+
+   | Preset | For | Language model | Download |
+   |---|---|---|---|
+   | Low | The processor, 8 GB of RAM | Gemma 4 E2B | 4.5 GB |
+   | Medium | A graphics card with 6 to 8 GB | Gemma 4 E4B | 6.8 GB |
+   | High | 12 GB | Gemma 4 12B, and character art | 10.5 GB + 15 GB |
+   | Ultra | 16 GB or more | Gemma 4 26B-A4B, and character art | 19 GB + 15 GB |
+
+   Each also has a voice model and a speech recognition model that suit it.
+3. **Download**. You can use the app meanwhile; each part works once its model is there.
+
+Models come from Hugging Face, pinned to a version and checked against their SHA-256.
+Change them any time in **Settings > Models**, which also takes models you already
+have: put a `.gguf` file in the `models` folder the dialog shows, or add the folder it is in.
+
+**Skip, I have my own** is for the next section.
+
+## 3. Set up a model server
+
+For the lean edition, or to run the model server yourself. Use **one** of these. llama-server needs no app configuration and is what the app is
 developed and tested with.
 
 ### Option A: llama-server
@@ -186,9 +220,14 @@ Use an instruction-tuned model that is good at Japanese.
 | Gemma 4 E4B | `gemma4:e4b` | `ggml-org/gemma-4-E4B-it-GGUF:Q4_0` | 5-7 GB |
 | Gemma 4 12B | `gemma4:12b` | `ggml-org/gemma-4-12B-it-GGUF:Q4_0` | 7-8 GB |
 
-## 3. Optional: character art
+## 4. Optional: character art
 
 Without this the app works fully, with a plain interface.
+
+In the complete edition, choose it in the setup dialog or press **Install character art**
+in **Settings > Models**: the app installs ComfyUI with its own Python into its data folder
+(about 15 GB, 20 to 60 minutes) and starts it when needed. Then only the SAM2 step below
+remains. Otherwise:
 
 1. Install ComfyUI with this project's nodes and models:
    [ComfyUI setup](../src-tauri/comfyui/README.md).

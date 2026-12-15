@@ -29,18 +29,41 @@ only), then the config folder. Restart the app after a change. Write full paths;
 
 ## Engines started by the app
 
-The app can start llama-server, ComfyUI and the voice server when something needs them,
-and stop them again. This is on by default (**Settings > Engines**), but the app has to
-know where they are. Anything you start yourself is used as it is and never stopped.
+The app can start llama-server, ComfyUI, the voice server and speech recognition when
+something needs them, and stop them again. This is on by default (**Settings > Engines**).
+Anything you start yourself is used as it is and never stopped.
+
+The complete edition has the programs inside and downloads models on first run, so it
+needs none of these settings. For the lean edition, or to use your own:
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLAMA_SERVER_MODEL` | none | Model file (`.gguf`). Without it, the app doesn't start llama-server |
-| `LLAMA_SERVER` | `llama-server` | The program |
-| `LLAMA_SERVER_ARGS` | `--jinja -c 16384 -np 1` | Its options, separated by spaces. Model, address and port are added |
-| `COMFYUI_ROOT` | `~/comfy/ComfyUI` | ComfyUI's folder, also used for LoRA training |
+| `LLAMA_SERVER_MODEL` | the one chosen in **Settings > Models** | Model file (`.gguf`) |
+| `LLAMA_SERVER` | the one shipped with the app, else `llama-server` | The program |
+| `LLAMA_SERVER_ARGS` | `--jinja -c 16384 -np 1` | Its options, separated by spaces. Model, address and port are added. The `16384` is the conversation length in **Settings > Models** |
+| `COMFYUI_ROOT` | the one the app installed, else `~/comfy/ComfyUI` | ComfyUI's folder, also used for LoRA training |
 | `COMFYUI_PYTHON` | a `.venv`, `venv` or `comfy-env` in or next to that folder | The Python that ComfyUI runs with |
 | `COMFYUI_ARGS` | none | More options, e.g. `--lowvram` |
+
+## Models
+
+**Settings > Models** chooses the model each engine runs. It lists every model it finds in:
+
+- `models/` in the [data folder](#file-locations), where downloads go
+- `models/` next to the program, for a copy carried around on a drive
+- `models/` in the repository, when running from source
+- any folder or file you add there
+
+Put a `.gguf` file in one of them and it shows up. Its name tells what it is for: with
+`TTS` in it, it is a voice model; with `ASR` or `whisper`, speech recognition; anything
+else is a language model. Image and sound projectors (`mmproj`) are left out.
+
+Without a choice, an engine runs the largest model of its kind it finds. A choice in
+Settings wins over the variables above.
+
+To download, Settings > Models lists every model the app knows, and **Run the setup
+again** offers the presets. Downloads come only from Hugging Face, pinned to a commit, and
+are checked against their SHA-256 before use.
 
 For the voice server, see [Voices](voices.md#another-server).
 
@@ -101,6 +124,9 @@ listed at the top of `src-tauri/comfyui/train_anima_lora.sh`.
 | `.env` | config | Settings |
 | `generated_images/` | data | Character art |
 | `lora_datasets/` | data | Training images and captions |
+| `models/llm/`, `models/voice/`, `models/hearing/` | data | Downloaded models. Put your own anywhere in `models/` |
 | `models/sam2/` | data | SAM2 model |
-| `engines/speech/` | data | The voices |
+| `engines/speech/` | data | The voices, if installed with `scripts/install-voice.sh` |
+| `engines/ComfyUI/`, `engines/comfy-env/`, `engines/python/` | data | ComfyUI, if the app installed it, and its Python |
+| `engines/bundled/` | data | Copies of the shipped programs, on systems whose packages drop the executable bit |
 | `logs/` | data | Output of the engines, from their last start |

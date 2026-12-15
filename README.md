@@ -11,9 +11,15 @@ companions. It runs entirely on your machine, against your own local model.
 - **Generate** cards from your own notes
 - **Collect** companions through gacha, or have the model invent new ones
 - **Bond** with them to unlock better teaching
+- **Talk** to them by voice: they answer aloud, and hear what you say
 - **Draw** new companions with a local ComfyUI (optional)
 
 ## Get started
+
+Download the **complete** edition from
+[Releases](https://github.com/Rubans231/kotoba-no-kizuna/releases): on first start it
+looks at your computer and downloads models that suit it, like a game's graphics
+settings. The **lean** edition is the app alone, for model servers you run yourself.
 
 | I want to | Read |
 |---|---|
@@ -73,7 +79,6 @@ by the Electronic Dictionary Research and Development Group, under CC BY-SA 4.0.
 ## Planned
 
 - Shop with daily and weekly rotation
-- Voices for the companions
 - Seasonal events and outfits
 - Companion expressions and animation
 - Desktop overlay with OCR and clipboard translation

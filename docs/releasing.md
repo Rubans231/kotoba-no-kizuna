@@ -3,11 +3,20 @@
 Pushing a version tag makes GitHub Actions build every installer and attach them
 to a draft release. You review the draft and publish it.
 
+Each system is built twice: **complete**, with llama.cpp, speech.cpp and uv inside, and
+**lean**, the app alone. Every file name ends in the edition, and each system and edition
+has a `SHA256SUMS` file.
+
 | Built by GitHub Actions | Files |
 |---|---|
 | Windows x64 | `.exe`, `.msi` |
-| macOS Apple Silicon | `.dmg`, `.app.tar.gz` |
+| macOS Apple Silicon | `.dmg` |
 | Linux x64 | `.deb`, `.rpm`, `.AppImage` |
+
+The complete edition's programs are pinned in `scripts/fetch-engines.py`, by release and
+SHA-256. To update one, change its URL and hash there; the build checks that each still
+runs (`--version`) before packaging it. Models are not shipped: GitHub allows at most
+2 GiB per file, and the app downloads them on first run (`src-tauri/src/models/catalog.rs`).
 
 ## Publish a release
 
@@ -16,6 +25,9 @@ to a draft release. You review the draft and publish it.
    - `package.json`
    - `src-tauri/Cargo.toml`
    - `src-tauri/tauri.conf.json`
+
+   The complete edition's overlay, `src-tauri/tauri.complete.conf.json`, takes the
+   version from there.
 
    Then update the lock files and commit:
 
@@ -92,7 +104,9 @@ Only do this before publishing. Afterwards, release a new version.
 ## Build locally
 
 ```bash
-pnpm tauri build
+pnpm tauri build                                                   # lean
+python3 -I scripts/fetch-engines.py
+pnpm tauri build --config src-tauri/tauri.complete.conf.json       # complete
 ```
 
 On Arch and Fedora, prefix it with `NO_STRIP=true`. Output goes to
@@ -105,7 +119,7 @@ Actions files for public releases, not ones built on a rolling distribution.
 
 ```bash
 cd src-tauri/target/release/bundle
-sha256sum deb/*.deb rpm/*.rpm appimage/*.AppImage > SHA256SUMS
+sha256sum deb/*.deb rpm/*.rpm appimage/*.AppImage > SHA256SUMS   # rename them to end in -lean or -complete first
 gh release create v0.1.0 --draft --title "Kotoba no Kizuna v0.1.0" --generate-notes \
   deb/*.deb rpm/*.rpm appimage/*.AppImage SHA256SUMS
 ```
