@@ -1,7 +1,9 @@
 //! Everything that leaves this computer. Off until the player turns it on in
 //! Settings; the frontend passes that choice on with `set_policy`, and every
-//! function here checks it again.
+//! function here checks it again. The exception is `download`, for models
+//! and engines, which only runs when the player presses Download.
 
+pub mod download;
 mod page;
 mod search;
 mod youtube;
