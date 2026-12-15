@@ -203,6 +203,10 @@ async fn run_blocking(job: impl FnOnce() -> Result<(), String> + Send + 'static)
     tauri::async_runtime::spawn_blocking(job).await.map_err(|e| e.to_string())?
 }
 
+async fn run_blocking_value<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(job).await.map_err(|e| e.to_string())
+}
+
 /// What the app may start and when it stops it, from Settings. Nothing is started before.
 #[tauri::command]
 fn configure_engines(config: engines::Config) {
@@ -230,6 +234,124 @@ async fn stop_engine(engine: engines::Engine) {
     if let Some(manager) = engines::manager() {
         manager.stop(engine).await;
     }
+}
+
+fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| format!("Couldn't resolve app data directory: {e}"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupInfo {
+    /// The edition with the engines inside.
+    complete: bool,
+    /// Where models can be put to be found.
+    models_dir: std::path::PathBuf,
+    /// Whether the app has installed ComfyUI itself.
+    comfyui_installed: bool,
+}
+
+#[tauri::command]
+async fn setup_info(app: tauri::AppHandle) -> Result<SetupInfo, String> {
+    let data_dir = data_dir(&app)?;
+    run_blocking_value(move || SetupInfo {
+        complete: engines::bundled::program("llama", "llama-server").is_some(),
+        models_dir: data_dir.join("models"),
+        comfyui_installed: engines::install::comfyui_root(&data_dir).join("main.py").exists(),
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Scan {
+    hardware: models::hardware::Hardware,
+    recommended: models::catalog::Tier,
+    /// For install_comfyui: the kind of the largest graphics card.
+    comfyui_gpu: &'static str,
+}
+
+/// What this computer has, and the preset that suits it.
+#[tauri::command]
+async fn scan_hardware(app: tauri::AppHandle) -> Result<Scan, String> {
+    let data_dir = data_dir(&app)?;
+    run_blocking_value(move || {
+        let hardware = models::hardware::scan(&engines::specs::llama_server(), &data_dir);
+        let largest = hardware.gpus.iter().max_by_key(|gpu| gpu.memory_mb);
+        let comfyui_gpu = largest.map_or("cpu", |gpu| engines::install::gpu_kind(&gpu.name, gpu.unified));
+        Scan { recommended: models::catalog::recommend(&hardware), comfyui_gpu, hardware }
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Catalog {
+    models: &'static [models::catalog::CatalogModel],
+    presets: [models::catalog::Preset; 4],
+    art_bytes: u64,
+}
+
+#[tauri::command]
+fn model_catalog() -> Catalog {
+    Catalog { models: models::catalog::MODELS, presets: models::catalog::PRESETS, art_bytes: models::catalog::ART_BYTES }
+}
+
+/// The models in the models folders and the folders chosen in Settings.
+#[tauri::command]
+async fn find_models(app: tauri::AppHandle) -> Result<Vec<models::library::FoundModel>, String> {
+    let folders = engines::specs::model_folders(&data_dir(&app)?);
+    run_blocking_value(move || models::library::find(&folders)).await
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadProgress {
+    id: String,
+    done: u64,
+    total: u64,
+}
+
+/// Downloads a model of the catalog into the models folder. Returns its path.
+#[tauri::command]
+async fn download_model(app: tauri::AppHandle, id: String) -> Result<std::path::PathBuf, String> {
+    let model = models::catalog::model(&id).ok_or_else(|| format!("There is no model {id}."))?;
+    let folder = format!("{:?}", model.engine).to_lowercase();
+    let dest = data_dir(&app)?.join("models").join(folder).join(model.file);
+    let url = model.url();
+    let last_percent = std::sync::atomic::AtomicU64::new(u64::MAX);
+    let file = net::download::File { id: &id, url: &url, sha256: model.sha256, size: model.bytes, dest: &dest };
+    net::download::download(file, |done, total| {
+        // About a hundred events for the whole file.
+        let percent = done * 100 / total.max(1);
+        if last_percent.swap(percent, std::sync::atomic::Ordering::Relaxed) != percent {
+            let _ = app.emit("download-progress", DownloadProgress { id: id.clone(), done, total });
+        }
+    })
+    .await?;
+    Ok(dest)
+}
+
+#[tauri::command]
+fn cancel_download(id: String) {
+    net::download::cancel(&id);
+}
+
+/// Installs ComfyUI, its nodes and models into the data folder, reporting
+/// each line as a `comfyui-install` event. `gpu`: nvidia, amd, m-series or cpu.
+#[tauri::command]
+async fn install_comfyui(app: tauri::AppHandle, gpu: String) -> Result<(), String> {
+    let data_dir = data_dir(&app)?;
+    let scripts = ai::comfyui::comfyui_base_dir();
+    engines::install::install_comfyui(&data_dir, &scripts, &gpu, |line| {
+        let _ = app.emit("comfyui-install", line);
+    })
+    .await
+}
+
+#[tauri::command]
+fn cancel_comfyui_install() {
+    engines::install::cancel();
 }
 
 /// Generates one image via ComfyUI using the named workflow config. Returns
@@ -602,6 +724,7 @@ fn main() {
                 ai::comfyui::set_resource_dir(&dir);
                 engines::bundled::set_dirs(&dir, &data_dir);
             }
+            ai::comfyui::set_app_comfyui(&engines::install::comfyui_root(&data_dir));
             let handle = app.handle().clone();
             engines::init(engines::Manager::new(
                 move |engine| engines::specs::spec(engine, &data_dir),
@@ -635,6 +758,14 @@ fn main() {
             start_listening,
             finish_listening,
             cancel_listening,
+            setup_info,
+            scan_hardware,
+            model_catalog,
+            find_models,
+            download_model,
+            cancel_download,
+            install_comfyui,
+            cancel_comfyui_install,
             configure_engines,
             engine_status,
             warm_up_engine,

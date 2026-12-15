@@ -25,6 +25,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
 rodio = { version = "0.23", default-features = false, features = ["playback", "recording", "wav"] }
 sha2 = "0.10"
+sysinfo = { version = "0.38", default-features = false, features = ["system", "disk"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -12,6 +12,7 @@
 //!   never stopped.
 
 pub mod bundled;
+pub mod install;
 pub mod specs;
 
 use serde::{Deserialize, Serialize};

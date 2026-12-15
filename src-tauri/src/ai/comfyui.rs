@@ -77,7 +77,18 @@ pub fn comfyui_base_dir() -> PathBuf {
     BUNDLED_DIR.get().cloned().unwrap_or_else(|| PathBuf::from("comfyui"))
 }
 
+/// Where the app installs ComfyUI itself (engines::install).
+static APP_COMFYUI: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn set_app_comfyui(root: &Path) {
+    let _ = APP_COMFYUI.set(root.to_path_buf());
+}
+
+/// The app's own ComfyUI once installed, else where the setup script puts one.
 pub fn default_comfyui_root() -> PathBuf {
+    if let Some(root) = APP_COMFYUI.get().filter(|root| root.join("main.py").exists()) {
+        return root.clone();
+    }
     if let Ok(home) = std::env::var("HOME") {
         return PathBuf::from(home).join("comfy").join("ComfyUI");
     }

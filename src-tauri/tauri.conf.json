@@ -34,7 +34,9 @@
     "resources": {
       "comfyui/configs/": "comfyui/configs/",
       "comfyui/workflows/": "comfyui/workflows/",
-      "comfyui/train_anima_lora.sh": "comfyui/train_anima_lora.sh"
+      "comfyui/train_anima_lora.sh": "comfyui/train_anima_lora.sh",
+      "comfyui/setup_comfyui.py": "comfyui/setup_comfyui.py",
+      "comfyui/custom_nodes/": "comfyui/custom_nodes/"
     },
     "icon": [
       "icons/32x32.png",
