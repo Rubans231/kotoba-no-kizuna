@@ -55,6 +55,7 @@ Ollama needs three settings:
 **How the app works**
 
 - [Subjects, the headmaster and the internet](docs/subjects.md)
+- [Lectures and homework](docs/lectures.md)
 - [Study: decks, cards and options](docs/study.md)
 - [Teaching in chat](docs/teaching.md)
 - [How the app learns about you](docs/learning.md)

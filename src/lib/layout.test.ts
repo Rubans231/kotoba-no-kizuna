@@ -6,7 +6,7 @@ const ui = { navOrder: [] as string[], navPlace: {} as Record<string, 'main' | '
 describe('navFor', () => {
   it('is the old sidebar by default', () => {
     const nav = navFor(ui, false);
-    expect(nav.main).toEqual(['home', 'add', 'browse', 'stats', 'chat', 'headmaster', 'subjects', 'gacha', 'shop', 'settings']);
+    expect(nav.main).toEqual(['home', 'add', 'browse', 'stats', 'chat', 'headmaster', 'subjects', 'lecture', 'homework', 'gacha', 'shop', 'settings']);
     expect(nav.more).toEqual(['collection', 'abilities', 'studio', 'archive', 'sandbox']);
     expect(navFor(ui, true).more[0]).toBe('commissions');
   });
@@ -23,7 +23,7 @@ describe('navFor', () => {
   it('follows the order and places of the player, and keeps pages added later', () => {
     const custom = { ...ui, navOrder: ['shop', 'bogus', 'home', 'shop'], navPlace: { shop: 'more' as const } };
     expect(orderedTabs(custom).slice(0, 3)).toEqual(['shop', 'home', 'add']);
-    expect(orderedTabs(custom)).toHaveLength(18);
+    expect(orderedTabs(custom)).toHaveLength(20);
     const nav = navFor(custom, false);
     expect(nav.more[0]).toBe('shop');
     expect(nav.main[0]).toBe('home');

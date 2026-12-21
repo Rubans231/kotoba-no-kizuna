@@ -3,7 +3,7 @@ import type { NavPlace } from '../core/types/ui';
 /** Every page that can be in the sidebar, in the default order. `study` is a session, not a page. */
 export type PageTab =
   | 'home' | 'add' | 'browse' | 'decks' | 'stats' | 'chat' | 'headmaster' | 'subjects' | 'gacha' | 'shop' | 'settings'
-  | 'commissions' | 'abilities' | 'studio' | 'archive' | 'sandbox' | 'profile' | 'collection';
+  | 'commissions' | 'abilities' | 'studio' | 'archive' | 'sandbox' | 'profile' | 'collection' | 'lecture' | 'homework';
 
 export interface PageInfo {
   tab: PageTab;
@@ -29,6 +29,8 @@ export const PAGE_INFO: PageInfo[] = [
   { tab: 'chat', label: 'Chat', place: 'main', widget: 'companion' },
   { tab: 'headmaster', label: 'Headmaster', place: 'main', widget: null },
   { tab: 'subjects', label: 'Subjects', place: 'main', widget: 'page:subjects' },
+  { tab: 'lecture', label: 'Lecture', place: 'main', widget: 'page:lecture' },
+  { tab: 'homework', label: 'Homework', place: 'main', widget: 'page:homework' },
   { tab: 'gacha', label: 'Summon', place: 'main', widget: 'page:gacha' },
   { tab: 'shop', label: 'Shop', place: 'main', widget: 'page:shop' },
   { tab: 'settings', label: 'Settings', place: 'main', essential: true, widget: null },

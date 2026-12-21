@@ -14,6 +14,7 @@ import { useNavHistory } from './lib/navHistory';
 import { today } from './lib/today';
 import { applyNetworkSettings, ensureSubject, followSchedule } from './lib/subjectActions';
 import * as subjectDb from './lib/subjectDb';
+import * as lectureDb from './lib/lecture/db';
 import { refreshCommissions } from './lib/commissions';
 import { followEngines, warmUp } from './lib/engines';
 import { readsReplies } from './lib/voice/voices';
@@ -136,6 +137,8 @@ function App() {
         setStudyData({ decks, cards, reviews });
         const [subjects, materials] = await Promise.all([subjectDb.loadSubjects(), subjectDb.loadMaterials()]);
         setSubjectData({ subjects, materials });
+        const [lectures, turns, assignments] = await Promise.all([lectureDb.loadLectures(), lectureDb.loadTurns(), lectureDb.loadAssignments()]);
+        useBoundStore.getState().setLectureData({ lectures, turns, assignments });
         ensureSubject();
         followSchedule();
         setPomodoro({ pomodoroToday: await studyDb.countFocusBlocks(today()) });
