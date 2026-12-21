@@ -5,15 +5,16 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   flex-shrink: 0;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
 }
 
-.chat-header > button,
+.chat-header > button:first-child,
 .chat-header > div:first-child {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
   padding: 0;
   border: none;
@@ -23,8 +24,24 @@
   text-align: left;
 }
 
-.chat-header > button {
+.chat-header > button:first-child {
   cursor: pointer;
+}
+
+/* What she teaches and what she is doing can be long: two lines, the rest on hover. */
+.chat-header__line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.chat-header__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
 }
 
 .chat-header strong {

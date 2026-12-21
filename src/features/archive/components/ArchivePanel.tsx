@@ -3,7 +3,8 @@ import { COMPANIONS } from '../../../data/companions';
 import { hasBuiltInArt } from '../../../data/companionArt';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { artSrc } from '../../../lib/artUrl';
-import { resolvePersona } from '../../../lib/personaResolver';
+import { useCompanionArt } from '../../../lib/useCompanionArt';
+import { resolvePersona, usePersona } from '../../../lib/personaResolver';
 import { openStudio } from '../../../lib/studioActions';
 import { lookOf } from '../../../lib/studioState';
 import type { CharacterArt } from '../../../core/types/characterArt';
@@ -74,6 +75,22 @@ function Profile({ persona, state, owned }: { persona: CompanionPersona; state: 
   );
 }
 
+/** One character: her face and name. */
+function ArchiveCard({ characterId, owned, onOpen }: { characterId: string; owned: boolean; onOpen: () => void }) {
+  const persona = usePersona(characterId);
+  const { avatar, sprite } = useCompanionArt(characterId);
+  const face = avatar ?? sprite;
+  if (!persona) return null;
+  return (
+    <button className={`archive-card ${owned ? '' : 'archive-card--gone'}`} onClick={onOpen}>
+      <span className="archive-card__face">{face ? <img src={face} alt="" loading="lazy" draggable={false} /> : persona.displayName.slice(0, 1)}</span>
+      <strong>{persona.displayName}</strong>
+      <small style={{ color: 'var(--gold)' }}>{'★'.repeat(persona.rarity)}</small>
+      {!owned && <small className="muted">no longer with you</small>}
+    </button>
+  );
+}
+
 /** Everything ever made for every character, including what was replaced, rejected or discarded. */
 export function ArchivePanel() {
   const companions = useBoundStore((s) => s.companions);
@@ -90,9 +107,23 @@ export function ArchivePanel() {
     return [...known].filter((id) => COMPANIONS[id] ?? proceduralCharacters[id]);
   }, [owned, images, proceduralCharacters]);
 
-  const current = chosen && ids.includes(chosen) ? chosen : ids[0];
+  if (ids.length === 0) return <div className="panel muted">Nobody here yet.</div>;
+
+  const current = chosen && ids.includes(chosen) ? chosen : null;
   const persona = current ? resolvePersona(current, proceduralCharacters) : undefined;
-  if (!current || !persona) return <div className="panel muted">Nobody here yet.</div>;
+  if (!current || !persona) {
+    return (
+      <div className="panel">
+        <h2>Character archive</h2>
+        <p className="muted" style={{ marginBottom: 12 }}>Click a character for her details and every picture ever made of her.</p>
+        <div className="archive-cards">
+          {ids.map((id) => (
+            <ArchiveCard key={id} characterId={id} owned={owned.has(id)} onOpen={() => setChosen(id)} />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   const state = studioStates[current];
   const inUse = pathsInUse(state, characterArt[current]);
@@ -101,18 +132,9 @@ export function ArchivePanel() {
   return (
     <div className="panel">
       <h2>Character archive</h2>
-      <div className="row" style={{ marginBottom: 16 }}>
-        {ids.map((id) => (
-          <button
-            key={id}
-            className={`btn ${id === current ? 'btn--primary' : ''}`}
-            style={owned.has(id) ? undefined : { opacity: 0.6 }}
-            onClick={() => setChosen(id)}
-          >
-            {resolvePersona(id, proceduralCharacters)?.displayName ?? id}
-          </button>
-        ))}
-      </div>
+      <button className="btn btn--small" style={{ marginBottom: 16 }} onClick={() => setChosen(null)}>
+        All characters
+      </button>
 
       <Profile persona={persona} state={state} owned={owned.has(current)} />
 

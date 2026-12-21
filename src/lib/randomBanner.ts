@@ -1,3 +1,4 @@
+import { COLLECTION_LIMIT } from './collection';
 import type { CompanionInstance } from '../core/types/database';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 
@@ -12,7 +13,7 @@ export const RANDOM_BANNER_CONFIG = {
   /** Cost in the cheap currency (shards), per attempt. */
   shardCostPerPull: 15,
   /** Upper limit on how many Random-origin companions a player can own at once. */
-  rosterCap: 12,
+  rosterCap: COLLECTION_LIMIT,
 };
 
 export type RouletteOutcome = { hit: false } | { hit: true; rarity: RandomBannerRarity };
@@ -52,11 +53,13 @@ export function countRandomCompanions(
   return Object.values(companions).filter((c) => proceduralCharacters[c.characterId]).length;
 }
 
+/**
+ * Never refuses a pull: when the collection is over its limit the player
+ * sells someone instead (src/lib/collectionActions.ts).
+ */
 export function isRandomRosterFull(
-  companions: Record<string, CompanionInstance>,
-  proceduralCharacters: Record<string, ProceduralCharacterPersona>,
+  _companions: Record<string, CompanionInstance>,
+  _proceduralCharacters: Record<string, ProceduralCharacterPersona>,
 ): boolean {
-  return (
-    countRandomCompanions(companions, proceduralCharacters) >= RANDOM_BANNER_CONFIG.rosterCap
-  );
+  return false;
 }

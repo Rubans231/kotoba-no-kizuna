@@ -3,6 +3,7 @@ import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
 import type { CompanionReply } from '../core/types/companion';
 import { conversationId } from '../core/types/chat';
+import { earlierChatsWith, skillEffects } from './collection';
 import { isHeadmasterChat } from './headmasterChats';
 import { currentHeadmasterChat, openHeadmasterChat } from './headmasterActions';
 import type { ChatMessage, Source } from '../core/types/chat';
@@ -163,8 +164,9 @@ async function research(question: string, subject: Subject, tokens: number, onSt
 
 async function askCompanion(conversation: string, lookUp: boolean, onStatus: (status: string | null) => void): Promise<void> {
   const store = useBoundStore.getState();
-  const instance = Object.values(store.companions).find((c) => conversation.endsWith(`:${c.instanceId}`));
-  const subject = store.subjects.find((s) => instance && conversation === conversationId(s.id, instance.instanceId));
+  const [subjectId, instanceId] = conversation.split(':');
+  const instance = Object.values(store.companions).find((c) => c.instanceId === instanceId);
+  const subject = store.subjects.find((s) => s.id === subjectId);
   const persona = instance && resolvePersona(instance.characterId, store.proceduralCharacters);
   if (!instance || !persona || !subject) throw new Error('This companion or subject is gone.');
 
@@ -180,7 +182,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const sources = [...found.sources, ...[...new Set(material.map((m) => m.title))].map((title) => ({ title, url: '' }))];
 
   const inDeck = subtreeIds(store.decks, subject.deckId);
-  const systemPrompt = buildSystemPrompt(persona, {
+  const basePrompt = buildSystemPrompt(persona, {
     relationshipStats: instance.relationshipStats,
     knownVocab: Object.values(store.cards)
       .filter((card) => card.state !== 'new' && inDeck.has(card.deckId))
@@ -190,6 +192,13 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     enabledEffects: (store.profile?.enabledAbilities ?? []).flatMap((id) => ABILITY_DEFINITIONS.find((d) => d.abilityId === id)?.effect ?? []),
     learnerBlock: findingsForPrompt(currentFindings()),
   });
+  // Her skills are things she does; and she is the same in every chat, so a new one starts with what she knows of the player.
+  const { teaching } = skillEffects(store.settings.collection, instance.characterId);
+  const earlier = earlierChatsWith(store.conversations, subject.id, instance.instanceId, conversation, 1200);
+  const systemPrompt =
+    basePrompt +
+    (teaching.length ? `\n\nYOUR OWN SKILLS (always do these):\n${teaching.map((l) => `- ${l}`).join('\n')}` : '') +
+    (earlier ? `\n\nEARLIER CHATS WITH THIS PLAYER (you remember them; do not repeat yourself):\n${earlier}` : '');
 
   const shared = sharedWith(last.id);
   const files = shared.flatMap((item) => (item.text ? [item.text] : []));
@@ -244,7 +253,9 @@ function recordObservations(seen: Observation[]): void {
 /** Bond, abilities and commissions. */
 function recordLesson(instanceId: string, { relationship_delta: delta, vocab_introduced }: CompanionReply): void {
   const store = useBoundStore.getState();
-  store.updateAffection(instanceId, delta.affection);
+  const instanceNow = store.companions[instanceId];
+  const bonus = instanceNow ? skillEffects(store.settings.collection, instanceNow.characterId).bondXp : 0;
+  store.updateAffection(instanceId, delta.affection > 0 ? Math.round(delta.affection * (1 + bonus)) : delta.affection);
   store.updateRelationshipStats(instanceId, {
     affection: delta.affection,
     trust: delta.trust,
@@ -264,5 +275,7 @@ function recordLesson(instanceId: string, { relationship_delta: delta, vocab_int
 /** The chat with a companion about the active subject. */
 export function activeConversation(instanceId: string): string | null {
   const subject = activeSubject();
-  return subject ? conversationId(subject.id, instanceId) : null;
+  if (!subject) return null;
+  const first = conversationId(subject.id, instanceId);
+  return useBoundStore.getState().settings.collection.chats.current[first] ?? first;
 }

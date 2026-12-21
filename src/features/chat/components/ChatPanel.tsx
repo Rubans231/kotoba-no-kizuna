@@ -10,6 +10,7 @@ import { overallBondLevel } from '../../../lib/relationship';
 import { useCompanionArt } from '../../../lib/useCompanionArt';
 import { CharacterSprite } from './CharacterSprite';
 import { Conversation } from './Conversation';
+import { CompanionChats } from './CompanionChats';
 import { ChatSwitches } from './ChatSwitches';
 import { useReadingAids } from '../useReadingAids';
 import { RelationshipBars } from './RelationshipBars';
@@ -21,7 +22,8 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
   const instance = useBoundStore((s) => s.companions[instanceId]);
   const characterId = instance?.characterId ?? '';
   const persona = usePersona(characterId);
-  const id = conversationId(subject.id, instanceId);
+  const first = conversationId(subject.id, instanceId);
+  const id = useBoundStore((s) => s.settings.collection.chats.current[first]) ?? first;
   const messageCount = useBoundStore((s) => s.conversations[id]?.length ?? 0);
   const busy = useBoundStore((s) => (s.activity[id] ?? IDLE).busy);
   const network = useBoundStore((s) => s.settings.network);
@@ -43,7 +45,6 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
   }, [id, busy, messageCount]);
 
   if (!instance || !persona) return null;
-  const mood = busy ? 'chat-stage__sprite--thinking' : talking ? 'chat-stage__sprite--talking' : '';
   const japanese = subject.language === 'ja';
 
   return (
@@ -56,7 +57,7 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
         expression={busy ? 'thinking' : (lastExpression ?? 'neutral')}
         speaking={speaking}
         justReplied={talking}
-        className={`chat-stage__sprite ${mood}`}
+        className="chat-stage__sprite"
         alt={persona.displayName}
       />
       <div className={`chat-stage__column ${scene || sprite ? 'chat-stage__column--with-art' : 'chat-stage__column--centered'}`}>
@@ -64,14 +65,17 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
           <button onClick={() => setShowBond((v) => !v)} aria-expanded={showBond}>
             <span>
               <strong>{persona.displayName}</strong>{' '}
-              <span className="muted">
+              <span className="muted chat-header__line" title={japanese ? persona.specialty : undefined}>
                 {japanese ? persona.specialty : `${subject.name}, ${TEACHING_STYLES[persona.archetype].short}`} · Bond Lv.
                 {overallBondLevel(instance.relationshipStats)}
               </span>
             </span>
-            <small>{getCurrentActivity(persona.dailyRoutine)}</small>
+            <small className="chat-header__line" title={getCurrentActivity(persona.dailyRoutine)}>{getCurrentActivity(persona.dailyRoutine)}</small>
           </button>
-          <ChatSwitches subject={subject} />
+          <div className="chat-header__tools">
+            <CompanionChats subjectId={subject.id} instanceId={instanceId} current={id} />
+            <ChatSwitches subject={subject} />
+          </div>
         </header>
         {showBond && <RelationshipBars stats={instance.relationshipStats} />}
         <Conversation
