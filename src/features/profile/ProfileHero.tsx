@@ -2,6 +2,7 @@ import { artSrc } from '../../lib/artUrl';
 import { heroView } from '../../lib/heroMedia';
 import { usePersona } from '../../lib/personaResolver';
 import { useHeroChoices } from './useHero';
+import { ClipPlayer } from '../video/ClipPlayer';
 import { CharacterSprite } from '../chat/components/CharacterSprite';
 import './profile.css';
 
@@ -20,7 +21,9 @@ export function ProfileHero({ characterId }: { characterId: string }) {
   return (
     <div className={`pf-hero ${view.cutout ? 'pf-hero--cutout' : 'pf-hero--fill'}`}>
       {view.cutout && <span className="pf-hero__platform" aria-hidden />}
-      {view.kind === 'animated' ? (
+      {view.kind === 'video' ? (
+        <ClipPlayer src={src ?? ''} poster={art.splash} label={name} className="pf-hero__img" />
+      ) : view.kind === 'animated' ? (
         <CharacterSprite characterId={characterId} fallback={src} expression={view.expression} speaking={false} justReplied={false} className="pf-hero__img" alt={name} />
       ) : (
         <img className="pf-hero__img" src={src ?? ''} alt={name} draggable={false} />

@@ -12,6 +12,7 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { LayoutSettings } from './LayoutSettings';
 import { KeySettings } from './KeySettings';
 import { TrainingControls } from './TrainingControls';
+import { VideoOptions } from './VideoSettings';
 import { LanguageSettings } from './LanguageSettings';
 import { useT } from '../../../lib/i18n';
 import { VoiceOptions } from './VoiceSettings';
@@ -132,7 +133,12 @@ export function SettingsPanel() {
       {section === 'Voices' && <VoiceOptions />}
       {section === 'Network' && <NetworkOptions />}
       {section === 'Companions' && <CharacterArtSettings />}
-      {section === 'Models' && <ModelOptions />}
+      {section === 'Models' && (
+        <>
+          <ModelOptions />
+          <VideoOptions />
+        </>
+      )}
       {section === 'Engines' && <EngineOptions />}
       {section === 'Language' && <LanguageSettings />}
       {section === 'Appearance' && <AppearanceSettings />}

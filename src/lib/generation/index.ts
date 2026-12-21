@@ -7,6 +7,7 @@ import { expressionFrames } from './expressionFrames';
 import { canDraw } from './assets';
 import { addProducer, requestGeneration } from './queue';
 import { shopPictures } from './shopPictures';
+import { videoClips } from './videoClips';
 
 let started = false;
 
@@ -21,6 +22,8 @@ export async function startGeneration(): Promise<void> {
     addProducer(bannerArt);
     addProducer(chibiFrames);
     addProducer(expressionFrames);
+    // Last: a video holds the card for minutes.
+    addProducer(videoClips);
   }
   requestGeneration();
   watchEngines();

@@ -11,6 +11,7 @@ import type { ArtSource, CharacterArt } from '../core/types/characterArt';
 import type { CharacterImage } from '../core/types/characterImage';
 import type { StudioState } from '../core/types/studio';
 import { mergeUi } from '../core/types/ui';
+import { mergeVideo } from './video';
 import { mergeProfile } from '../core/types/profile';
 import { DEFAULT_SETTINGS } from '../core/types/settings';
 import type { AppSettings } from '../core/types/settings';
@@ -72,6 +73,7 @@ export async function loadSettings(): Promise<AppSettings> {
     },
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
     language: { ...DEFAULT_SETTINGS.language, ...saved.language },
+    video: mergeVideo(saved.video),
     ui: mergeUi(saved.ui),
     profile: mergeProfile(saved.profile),
     headmaster: { ...DEFAULT_SETTINGS.headmaster, ...saved.headmaster },

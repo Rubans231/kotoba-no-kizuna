@@ -1,0 +1,2 @@
+.clip { position: relative; display: contents; }
+.clip__sound { position: absolute; right: 12px; bottom: 12px; z-index: 3; background: rgba(0, 0, 0, 0.55); color: #fff; }

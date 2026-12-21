@@ -716,6 +716,192 @@ pub async fn generate_image(
     Ok(saved_path.to_string_lossy().to_string())
 }
 
+/// One input of one node: where a value of a video job goes.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct NodeField {
+    pub node: String,
+    pub field: String,
+}
+
+/// Which nodes of a video workflow (API format, in comfyui/workflows/) take what.
+/// Video models and their nodes change often, so the app ships no workflow of its own:
+/// export yours from ComfyUI with "Export (API)" and name its nodes here
+/// (comfyui/configs/video.json; see comfyui/README.md and docs/art-and-lora.md).
+#[derive(Deserialize, Clone, Debug)]
+pub struct VideoConfig {
+    pub workflow_file: String,
+    pub prompt: NodeField,
+    pub negative_prompt: Option<NodeField>,
+    /// A LoadImage node: the still the video starts from.
+    pub image_node_id: String,
+    pub width: Option<NodeField>,
+    pub height: Option<NodeField>,
+    /// The length in frames.
+    pub frames: Option<NodeField>,
+    pub fps: Option<NodeField>,
+    /// A noise seed, set to a random one each time.
+    pub seed: Option<NodeField>,
+    #[serde(default = "default_fps")]
+    pub default_fps: u32,
+    /// LTX wants 8n+1 frames, Wan 4n+1: the frame count is rounded to a multiple of this, plus one. 0: as it is.
+    #[serde(default)]
+    pub frames_step: u32,
+    /// The save node, whose `filename_prefix` gets a unique name. A SaveVideo.
+    pub output_node_id: String,
+}
+
+fn default_fps() -> u32 {
+    24
+}
+
+/// How many frames make `seconds` of video: rounded to what the model accepts (`step` frames, plus one).
+pub fn frame_count(seconds: f32, fps: u32, step: u32) -> u32 {
+    let wanted = (seconds.max(0.5) * fps as f32).round() as u32;
+    if step == 0 {
+        return wanted.max(1);
+    }
+    ((wanted as f32 / step as f32).round() as u32).max(1) * step + 1
+}
+
+fn set_field(workflow: &mut Value, at: &NodeField, value: Value) -> Result<(), String> {
+    let inputs = workflow
+        .get_mut(&at.node)
+        .and_then(|n| n.get_mut("inputs"))
+        .ok_or_else(|| format!("The video workflow has no node {}", at.node))?;
+    inputs[&at.field] = value;
+    Ok(())
+}
+
+/// Puts a job into the workflow. Everything the config doesn't name is left as exported.
+pub fn patch_video_workflow(
+    workflow: &mut Value,
+    config: &VideoConfig,
+    image: &str,
+    prompt: &str,
+    negative_prompt: &str,
+    seconds: f32,
+    size: Option<(u32, u32)>,
+    prefix: &str,
+) -> Result<(), String> {
+    set_field(workflow, &config.prompt, Value::String(prompt.to_string()))?;
+    if let Some(at) = &config.negative_prompt {
+        set_field(workflow, at, Value::String(negative_prompt.to_string()))?;
+    }
+    set_field(workflow, &NodeField { node: config.image_node_id.clone(), field: "image".into() }, Value::String(image.to_string()))?;
+    if let Some((width, height)) = size {
+        let (Some(w), Some(h)) = (&config.width, &config.height) else {
+            return Err("A size was asked for, but comfyui/configs/video.json has no width and height".to_string());
+        };
+        set_field(workflow, w, Value::from(width))?;
+        set_field(workflow, h, Value::from(height))?;
+    }
+    if let Some(at) = &config.frames {
+        set_field(workflow, at, Value::from(frame_count(seconds, config.default_fps, config.frames_step)))?;
+    }
+    if let Some(at) = &config.fps {
+        set_field(workflow, at, Value::from(config.default_fps))?;
+    }
+    if let Some(at) = &config.seed {
+        set_field(workflow, at, random_seed_value())?;
+    }
+    set_field(workflow, &NodeField { node: config.output_node_id.clone(), field: "filename_prefix".into() }, Value::String(prefix.to_string()))?;
+    sanitize_seed_nodes(workflow);
+    Ok(())
+}
+
+fn load_video_config() -> Result<VideoConfig, String> {
+    let path = configs_dir().join("video.json");
+    let text = std::fs::read_to_string(&path).map_err(|_| {
+        format!("Video isn't set up: there is no {}. Export a video workflow from ComfyUI (API format) and describe it there; see docs/art-and-lora.md.", path.display())
+    })?;
+    serde_json::from_str(&text).map_err(|e| format!("Invalid JSON in {}: {e}", path.display()))
+}
+
+/// A clip, an hour at the most: a video takes minutes on a card that also holds the other models.
+const VIDEO_POLLS: u32 = 1800;
+
+/// Makes a video from a still, with the workflow of comfyui/configs/video.json, and copies it into
+/// `output_dir`. Returns its path. Holds the graphics card the whole time, so the language model is
+/// stopped for it (engines::acquire).
+pub async fn generate_video(
+    image_path: &str,
+    prompt: &str,
+    negative_prompt: &str,
+    seconds: f32,
+    size: Option<(u32, u32)>,
+    output_dir: &str,
+    urgency: Urgency,
+) -> Result<String, String> {
+    let _lease = engines::acquire(Engine::Comfy, urgency).await?;
+    let config = load_video_config()?;
+    let workflow_path = workflows_dir().join(&config.workflow_file);
+    let text = std::fs::read_to_string(&workflow_path).map_err(|e| format!("Couldn't read the video workflow at {}: {e}", workflow_path.display()))?;
+    let mut workflow: Value = serde_json::from_str(&text).map_err(|e| format!("Invalid JSON in {}: {e}", workflow_path.display()))?;
+    let client = reqwest::Client::new();
+    let uploaded = upload_image(&client, image_path).await?;
+    let marker = format!("kotoba_{}", Uuid::new_v4());
+    patch_video_workflow(&mut workflow, &config, &uploaded, prompt, negative_prompt, seconds, size, &format!("kotoba_app/{marker}"))?;
+
+    let body = PromptRequest {
+        prompt: &workflow,
+        client_id: Uuid::new_v4().to_string(),
+        extra_data: ExtraData { extra_pnginfo: ExtraPngInfo { workflow: synthesize_ui_workflow(&workflow) } },
+    };
+    let submit_url = format!("{}/prompt", base_url());
+    let res = client.post(&submit_url).json(&body).send().await.map_err(|e| format!("Couldn't reach ComfyUI at {submit_url}: {e}. Is it running?"))?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let text = res.text().await.unwrap_or_default();
+        return Err(format!("ComfyUI rejected the video workflow ({status}): {text}"));
+    }
+    let PromptResponse { prompt_id } = res.json().await.map_err(|e| format!("Failed to parse ComfyUI /prompt response: {e}"))?;
+
+    let history_url = format!("{}/history/{}", base_url(), prompt_id);
+    let mut finished = false;
+    for _ in 0..VIDEO_POLLS {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let Ok(res) = client.get(&history_url).send().await else { continue };
+        if !res.status().is_success() {
+            continue;
+        }
+        let history: Value = res.json().await.map_err(|e| format!("Failed to parse ComfyUI history response: {e}"))?;
+        let Some(entry) = history.get(&prompt_id) else { continue };
+        if let Some(error) = find_execution_error(entry) {
+            return Err(format!("ComfyUI execution failed: {error}"));
+        }
+        finished = true;
+        break;
+    }
+    if !finished {
+        return Err(format!("Timed out waiting for the video (prompt_id {prompt_id})"));
+    }
+
+    let root = std::env::var("COMFYUI_OUTPUT_DIR").unwrap_or_else(|_| default_comfyui_root().join("output").to_string_lossy().to_string());
+    let search = PathBuf::from(&root).join("kotoba_app");
+    let search = if search.exists() { search } else { PathBuf::from(&root) };
+    let mut found: Option<PathBuf> = None;
+    for _ in 0..20 {
+        if let Ok(mut entries) = tokio::fs::read_dir(&search).await {
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                if entry.file_name().to_string_lossy().contains(&marker) {
+                    found = Some(entry.path());
+                    break;
+                }
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let source = found.ok_or_else(|| format!("ComfyUI finished but no video containing '{marker}' was found in {}. Is the output node a SaveVideo, and COMFYUI_OUTPUT_DIR right?", search.display()))?;
+    tokio::fs::create_dir_all(output_dir).await.map_err(|e| format!("Couldn't create {output_dir}: {e}"))?;
+    let extension = source.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+    let saved = PathBuf::from(output_dir).join(format!("{}.{extension}", Uuid::new_v4()));
+    tokio::fs::copy(&source, &saved).await.map_err(|e| format!("Couldn't copy the video: {e}"))?;
+    Ok(saved.to_string_lossy().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -754,6 +940,71 @@ mod tests {
                 assert!(workflow.get(id).is_some(), "{kind}: no node {id}");
             }
         }
+    }
+
+    fn video_config() -> VideoConfig {
+        serde_json::from_value(json!({
+            "workflow_file": "video.json",
+            "prompt": {"node": "6", "field": "text"},
+            "negative_prompt": {"node": "7", "field": "text"},
+            "image_node_id": "10",
+            "width": {"node": "20", "field": "width"},
+            "height": {"node": "20", "field": "height"},
+            "frames": {"node": "20", "field": "length"},
+            "fps": {"node": "30", "field": "frame_rate"},
+            "seed": {"node": "40", "field": "noise_seed"},
+            "default_fps": 24,
+            "frames_step": 8,
+            "output_node_id": "50"
+        }))
+        .unwrap()
+    }
+
+    fn video_workflow() -> Value {
+        json!({
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 0]}},
+            "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 0]}},
+            "10": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+            "20": {"class_type": "EmptyVideoLatent", "inputs": {"width": 512, "height": 512, "length": 25}},
+            "30": {"class_type": "Rate", "inputs": {"frame_rate": 25}},
+            "40": {"class_type": "RandomNoise", "inputs": {"noise_seed": -1}},
+            "50": {"class_type": "SaveVideo", "inputs": {"filename_prefix": "video/ComfyUI"}}
+        })
+    }
+
+    #[test]
+    fn frames_are_what_the_model_accepts() {
+        assert_eq!(frame_count(5.0, 24, 8), 121);
+        assert_eq!(frame_count(5.0, 16, 4), 81);
+        assert_eq!(frame_count(0.0, 24, 8), 17);
+        assert_eq!(frame_count(2.0, 24, 0), 48);
+    }
+
+    #[test]
+    fn a_video_job_goes_into_the_workflow() {
+        let mut workflow = video_workflow();
+        patch_video_workflow(&mut workflow, &video_config(), "kotoba_in.png", "she turns and smiles", "blur", 5.0, Some((832, 480)), "kotoba_app/kotoba_x").unwrap();
+        assert_eq!(workflow["6"]["inputs"]["text"], "she turns and smiles");
+        assert_eq!(workflow["7"]["inputs"]["text"], "blur");
+        assert_eq!(workflow["10"]["inputs"]["image"], "kotoba_in.png");
+        assert_eq!(workflow["20"]["inputs"]["width"], 832);
+        assert_eq!(workflow["20"]["inputs"]["length"], 121);
+        assert_eq!(workflow["30"]["inputs"]["frame_rate"], 24);
+        assert!(workflow["40"]["inputs"]["noise_seed"].as_i64().unwrap() >= 0);
+        assert_eq!(workflow["50"]["inputs"]["filename_prefix"], "kotoba_app/kotoba_x");
+        assert_eq!(workflow["6"]["inputs"]["clip"], json!(["1", 0]), "links stay");
+    }
+
+    #[test]
+    fn a_video_job_says_what_is_missing() {
+        let mut workflow = video_workflow();
+        workflow.as_object_mut().unwrap().remove("20");
+        let error = patch_video_workflow(&mut workflow, &video_config(), "a.png", "p", "n", 5.0, None, "x").unwrap_err();
+        assert!(error.contains("no node 20"), "{error}");
+        let mut config = video_config();
+        config.width = None;
+        let error = patch_video_workflow(&mut video_workflow(), &config, "a.png", "p", "n", 5.0, Some((1, 1)), "x").unwrap_err();
+        assert!(error.contains("width and height"), "{error}");
     }
 
     #[test]

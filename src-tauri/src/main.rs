@@ -543,6 +543,44 @@ async fn generate_character_image(
     Ok(cut.to_string_lossy().to_string())
 }
 
+/// Makes a short video from a picture of a character, with the video workflow of
+/// comfyui/configs/video.json. The file is kept under `generated_images/videos/` (the asset scope),
+/// resolved here, never passed in. It takes minutes and holds the graphics card, so call it with
+/// `background` true and only when nothing else needs the card.
+#[tauri::command]
+async fn generate_character_video(
+    app_handle: tauri::AppHandle,
+    image_path: String,
+    prompt: String,
+    negative_prompt: String,
+    seconds: f32,
+    width: Option<u32>,
+    height: Option<u32>,
+    background: bool,
+) -> Result<String, String> {
+    let output_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Couldn't resolve app data directory: {e}"))?
+        .join("generated_images")
+        .join("videos");
+    let size = match (width, height) {
+        (Some(w), Some(h)) => Some((w, h)),
+        (None, None) => None,
+        _ => return Err("Pass both width and height, or neither".to_string()),
+    };
+    ai::comfyui::generate_video(
+        &image_path,
+        &prompt,
+        &negative_prompt,
+        seconds,
+        size,
+        &output_dir.to_string_lossy(),
+        if background { engines::Urgency::Background } else { engines::Urgency::Now },
+    )
+    .await
+}
+
 /// Assembles a kohya-ss-style training dataset (numbered images + matching
 /// three-segment `|||` caption files, plus a dataset_config.toml) from a
 /// set of already-generated images. `images` is a list of (path, framing)
@@ -909,6 +947,7 @@ fn main() {
             youtube_search,
             youtube_transcript,
             generate_character_image,
+            generate_character_video,
             assemble_lora_dataset,
             train_character_lora,
             pause_lora_training,

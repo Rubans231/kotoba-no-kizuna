@@ -1,6 +1,7 @@
 import { EXPRESSIONS } from '../core/types/expression';
 import type { Expression } from '../core/types/expression';
 import { frameKey } from './generation/expressionFrames';
+import { clipKey } from './video';
 
 /**
  * What the profile shows of the hero on its right, one per character:
@@ -10,6 +11,7 @@ import { frameKey } from './generation/expressionFrames';
  *   sprite            the sprite, still
  *   face:<face>       a still sprite with that expression
  *   scene             her chat scene
+ *   clip              her cutscene, a video (src/lib/video.ts)
  */
 export interface HeroOption {
   value: string;
@@ -36,6 +38,7 @@ export function heroOptions(art: HeroArt, assets: Record<string, string>, charac
     for (const face of faces) options.push({ value: `face:${face}`, label: `${title(face)} face (still)` });
   }
   if (art.scene) options.push({ value: 'scene', label: 'Chat scene' });
+  if (assets[clipKey(characterId)]) options.push({ value: 'clip', label: 'Cutscene (video)' });
   return options;
 }
 
@@ -45,7 +48,7 @@ export function pickHero(wanted: string, options: HeroOption[]): string | null {
 }
 
 export interface HeroView {
-  kind: 'image' | 'animated';
+  kind: 'image' | 'animated' | 'video';
   /** A still, or the sprite to move. */
   src: string;
   expression: Expression;
@@ -60,6 +63,7 @@ export function heroView(choice: string, art: HeroArt, assets: Record<string, st
   const [kind, face] = choice.split(':') as [string, Expression | undefined];
   const expression = face && (EXPRESSIONS as readonly string[]).includes(face) ? face : 'neutral';
   if (kind === 'splash' && art.splash) return { kind: 'image', src: art.splash, expression: 'neutral', cutout: false };
+  if (kind === 'clip' && assets[clipKey(characterId)]) return { kind: 'video', src: assets[clipKey(characterId)], expression: 'neutral', cutout: false, file: true };
   if (kind === 'scene' && art.scene) return { kind: 'image', src: art.scene, expression: 'neutral', cutout: false };
   if (kind === 'animated' && art.sprite) return { kind: 'animated', src: art.sprite, expression, cutout: true };
   if (kind === 'sprite' && art.sprite) return { kind: 'image', src: art.sprite, expression: 'neutral', cutout: true };

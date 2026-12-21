@@ -9,6 +9,8 @@ import { DEFAULT_UI } from './ui';
 import type { UiSettings } from './ui';
 import { DEFAULT_PROFILE } from './profile';
 import type { ProfileSettings } from './profile';
+import { DEFAULT_VIDEO } from '../../lib/video';
+import type { VideoSettings } from '../../lib/video';
 import type { SubjectChoice } from '../../lib/schedule';
 
 /** What may leave this computer. Nothing, unless `enabled`. */
@@ -66,6 +68,8 @@ export interface AppSettings {
   collection: CollectionState;
   /** The Standard Summon's board and the seasonal banner's pity, kept between visits. */
   summon: { board: BoardState | null; seasonalPity: number };
+  /** Cutscene videos of characters (src/lib/video.ts). */
+  video: VideoSettings;
   /** The first-run tour was seen (or skipped); it can still be started from Settings or the palette. */
   tourDone: boolean;
   /** The language of the interface and the one the model writes to the player in (codes of src/lib/i18n/languages.ts). */
@@ -98,6 +102,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   headmaster: { current: 'headmaster', names: {} },
   summon: { board: null, seasonalPity: 0 },
   collection: DEFAULT_COLLECTION,
+  video: DEFAULT_VIDEO,
   tourDone: false,
   language: { ui: 'en', model: 'en' },
   setupDone: false,
