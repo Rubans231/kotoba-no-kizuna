@@ -81,3 +81,34 @@
   color: var(--muted);
   font-weight: 400;
 }
+
+/* Where a picture will be: the page does not jump when it arrives. */
+.shop-offer__picture--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  color: var(--muted);
+  background: var(--surface-sunken);
+  border: 1px dashed var(--border);
+}
+.shop-offer__picture--busy {
+  background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--accent) 14%, transparent) 50%, transparent 70%);
+  background-size: 250% 100%;
+  animation: shop-shimmer 1.8s linear infinite;
+}
+@keyframes shop-shimmer {
+  to {
+    background-position: -250% 0;
+  }
+}
+
+.shop-offer--clickable { cursor: pointer; }
+.shop-offer--clickable:hover { border-color: var(--accent); }
+.shop-detail { display: flex; flex-direction: column; gap: 10px; }
+.shop-detail__stats { display: grid; gap: 4px; margin: 0; }
+.shop-detail__stats div { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.shop-detail__stats dt { color: var(--muted); }
+.shop-detail__stats dd { margin: 0; font-weight: 600; }
