@@ -149,6 +149,28 @@ pub fn stop_voice() {
     }
 }
 
+/// The sound effects of the summons (scripts/make-sfx.py), by name.
+pub fn effect(name: &str) -> Option<&'static [u8]> {
+    macro_rules! sounds {
+        ($($name:literal),*) => { match name { $($name => Some(&include_bytes!(concat!("../sounds/", $name, ".wav"))[..]),)* _ => None } };
+    }
+    sounds!("dice", "step", "land", "spin", "click", "pop", "miss", "green", "red", "whistle", "caught", "whoosh", "reveal3", "reveal4", "reveal5", "win")
+}
+
+/// Plays a short sound next to whatever else is playing: it never stops a voice.
+/// Blocks until it has been heard.
+pub fn play_effect(wav: &'static [u8], volume: f32) -> Result<(), String> {
+    let sound = Decoder::new_wav(Cursor::new(wav)).map_err(|e| format!("A sound effect can't be read: {e}"))?;
+    let device = open_device()?;
+    let player = Player::connect_new(device.mixer());
+    player.set_volume(volume.clamp(0.0, 1.0));
+    player.append(sound);
+    player.sleep_until_end();
+    // The device still has the end to play.
+    std::thread::sleep(DEVICE_TAIL);
+    Ok(())
+}
+
 /// Two short notes, rising. Blocks.
 pub fn chime() -> Result<(), String> {
     let device = open_device()?;
@@ -178,6 +200,15 @@ mod tests {
         wav.extend((data.len() as u32).to_le_bytes());
         wav.extend(data);
         wav
+    }
+
+    #[test]
+    fn every_effect_is_sound_that_can_be_read() {
+        for name in ["dice", "step", "land", "spin", "click", "pop", "miss", "green", "red", "whistle", "caught", "whoosh", "reveal3", "reveal4", "reveal5", "win"] {
+            let wav = effect(name).unwrap_or_else(|| panic!("{name} is missing"));
+            Decoder::new_wav(Cursor::new(wav)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        assert!(effect("nothing").is_none());
     }
 
     #[test]

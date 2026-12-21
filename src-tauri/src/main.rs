@@ -144,6 +144,14 @@ async fn play_speech(app: tauri::AppHandle, line: ai::voice::Line, volume: f32) 
     run_blocking(move || audio::play_voice(sound, volume, stops, &|level| drop(app.emit("voice-level", level)))).await
 }
 
+/// A sound effect of the summons. Returns at once; the sound plays on its own.
+#[tauri::command]
+fn play_sfx(name: String, volume: f32) -> Result<(), String> {
+    let wav = audio::effect(&name).ok_or_else(|| format!("There is no sound called {name}."))?;
+    std::thread::spawn(move || drop(audio::play_effect(wav, volume)));
+    Ok(())
+}
+
 #[tauri::command]
 fn stop_speech() {
     audio::stop_voice();
@@ -850,6 +858,7 @@ fn main() {
             prepare_speech,
             play_speech,
             stop_speech,
+            play_sfx,
             play_chime,
             start_listening,
             finish_listening,
