@@ -19,6 +19,7 @@ const en: Table = {
   'language.model.chat': 'In the chat this applies to every language except Japanese and Chinese: its answer format cannot hold them in the translation fields.',
   'language.partial': 'Not translated yet: shown in English.',
   'lecture.english': 'Translation',
+  'home.recall': 'Do you remember "{word}"?',
   'lecture.on': 'on', 'lecture.off': 'off',
 };
 
@@ -37,6 +38,7 @@ const ja: Table = {
   'language.model.chat': 'チャットでは、日本語と中国語以外に適用されます。回答形式が翻訳欄に日本語を入れられないためです。',
   'language.partial': 'まだ翻訳されていません。英語で表示されます。',
   'lecture.english': '翻訳',
+  'home.recall': '「{word}」の意味、覚えていますか？',
   'lecture.on': 'オン', 'lecture.off': 'オフ',
 };
 
@@ -55,6 +57,7 @@ const es: Table = {
   'language.model.chat': 'En el chat se aplica a todos los idiomas salvo japonés y chino: su formato de respuesta no admite esos caracteres en las traducciones.',
   'language.partial': 'Aún sin traducir: se muestra en inglés.',
   'lecture.english': 'Traducción',
+  'home.recall': '¿Recuerdas «{word}»?',
   'lecture.on': 'sí', 'lecture.off': 'no',
 };
 
@@ -73,6 +76,7 @@ const fr: Table = {
   'language.model.chat': "Dans le chat, cela vaut pour toutes les langues sauf le japonais et le chinois : son format de réponse ne les accepte pas dans les traductions.",
   'language.partial': 'Pas encore traduit : affiché en anglais.',
   'lecture.english': 'Traduction',
+  'home.recall': 'Te souviens-tu de « {word} » ?',
   'lecture.on': 'oui', 'lecture.off': 'non',
 };
 
@@ -91,6 +95,7 @@ const de: Table = {
   'language.model.chat': 'Im Chat gilt das für alle Sprachen außer Japanisch und Chinesisch: Das Antwortformat nimmt sie in den Übersetzungsfeldern nicht an.',
   'language.partial': 'Noch nicht übersetzt: wird englisch angezeigt.',
   'lecture.english': 'Übersetzung',
+  'home.recall': 'Erinnerst du dich an „{word}“?',
   'lecture.on': 'an', 'lecture.off': 'aus',
 };
 

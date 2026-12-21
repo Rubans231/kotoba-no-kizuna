@@ -8,6 +8,9 @@ import { countCards, useTodayCards } from '../../lib/useToday';
 import { summarize } from '../../lib/study/stats';
 import { INCOMPLETE_TAG, browse, startSession } from '../../lib/studyActions';
 import { today } from '../../lib/today';
+import { cardToRecall, greetingWithRecall } from '../../lib/homeLine';
+import { subtreeIds } from '../../lib/study/decks';
+import { useT } from '../../lib/i18n';
 import { CharacterSprite } from '../chat/components/CharacterSprite';
 import { Heatmap } from './Heatmap';
 import { DeckCards } from './DeckCards';
@@ -29,7 +32,13 @@ function StatCard({ label, value, unit, hint }: { label: string; value: string; 
   );
 }
 
+/** Which of the hardest cards is asked about: the same until the app is opened again. */
+const LAUNCH = Math.random();
+
 export function WelcomeWidget() {
+  const t = useT();
+  const cards = useBoundStore((s) => s.cards);
+  const decks = useBoundStore((s) => s.decks);
   const reviews = useBoundStore((s) => s.reviews);
   const buddyId = useBoundStore((s) => s.companions[s.activeCompanionId ?? '']?.characterId ?? '');
   const setActiveTab = useBoundStore((s) => s.setActiveTab);
@@ -48,7 +57,16 @@ export function WelcomeWidget() {
   const minutes = Math.max(1, Math.round((due * pace) / 60));
   const lines = buddyLines(buddyId);
   const free = due === 0 && stats.cards > 0;
-  const line = free ? lines.free : greetingFor(lines, new Date().getHours());
+  const studied = useMemo(() => {
+    const inSubject = subtreeIds(decks, subject?.deckId ?? null);
+    return cardToRecall(Object.values(cards).filter((c) => inSubject.has(c.deckId)), LAUNCH);
+  }, [cards, decks, subject?.deckId]);
+  const line = free
+    ? lines.free
+    : greetingWithRecall(greetingFor(lines, new Date().getHours()), studied, subject?.language ?? '', {
+        ja: (word) => `「${word}」、覚えてる？`,
+        en: (word) => t('home.recall', { word }),
+      });
 
   return (
     <section className="card welcome">
