@@ -1,3 +1,4 @@
+import { pageName } from './i18n';
 import { PAGE_INFO, pageInfo } from '../data/pages';
 import type { PageTab } from '../data/pages';
 import type { HomeWidget, NavPlace, UiSettings } from '../core/types/ui';
@@ -84,7 +85,7 @@ export const BUILT_IN_WIDGETS: Record<string, string> = {
 };
 
 export function widgetLabel(id: string): string {
-  if (id.startsWith('page:')) return pageInfo(id.slice(5))?.label ?? id;
+  if (id.startsWith('page:')) return pageName(id.slice(5), pageInfo(id.slice(5))?.label ?? id);
   return BUILT_IN_WIDGETS[id] ?? id;
 }
 

@@ -77,6 +77,11 @@ function App() {
   useNavHistory();
   useAppearance();
 
+  const uiLang = useBoundStore((s) => s.settings.language.ui);
+  useEffect(() => {
+    document.documentElement.lang = uiLang;
+  }, [uiLang]);
+
   // Leaving the page where something is being read stops it.
   useEffect(() => useBoundStore.subscribe((state, prev) => {
     if (state.activeTab !== prev.activeTab) stopSpeaking();

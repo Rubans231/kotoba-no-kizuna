@@ -30,6 +30,7 @@ import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
 import { readsReplies, speakMessage, talksIn } from './voice/voices';
 import { isExpression } from '../core/types/expression';
+import { replyLanguage } from './i18n';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
 
 /** What backend calls set aside for a companion's reply. */
@@ -197,6 +198,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const earlier = earlierChatsWith(store.conversations, subject.id, instance.instanceId, conversation, 1200);
   const systemPrompt =
     basePrompt +
+    (replyLanguage({ chat: true }) ? `\n\n${replyLanguage({ chat: true })}` : '') +
     (teaching.length ? `\n\nYOUR OWN SKILLS (always do these):\n${teaching.map((l) => `- ${l}`).join('\n')}` : '') +
     (earlier ? `\n\nEARLIER CHATS WITH THIS PLAYER (you remember them; do not repeat yourself):\n${earlier}` : '');
 

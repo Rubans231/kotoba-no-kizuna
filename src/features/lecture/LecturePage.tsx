@@ -10,6 +10,7 @@ import { useCompanionArt } from '../../lib/useCompanionArt';
 import { stopSpeaking } from '../../lib/voice/player';
 import { speakText, toggleSpeech } from '../../lib/voice/voices';
 import { splitTranslation } from '../../lib/lecture/translation';
+import { useT } from '../../lib/i18n';
 import { useEnglishShown } from './useEnglishShown';
 import './lecture.css';
 
@@ -149,6 +150,7 @@ function Room({ lecture }: { lecture: Lecture }) {
   const activity = useBoundStore((s) => s.lectureActivity[lecture.id]);
   const setOpen = useBoundStore((s) => s.setOpenLectureId);
   const persona = usePersona(lecture.characterId);
+  const t = useT();
   const [english, setEnglish] = useEnglishShown();
   const hasEnglish = turns.some((t) => splitTranslation(t.text).english);
   const [hand, setHand] = useState(false);
@@ -247,7 +249,7 @@ function Room({ lecture }: { lecture: Lecture }) {
         <div className="lecture__buttons">
           {!finished && <button className="btn btn--primary" disabled={busy || planning} onClick={() => void continueLecture(lecture.id)}><Play size={14} /> {label}</button>}
           <button className={`btn ${hand ? 'btn--primary' : ''}`} disabled={planning} onClick={() => setHand((h) => !h)} aria-pressed={hand}><Hand size={14} /> Raise hand <kbd>H</kbd></button>
-          {hasEnglish && <button className={`btn btn--ghost ${english ? 'btn--on' : ''}`} aria-pressed={english} onClick={() => setEnglish(!english)}><Languages size={14} /> English {english ? 'on' : 'off'}</button>}
+          {hasEnglish && <button className={`btn btn--ghost ${english ? 'btn--on' : ''}`} aria-pressed={english} onClick={() => setEnglish(!english)}><Languages size={14} /> {t('lecture.english')} {english ? t('lecture.on') : t('lecture.off')}</button>}
           {!planning && turns.length > 1 && <button className="btn btn--ghost" disabled={busy} onClick={() => void askForHomework(lecture.id)}><NotebookPen size={14} /> Ask for homework</button>}
         </div>
       </footer>

@@ -10,6 +10,7 @@ import { resolvePersona } from '../../lib/personaResolver';
 import { today } from '../../lib/today';
 import { Said } from './LecturePage';
 import { splitTranslation } from '../../lib/lecture/translation';
+import { useT } from '../../lib/i18n';
 import { useEnglishShown } from './useEnglishShown';
 import './lecture.css';
 
@@ -133,6 +134,7 @@ export function HomeworkPage() {
   const assignments = useBoundStore((s) => s.assignments);
   const openId = useBoundStore((s) => s.openAssignmentId);
   const setOpenId = useBoundStore((s) => s.setOpenAssignmentId);
+  const t = useT();
   const [english, setEnglish] = useEnglishShown();
   const [adding, setAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
@@ -146,7 +148,7 @@ export function HomeworkPage() {
     <div className="lecture homework">
       <header className="lecture__top">
         <h2><NotebookPen size={20} /> Homework</h2>
-        {assignments.some((a) => splitTranslation(a.instructions).english || splitTranslation(a.feedback ?? '').english) && <button className="btn btn--ghost btn--small" aria-pressed={english} onClick={() => setEnglish(!english)}><Languages size={14} /> English {english ? 'on' : 'off'}</button>}
+        {assignments.some((a) => splitTranslation(a.instructions).english || splitTranslation(a.feedback ?? '').english) && <button className="btn btn--ghost btn--small" aria-pressed={english} onClick={() => setEnglish(!english)}><Languages size={14} /> {t('lecture.english')} {english ? t('lecture.on') : t('lecture.off')}</button>}
         <span className="muted">{waiting === 0 ? 'Nothing to do' : `${waiting} to do`}</span>
         <button className="btn btn--primary btn--small" onClick={() => setAdding((a) => !a)}><Plus size={14} /> Ask for homework</button>
       </header>

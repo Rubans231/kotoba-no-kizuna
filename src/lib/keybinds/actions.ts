@@ -11,6 +11,7 @@ import { cardsForToday } from '../study/queue';
 import { countCards } from '../useToday';
 import { THEMES } from '../theme';
 import { changeUi } from '../uiSettings';
+import { pageName, tr } from '../i18n';
 import type { Bindings } from './combo';
 
 export interface ActionDef {
@@ -98,7 +99,10 @@ function studyDue(minutes?: number) {
 export const ACTIONS: ActionDef[] = [
   ...PAGE_INFO.map((page): ActionDef => ({
     id: `go.${page.tab}`,
-    label: `Go to ${page.label}`,
+    // A getter: the language can change while the app runs.
+    get label() {
+      return tr('go.to', { page: pageName(page.tab, page.label) });
+    },
     group: 'Go to',
     normal: PAGE_KEYS[page.tab]?.normal ?? [],
     vim: PAGE_KEYS[page.tab]?.vim ?? [],

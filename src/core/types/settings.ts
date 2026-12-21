@@ -66,6 +66,8 @@ export interface AppSettings {
   collection: CollectionState;
   /** The Standard Summon's board and the seasonal banner's pity, kept between visits. */
   summon: { board: BoardState | null; seasonalPity: number };
+  /** The language of the interface and the one the model writes to the player in (codes of src/lib/i18n/languages.ts). */
+  language: { ui: string; model: string };
   /** Whether the first-run setup was done or skipped. */
   setupDone: boolean;
   /** The player stopped the background generation; it waits until they start it again. */
@@ -94,6 +96,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   headmaster: { current: 'headmaster', names: {} },
   summon: { board: null, seasonalPity: 0 },
   collection: DEFAULT_COLLECTION,
+  language: { ui: 'en', model: 'en' },
   setupDone: false,
   generationPaused: false,
 };

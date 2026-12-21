@@ -1,3 +1,4 @@
+import { pageName } from '../../../lib/i18n';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { PAGE_INFO } from '../../../data/pages';
@@ -56,11 +57,11 @@ export function LayoutSettings() {
             return (
               <div className="layout-row" role="row" key={tab}>
                 <span className="layout-row__name">
-                  <Icon size={16} /> {info.label}
+                  <Icon size={16} /> {pageName(tab, info.label)}
                 </span>
                 <select
                   className="field"
-                  aria-label={`${info.label} in the sidebar`}
+                  aria-label={`${pageName(tab, info.label)} in the sidebar`}
                   value={placeOf(ui, tab, commissionsPage)}
                   onChange={(e) => changeUi({ navPlace: { ...ui.navPlace, [tab]: e.target.value as NavPlace } })}
                 >
@@ -78,10 +79,10 @@ export function LayoutSettings() {
                   Home
                 </label>
                 <span className="row" style={{ gap: 2 }}>
-                  <button className="btn btn--ghost btn--icon" aria-label={`Move ${info.label} up`} disabled={i === 0} onClick={() => changeUi({ navOrder: shift(order, tab, -1) })}>
+                  <button className="btn btn--ghost btn--icon" aria-label={`Move ${pageName(tab, info.label)} up`} disabled={i === 0} onClick={() => changeUi({ navOrder: shift(order, tab, -1) })}>
                     <ArrowUp size={14} />
                   </button>
-                  <button className="btn btn--ghost btn--icon" aria-label={`Move ${info.label} down`} disabled={i === order.length - 1} onClick={() => changeUi({ navOrder: shift(order, tab, 1) })}>
+                  <button className="btn btn--ghost btn--icon" aria-label={`Move ${pageName(tab, info.label)} down`} disabled={i === order.length - 1} onClick={() => changeUi({ navOrder: shift(order, tab, 1) })}>
                     <ArrowDown size={14} />
                   </button>
                 </span>

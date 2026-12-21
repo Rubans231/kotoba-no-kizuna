@@ -5,6 +5,8 @@ import type { Assignment, HandKind, Lecture, LectureTurn } from '../../core/type
 import { TEACHING_STYLES } from '../../data/teachingStyles';
 import type { ModelMessage } from '../harness/loop';
 import { ENGLISH_MARKER, mainText } from './translation';
+import { languageOf } from '../i18n/languages';
+import { modelLanguage, replyLanguage } from '../i18n';
 
 /**
  * What the model is told in lecture mode. Plain text in her voice for the lessons;
@@ -21,12 +23,14 @@ export interface Who {
 const user = (content: string): ModelMessage => ({ role: 'user', content });
 const system = (content: string): ModelMessage => ({ role: 'system', content });
 
+const translationName = (): string => languageOf(modelLanguage()).english;
+
 /** How a language subject is taught: in the language, with the English kept apart. */
 export function immersion(language: string, level: string): string {
   return (
     `The student is learning ${language}. TEACH IN ${language.toUpperCase()}: say everything, the explanations too, in ${language}, in words simple enough for ${level ? `level "${level}"` : 'a learner'}; when a word or point is new, explain it with easier ${language}, not with English. ` +
     `Every ${language} word or sentence is written in its own script${language === 'Japanese' ? ', with the reading in kana in parentheses after any kanji the student may not know' : ''}. ` +
-    `Then, after your ${language}, put a line containing exactly ${ENGLISH_MARKER} and below it the full English translation of what you said. The English is for the student to check against; never mix it into the ${language} part.`
+    `Then, after your ${language}, put a line containing exactly ${ENGLISH_MARKER} and below it the full translation of what you said into ${translationName()}. The translation is for the student to check against; never mix the translation into the ${language} part.`
   );
 }
 
@@ -41,6 +45,7 @@ export function teacherBlock({ persona, subject, learnerBlock }: Who): string {
     `YOUR METHOD for this subject: ${TEACHING_STYLES[persona.archetype].instructions}`,
     `SUBJECT: ${subject.name}.${subject.level ? ` Level: ${subject.level}.` : ''}${subject.description ? ` The student's goal: ${subject.description}` : ''}`,
     language ? immersion(language, subject.level) : '',
+    replyLanguage(),
     'Be accurate. If you are not sure of something, say so plainly instead of making it up. Never flatter the student: be warm, but say what is wrong.',
     learnerBlock ? learnerBlock : '',
   ]

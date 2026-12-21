@@ -8,6 +8,7 @@ import type { PageTab } from '../../data/pages';
 import { moveBefore, navFor, orderedTabs } from '../../lib/layout';
 import { openPage } from '../../lib/openPage';
 import { changeUi } from '../../lib/uiSettings';
+import { pageName, useT } from '../../lib/i18n';
 import { needsReview } from '../../core/types/studio';
 import { countCards, useTodayCards } from '../../lib/useToday';
 import { claimable } from '../../lib/commissions';
@@ -33,6 +34,7 @@ const QUICK_MINUTES = 5;
  * width.
  */
 export function Sidebar({ narrow }: { narrow: boolean }) {
+  useT();
   const activeTab = useBoundStore((s) => s.activeTab);
   const setActiveTab = useBoundStore((s) => s.setActiveTab);
   const profile = useBoundStore((s) => s.profile);
@@ -72,7 +74,7 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
   };
 
   const navButton = (tab: PageTab) => {
-    const label = pageInfo(tab)?.label ?? tab;
+    const label = pageName(tab, pageInfo(tab)?.label ?? tab);
     const Icon = pageIcon(tab);
     return (
       <button

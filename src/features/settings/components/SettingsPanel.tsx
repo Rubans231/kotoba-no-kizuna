@@ -12,6 +12,8 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { LayoutSettings } from './LayoutSettings';
 import { KeySettings } from './KeySettings';
 import { TrainingControls } from './TrainingControls';
+import { LanguageSettings } from './LanguageSettings';
+import { useT } from '../../../lib/i18n';
 import { VoiceOptions } from './VoiceSettings';
 import '../../../panels.css';
 
@@ -106,18 +108,19 @@ function ResetProgress() {
   );
 }
 
-const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Models', 'Engines', 'Appearance', 'Layout', 'Keys', 'App'] as const;
+const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Models', 'Engines', 'Language', 'Appearance', 'Layout', 'Keys', 'App'] as const;
 
 export function SettingsPanel() {
   const section = useBoundStore((s) => s.settingsSection) as (typeof SECTIONS)[number];
   const setSection = useBoundStore((s) => s.setSettingsSection);
+  const t = useT();
   return (
     <div className="panel panel--narrow">
-      <h2>Settings</h2>
+      <h2>{t('settings.title')}</h2>
       <div className="segmented" style={{ margin: '12px 0 16px' }}>
         {SECTIONS.map((name) => (
           <button key={name} aria-pressed={section === name} onClick={() => setSection(name)}>
-            {name}
+            {name === 'Language' ? t('settings.language') : name}
           </button>
         ))}
       </div>
@@ -129,6 +132,7 @@ export function SettingsPanel() {
       {section === 'Companions' && <CharacterArtSettings />}
       {section === 'Models' && <ModelOptions />}
       {section === 'Engines' && <EngineOptions />}
+      {section === 'Language' && <LanguageSettings />}
       {section === 'Appearance' && <AppearanceSettings />}
       {section === 'Layout' && <LayoutSettings />}
       {section === 'Keys' && <KeySettings />}

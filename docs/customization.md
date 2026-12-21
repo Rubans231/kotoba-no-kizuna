@@ -41,3 +41,9 @@ Logic: `src/lib/layout.ts` (tested). Pages and their defaults: `src/data/pages.t
 
 The side buttons of the mouse go back and forward through the pages you have been to, and the part of each that was open (the shop's tab, a deck, a settings section, the profile section). `Alt+Left` and `Alt+Right` do the same (Vim style: `Ctrl+O` and `Ctrl+I`). `src/lib/navHistory.ts`.
 
+
+## Language
+Settings > Language has two choices (`settings.language`, `src/lib/i18n/`):
+- **Interface language**: page names, the sidebar, key-binding names and the Language page itself. English, Japanese, Spanish, French and German are translated so far; other pages stay English until their text is moved into `src/lib/i18n/messages.ts`. To add a language, add a column there and set `ui: true` in `languages.ts`. Missing keys fall back to English.
+- **Language of the model**: one line (`replyLanguage()`) added to what the chat, the headmaster, lectures and homework are told, so they write to you in that language. Language subjects are still taught in the language being learned; the translation under it is in this language. In the chat, Japanese and Chinese are left out because the answer grammar bans Japanese characters in the translation fields (see AGENTS.md).
+Card generation and the other grammar-constrained calls still write English fields.
