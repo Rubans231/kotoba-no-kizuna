@@ -42,7 +42,7 @@ impl Drop for Playing {
 }
 
 /// Passes a sound through, and keeps how loud it is now: the RMS of the last
-/// 20 ms, which the lips follow.
+/// 25 ms, which the lips follow.
 struct Metered<S> {
     inner: S,
     level: Arc<AtomicU32>,
@@ -53,7 +53,7 @@ struct Metered<S> {
 
 impl<S: Source> Metered<S> {
     fn new(inner: S, level: Arc<AtomicU32>) -> Self {
-        let window = (inner.sample_rate().get() * inner.channels().get() as u32 / 50).max(1);
+        let window = (inner.sample_rate().get() * inner.channels().get() as u32 / 40).max(1);
         Metered { inner, level, window, sum: 0.0, count: 0 }
     }
 }
@@ -89,7 +89,7 @@ impl<S: Source> Source for Metered<S> {
 }
 
 /// How often the level is passed on while a voice plays.
-const LEVEL_EVERY: Duration = Duration::from_millis(40);
+const LEVEL_EVERY: Duration = Duration::from_millis(25);
 
 /// Opened for each sound, so that it goes to the device that is in use by then.
 fn open_device() -> Result<MixerDeviceSink, String> {
@@ -104,7 +104,7 @@ pub fn stop_count() -> u64 {
 }
 
 /// Plays a WAV file until it ends or is stopped. Blocks. Calls `on_level`
-/// with how loud it is (RMS, 0 to 1) about 25 times a second, and with 0 at the end.
+/// with how loud it is (RMS, 0 to 1) about 40 times a second, and with 0 at the end.
 pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64, on_level: &dyn Fn(f32)) -> Result<(), String> {
     let sound = Decoder::new_wav(Cursor::new(wav)).map_err(|e| format!("The voice server sent sound that can't be read: {e}"))?;
     let device = open_device()?;
@@ -126,9 +126,20 @@ pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64, on_level: &dyn F
         on_level(f32::from_bits(level.load(Ordering::Relaxed)));
         std::thread::sleep(LEVEL_EVERY);
     }
+    // The player is empty once its last sample is handed to the device, but the
+    // device still has a moment of sound to play. Closing it now cut the ends of sentences.
+    let stops_now = stop_count();
+    let mut left = DEVICE_TAIL;
+    while left > Duration::ZERO && stop_count() == stops_now {
+        std::thread::sleep(LEVEL_EVERY);
+        left = left.saturating_sub(LEVEL_EVERY);
+    }
     on_level(0.0);
     Ok(())
 }
+
+/// How long the sound device needs to play what it was given.
+const DEVICE_TAIL: Duration = Duration::from_millis(350);
 
 pub fn stop_voice() {
     let mut speaking = SPEAKING.lock().unwrap_or_else(|e| e.into_inner());

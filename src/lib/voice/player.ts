@@ -41,15 +41,21 @@ export async function speak({ id, text, voice, language, delivery = '' }: Speech
   if (lines.length === 0) return;
   setSpeaking({ id, state: 'preparing' });
   try {
-    let ready = prepare(lines[0]);
+    // Lines are made ahead of the one playing, so that a slow one doesn't leave a gap.
+    const ready: (Promise<void> | undefined)[] = [];
+    const start = (i: number) => {
+      if (i >= lines.length || ready[i]) return;
+      ready[i] = prepare(lines[i]);
+      // Reported when it is its turn.
+      ready[i].catch(() => {});
+    };
+    start(0);
+    start(1);
     for (const [i, line] of lines.entries()) {
-      await ready;
+      await ready[i];
       if (turn !== mine) return;
-      if (i + 1 < lines.length) {
-        ready = prepare(lines[i + 1]);
-        // Reported when it is its turn.
-        ready.catch(() => {});
-      }
+      start(i + 1);
+      start(i + 2);
       setSpeaking({ id, state: 'playing' });
       await invoke('play_speech', { line, volume: useBoundStore.getState().settings.voice.volume });
       if (turn !== mine) return;
