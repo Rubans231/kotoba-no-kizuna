@@ -106,6 +106,12 @@ export function availability(item: Cosmetic, profile: Pick<ProfileSettings, 'own
   };
 }
 
+/** The classes that give a box of the sidebar the player's card style; empty for the plain one. */
+export function cardStyleClasses(profile: Pick<ProfileSettings, 'owned' | 'cardStyle'>): string {
+  const id = equipped(profile, 'cardStyle', profile.cardStyle).id;
+  return id === 'solid' ? '' : `profile--card pf-card--${id}`;
+}
+
 /** The background class id for the sidebar's profile button; null keeps the app's accent (free backgrounds, splash arts). */
 export function sidebarBackground(profile: Pick<ProfileSettings, 'owned' | 'background'>, override?: string): string | null {
   const id = override ?? (profile.background.startsWith('splash:') ? '' : equipped(profile, 'background', profile.background).id);

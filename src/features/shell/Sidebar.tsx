@@ -17,7 +17,7 @@ import { trickyCards } from '../../lib/study/stats';
 import { ActivityLogToggle } from '../activityLog/components/ActivityLogToggle';
 import { TrainingControls } from '../settings/components/TrainingControls';
 import { PomodoroTimer } from '../pomodoro/PomodoroTimer';
-import { sidebarBackground } from '../../lib/cosmetics';
+import { cardStyleClasses, sidebarBackground } from '../../lib/cosmetics';
 import { pageIcon, DRAG_TAB } from './pageIcons';
 import { ProfilePicture } from '../profile/ProfilePicture';
 import { DeckTree } from './DeckTree';
@@ -40,6 +40,8 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
   const profile = useBoundStore((s) => s.profile);
   const profileSettings = useBoundStore((s) => s.settings.profile);
   const look = sidebarBackground(profileSettings);
+  // The card style of the profile page, on the sidebar's boxes (a bought background keeps its own fill).
+  const card = look ? '' : cardStyleClasses(profileSettings);
   const cards = useBoundStore((s) => s.cards);
   const hasUnseenAbility = useBoundStore((s) => s.hasUnseenAbilityUnlock);
   const hasDesignToReview = useBoundStore((s) =>
@@ -107,7 +109,7 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
 
   return (
     <aside className={`sidebar ${narrow ? 'sidebar--narrow' : ''}`}>
-      <button className={`profile ${look ? `profile--look pf-bg--${look}` : ''}`} style={look ? ({ '--pf-accent': 'var(--accent)' } as CSSProperties) : undefined} onClick={() => setActiveTab('profile')} aria-label="Your profile">
+      <button className={`profile ${look ? `profile--look pf-bg--${look}` : card}`} style={look ? ({ '--pf-accent': 'var(--accent)' } as CSSProperties) : undefined} onClick={() => setActiveTab('profile')} aria-label="Your profile">
         <ProfilePicture size={narrow ? 36 : 40} />
         {!narrow && profile && (
           <>

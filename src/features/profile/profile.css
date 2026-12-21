@@ -262,22 +262,33 @@
 }
 
 /* ---------- Card styles ---------- */
-.pf-card--glass { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); backdrop-filter: blur(12px); }
-.pf-card--outline { background: transparent; border: 1px solid var(--pf-accent, var(--accent)); }
-.pf-card--paper {
+/* The same styles on the sidebar's profile button and subject picker (src/features/shell/Sidebar.tsx). */
+.profile.profile--card,
+.field.profile--card {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-shadow: none;
+}
+.profile--card .profile__level { background: rgba(127, 127, 127, 0.22); }
+.profile--card .profile__xp { background: rgba(127, 127, 127, 0.3); }
+.profile--card .profile__xp > span { background: var(--pf-accent, var(--accent)); }
+.pf-card--glass, .profile--card.pf-card--glass { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); backdrop-filter: blur(12px); }
+.pf-card--outline, .profile--card.pf-card--outline { background: transparent; border: 1px solid var(--pf-accent, var(--accent)); }
+.pf-card--paper, .profile--card.pf-card--paper {
   --text: #2b2519; --text-2: #5a503b; --muted: #7a6f56;
   border-color: #d6cbb2;
   background: #f4ecd8;
   color: #2b2519;
 }
-.pf-card--neon { background: rgba(10, 10, 24, 0.75); border: 1px solid var(--pf-accent, var(--accent)); box-shadow: 0 0 10px var(--pf-accent, var(--accent)), inset 0 0 12px rgba(255, 255, 255, 0.04); animation: pf-glow 3s ease-in-out infinite; }
-.pf-card--holo-card {
+.pf-card--neon, .profile--card.pf-card--neon { background: rgba(10, 10, 24, 0.75); border: 1px solid var(--pf-accent, var(--accent)); box-shadow: 0 0 10px var(--pf-accent, var(--accent)), inset 0 0 12px rgba(255, 255, 255, 0.04); animation: pf-glow 3s ease-in-out infinite; }
+.pf-card--holo-card, .profile--card.pf-card--holo-card {
   border: 2px solid transparent;
   background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(120deg, #ff6ec7, #7873f5, #4adede, #ffe66d, #ff6ec7) border-box;
   background-size: auto, 300% 300%;
   animation: pf-drift 6s linear infinite;
 }
-.pf-card--gilded {
+.pf-card--gilded, .profile--card.pf-card--gilded {
   border: 2px solid transparent;
   background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(110deg, #8a6212, #ffe08a, #b98a1e, #fff1b8, #8a6212) border-box;
   background-size: auto, 300% 100%;
@@ -371,7 +382,8 @@ html.reduce-motion .pf *,
 html.reduce-motion .pf,
 html.reduce-motion .cosmetic *,
 html.reduce-motion .pf-avatar::before,
-html.reduce-motion .pf-card {
+html.reduce-motion .pf-card,
+html.reduce-motion .profile--card {
   animation: none !important;
 }
 
