@@ -10,6 +10,8 @@ import type { ProceduralCharacterPersona } from '../core/types/proceduralCharact
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
 import type { CharacterImage } from '../core/types/characterImage';
 import type { StudioState } from '../core/types/studio';
+import { mergeUi } from '../core/types/ui';
+import { mergeProfile } from '../core/types/profile';
 import { DEFAULT_SETTINGS } from '../core/types/settings';
 import type { AppSettings } from '../core/types/settings';
 import { defaultRelationshipStats } from '../lib/relationship';
@@ -69,6 +71,15 @@ export async function loadSettings(): Promise<AppSettings> {
       idleMinutes: { ...DEFAULT_SETTINGS.engines.idleMinutes, ...saved.engines?.idleMinutes },
     },
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
+    ui: mergeUi(saved.ui),
+    profile: mergeProfile(saved.profile),
+    headmaster: { ...DEFAULT_SETTINGS.headmaster, ...saved.headmaster },
+    summon: { ...DEFAULT_SETTINGS.summon, ...saved.summon },
+    collection: {
+      ...DEFAULT_SETTINGS.collection,
+      ...saved.collection,
+      chats: { ...DEFAULT_SETTINGS.collection.chats, ...saved.collection?.chats },
+    },
   };
 }
 

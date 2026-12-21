@@ -1,7 +1,14 @@
+import { DEFAULT_COLLECTION } from '../../lib/collection';
+import type { CollectionState } from '../../lib/collection';
+import type { BoardState } from '../../lib/board';
 import { DEFAULT_POMODORO, DEFAULT_STUDY_OPTIONS } from './study';
 import type { PomodoroOptions, StudyOptions } from './study';
 import type { EngineSettings } from './engine';
 import type { VoiceSettings } from './voice';
+import { DEFAULT_UI } from './ui';
+import type { UiSettings } from './ui';
+import { DEFAULT_PROFILE } from './profile';
+import type { ProfileSettings } from './profile';
 import type { SubjectChoice } from '../../lib/schedule';
 
 /** What may leave this computer. Nothing, unless `enabled`. */
@@ -26,6 +33,8 @@ export interface ChatViewSettings {
 export interface AppSettings {
   /** Experimental: train a LoRA per generated companion and draw her with it instead of her reference images. */
   loraEnabled: boolean;
+  /** Approve designs and image sets without asking, and fix nothing by hand. Off unless the player turned it on. */
+  autoStudio: boolean;
   /** Set by the pause button; survives a restart. */
   loraPaused: boolean;
   /** For every deck that doesn't set its own. */
@@ -47,6 +56,16 @@ export interface AppSettings {
   notifications: boolean;
   /** A popup in the chat, or a page in the sidebar. */
   commissionsIn: 'chat' | 'page';
+  /** Look, layout and keys. */
+  ui: UiSettings;
+  /** The profile page and the cosmetics bought for it. */
+  profile: ProfileSettings;
+  /** The headmaster's chats: the one open, and the names the player gave (src/lib/headmasterChats.ts). */
+  headmaster: { current: string; names: Record<string, string> };
+  /** Copies, skills, auto-sell and the chats of each companion (src/lib/collection.ts). */
+  collection: CollectionState;
+  /** The Standard Summon's board and the seasonal banner's pity, kept between visits. */
+  summon: { board: BoardState | null; seasonalPity: number };
   /** Whether the first-run setup was done or skipped. */
   setupDone: boolean;
   /** The player stopped the background generation; it waits until they start it again. */
@@ -55,6 +74,7 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   loraEnabled: false,
+  autoStudio: false,
   loraPaused: false,
   study: DEFAULT_STUDY_OPTIONS,
   pomodoro: DEFAULT_POMODORO,
@@ -69,6 +89,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, voices: {}, inputLanguage: '', headphones: false },
   notifications: true,
   commissionsIn: 'chat',
+  ui: DEFAULT_UI,
+  profile: DEFAULT_PROFILE,
+  headmaster: { current: 'headmaster', names: {} },
+  summon: { board: null, seasonalPity: 0 },
+  collection: DEFAULT_COLLECTION,
   setupDone: false,
   generationPaused: false,
 };

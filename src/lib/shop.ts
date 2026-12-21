@@ -23,7 +23,7 @@ export function nextMonthStart(day: string): string {
 }
 
 /** A number generator that gives the same numbers for the same seed. */
-function seeded(seed: string): () => number {
+export function seeded(seed: string): () => number {
   // FNV-1a hash of the seed, then mulberry32.
   let state = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) state = Math.imul(state ^ seed.charCodeAt(i), 0x01000193);
