@@ -236,7 +236,7 @@ export function startSession(session: SessionRequest): void {
 export function openDeck(deckId: string | null): void {
   const store = useBoundStore.getState();
   store.setOpenDeckId(deckId);
-  store.setActiveTab('home');
+  store.setActiveTab('decks');
 }
 
 export function browse(query: string): void {

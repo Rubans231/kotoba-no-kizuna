@@ -19,6 +19,13 @@ how far along each topic is. Click a deck to study it or change its options.
 Make one deck per topic, with subdecks for its parts. Studying a deck includes its
 subdecks, and its daily limits cap them.
 
+The **Decks** page (in the sidebar, or the Decks heading above the deck list) lists every deck
+as a tree. Open a row's arrow for its description, all its tags with how many cards have
+each, and its subdecks; the row itself shows the card count, progress, what is due and the
+most used tags, with a Study button. Search by name or description, or click a tag to show
+only the decks whose own cards have it. Opening a deck there shows its page, with a way back
+to the list. The home page no longer shows decks; its Decks widget links here.
+
 A card has a front and a back, and optionally a reading, notes, a memory hook and tags. Ways to
 add cards:
 

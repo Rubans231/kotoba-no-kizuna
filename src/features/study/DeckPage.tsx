@@ -167,11 +167,9 @@ export function DeckPage({ deck }: { deck: Deck }) {
 
   return (
     <div className="panel panel--deck">
-      {deck.parentId && (
-        <button className="btn btn--ghost btn--small" onClick={() => openDeck(deck.parentId)}>
-          ‹ {deckPath(decks, deck.parentId)}
-        </button>
-      )}
+      <button className="btn btn--ghost btn--small" onClick={() => openDeck(deck.parentId)}>
+        ‹ {deck.parentId ? deckPath(decks, deck.parentId) : 'All decks'}
+      </button>
       <h2 className="deck-title">{deck.name}</h2>
       {deck.description && <p className="muted deck-description">{deck.description}</p>}
 

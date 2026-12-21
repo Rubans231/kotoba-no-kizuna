@@ -20,7 +20,7 @@ export function DeckCounts({ cards }: { cards: DeckCards | undefined }) {
 
 export function DeckTree({ today, filter }: { today: Record<string, DeckCards>; filter: string }) {
   const decks = useBoundStore((s) => s.decks);
-  const openDeckId = useBoundStore((s) => (s.activeTab === 'home' ? s.openDeckId : null));
+  const openDeckId = useBoundStore((s) => (s.activeTab === 'decks' ? s.openDeckId : null));
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 
   const row = (deck: Deck, depth: number, hasChildren: boolean, label = deck.name) => (
