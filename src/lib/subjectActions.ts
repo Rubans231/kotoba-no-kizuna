@@ -6,6 +6,7 @@ import { currentSubject } from './schedule';
 import { changeSettings } from './settings';
 import { JAPANESE_DECK_ID, createDeck, deleteDeck } from './studyActions';
 import * as subjectDb from './subjectDb';
+import * as lectureDb from './lecture/db';
 
 /** The one chats from before subjects existed belong to (migration 016). */
 export const JAPANESE_SUBJECT_ID = 'subject_japanese';
@@ -47,7 +48,9 @@ export function removeSubject(subject: Subject, options: { withDeck: boolean }):
   if (store.subjects.length <= 1) return;
   store.removeSubject(subject.id);
   store.removeConversations(`${subject.id}:`);
+  store.removeLecturesOf(subject.id);
   void subjectDb.deleteSubject(subject.id);
+  void lectureDb.deleteLecturesOf(subject.id);
   if (options.withDeck) deleteDeck(subject.deckId);
   if (store.openSubjectId === subject.id) store.setOpenSubjectId(null);
   if (store.activeSubjectId === subject.id) followSchedule();

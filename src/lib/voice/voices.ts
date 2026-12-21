@@ -76,3 +76,14 @@ export function toggleSpeech(id: string, start: () => void): void {
   if (useBoundStore.getState().speaking?.id === id) stopSpeaking();
   else start();
 }
+
+/** Speaks a text in the voice of a character (a lecture). */
+export function speakText(id: string, text: string, characterId: string, subjectId: string): void {
+  const { settings, proceduralCharacters, subjects } = useBoundStore.getState();
+  void speak({
+    id,
+    text,
+    voice: voiceOf(characterId, settings.voice.voices, proceduralCharacters),
+    language: subjects.find((s) => s.id === subjectId)?.language ?? '',
+  });
+}

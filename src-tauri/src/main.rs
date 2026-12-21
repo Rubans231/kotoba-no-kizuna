@@ -829,6 +829,12 @@ fn main() {
             sql: include_str!("../migrations/019_learning_observations.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 20,
+            description: "lectures",
+            sql: include_str!("../migrations/020_lectures.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

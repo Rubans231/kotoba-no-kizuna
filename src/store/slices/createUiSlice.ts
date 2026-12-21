@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
 
-export type AppTab = 'home' | 'study' | 'add' | 'browse' | 'decks' | 'stats' | 'headmaster' | 'subjects' | 'chat' | 'commissions' | 'gacha' | 'shop' | 'abilities' | 'studio' | 'archive' | 'settings' | 'sandbox' | 'profile' | 'collection';
+export type AppTab = 'home' | 'study' | 'add' | 'browse' | 'decks' | 'stats' | 'headmaster' | 'subjects' | 'chat' | 'commissions' | 'gacha' | 'shop' | 'abilities' | 'studio' | 'archive' | 'settings' | 'lecture' | 'homework' | 'sandbox' | 'profile' | 'collection';
 
 export type ShopTab = 'daily' | 'monthly' | 'featured' | 'collection';
 export type ProfileSection = 'info' | 'companions' | 'collection' | 'activity';
