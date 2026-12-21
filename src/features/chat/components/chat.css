@@ -479,3 +479,12 @@ rt {
 .selection-menu button:hover {
   background: var(--surface-2);
 }
+.composer--drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.composer__files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.composer__file { display: flex; align-items: center; gap: 6px; max-width: 200px; padding: 3px 6px 3px 3px; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-2); font-size: 12px; }
+.composer__file img { width: 32px; height: 32px; border-radius: 4px; object-fit: cover; }
+.composer__file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer__file button { display: grid; place-items: center; padding: 2px; border: none; background: none; color: var(--muted); cursor: pointer; }
+.bubble__files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.bubble__files li { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.bubble__files img { max-width: 160px; max-height: 160px; border-radius: 6px; object-fit: cover; }

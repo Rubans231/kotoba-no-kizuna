@@ -47,9 +47,16 @@ async fn send_chat_message(
     system_prompt: String,
     history: Vec<ChatTurn>,
     user_message: String,
+    media: Option<Vec<ai::client::Media>>,
 ) -> Result<String, String> {
     let history_pairs = history.into_iter().map(|t| (t.role, t.content)).collect();
-    ai::client::send_message(&system_prompt, history_pairs, &user_message).await
+    ai::client::send_message(&system_prompt, history_pairs, &user_message, &media.unwrap_or_default()).await
+}
+
+/// Whether the loaded model can see pictures and hear sound; null if unknown.
+#[tauri::command]
+async fn model_modalities() -> Option<ai::client::Modalities> {
+    ai::client::modalities().await
 }
 
 /// Generates a brand-new companion persona (Random banner / rotating shop).
@@ -830,6 +837,7 @@ fn main() {
             tokenize_japanese_text,
             look_up_words,
             send_chat_message,
+            model_modalities,
             generate_character_concept,
             generate_character_look,
             generate_flashcards,

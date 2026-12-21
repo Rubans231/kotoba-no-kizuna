@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand';
 import type { Annotation, ChatMessage, Quote } from '../../core/types/chat';
+import type { PendingMedia } from '../../lib/media';
 
 /** What is happening in a conversation. */
 export interface ChatActivity {
@@ -29,6 +30,9 @@ export interface ChatSlice {
   /** What the next message replies to. */
   quotes: Record<string, Quote | null>;
   setQuote: (conversationId: string, quote: Quote | null) => void;
+  /** Chosen to go with the next message. */
+  pending: Record<string, PendingMedia[]>;
+  setPending: (conversationId: string, items: PendingMedia[]) => void;
   activity: Record<string, ChatActivity>;
   setActivity: (conversationId: string, activity: Partial<ChatActivity>) => void;
 }
@@ -58,6 +62,8 @@ export const createChatSlice: StateCreator<ChatSlice> = (set) => ({
     set((s) => ({ drafts: { ...s.drafts, [id]: text }, spokenDrafts: { ...s.spokenDrafts, [id]: Boolean(text) && (spoken || Boolean(s.spokenDrafts[id])) } })),
   quotes: {},
   setQuote: (id, quote) => set((s) => ({ quotes: { ...s.quotes, [id]: quote } })),
+  pending: {},
+  setPending: (id, items) => set((s) => ({ pending: { ...s.pending, [id]: items } })),
   activity: {},
   setActivity: (id, activity) => set((s) => ({ activity: { ...s.activity, [id]: { ...(s.activity[id] ?? IDLE), ...activity } } })),
 });

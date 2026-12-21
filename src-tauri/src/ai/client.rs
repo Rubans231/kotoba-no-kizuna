@@ -220,10 +220,54 @@ fn completions_url(base_url: &str) -> String {
     format!("{base}/v1/chat/completions")
 }
 
+/// Text, or text with pictures and sound, as OpenAI's API takes it.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Content {
+    Text(String),
+    Parts(Vec<Value>),
+}
+
+impl From<String> for Content {
+    fn from(text: String) -> Self {
+        Content::Text(text)
+    }
+}
+
 #[derive(Serialize)]
 struct ChatMessage {
     role: String,
-    content: String,
+    content: Content,
+}
+
+/// A picture or a sound that goes with a message.
+#[derive(Deserialize, Debug)]
+pub struct Media {
+    /// "image" or "audio".
+    pub kind: String,
+    /// "image/jpeg", "audio/wav", ...
+    pub mime: String,
+    /// Base64, without the `data:` prefix.
+    pub data: String,
+}
+
+impl Media {
+    fn part(&self) -> Value {
+        if self.kind == "audio" {
+            // llama-server takes "wav" or "mp3".
+            let format = if self.mime.contains("mpeg") || self.mime.contains("mp3") { "mp3" } else { "wav" };
+            json!({ "type": "input_audio", "input_audio": { "data": self.data, "format": format } })
+        } else {
+            json!({ "type": "image_url", "image_url": { "url": format!("data:{};base64,{}", self.mime, self.data) } })
+        }
+    }
+}
+
+/// What the loaded model can take in besides text, if the server tells.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Modalities {
+    pub vision: bool,
+    pub audio: bool,
 }
 
 #[derive(Serialize)]
@@ -353,9 +397,25 @@ pub async fn context_size() -> Option<u32> {
     props["default_generation_settings"]["n_ctx"].as_u64().map(|n| n as u32)
 }
 
+/// Whether the model that is loaded can see pictures and hear sound. None if
+/// the server isn't running (this does not start it) or doesn't tell: only
+/// llama-server does, in /props.
+pub async fn modalities() -> Option<Modalities> {
+    let base = base_url();
+    let base = base.trim().trim_end_matches('/').trim_end_matches("/v1");
+    let request = reqwest::Client::new().get(format!("{base}/props")).timeout(std::time::Duration::from_secs(3));
+    let props: Value = request.send().await.ok()?.json().await.ok()?;
+    modalities_in(&props)
+}
+
+fn modalities_in(props: &Value) -> Option<Modalities> {
+    let found = props.get("modalities")?;
+    Some(Modalities { vision: found["vision"].as_bool().unwrap_or(false), audio: found["audio"].as_bool().unwrap_or(false) })
+}
+
 /// Explains `text` as instructed. Low temperature: there is a right answer.
 pub async fn explain(system_prompt: &str, text: &str) -> Result<String, String> {
-    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string() };
+    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string().into() };
     call_local_llm(vec![message("system", system_prompt), message("user", text)], &EXPLANATION, 0.3, 700).await
 }
 
@@ -366,20 +426,25 @@ pub async fn send_message(
     system_prompt: &str,
     history: Vec<(String, String)>,
     user_message: &str,
+    media: &[Media],
 ) -> Result<String, String> {
     let mut messages = vec![ChatMessage {
         role: "system".to_string(),
-        content: system_prompt.to_string(),
+        content: system_prompt.to_string().into(),
     }];
     messages.extend(
         history
             .into_iter()
-            .map(|(role, content)| ChatMessage { role, content }),
+            .map(|(role, content)| ChatMessage { role, content: content.into() }),
     );
-    messages.push(ChatMessage {
-        role: "user".to_string(),
-        content: user_message.to_string(),
-    });
+    let content = if media.is_empty() {
+        Content::Text(user_message.to_string())
+    } else {
+        let mut parts: Vec<Value> = media.iter().map(Media::part).collect();
+        parts.push(json!({ "type": "text", "text": user_message }));
+        Content::Parts(parts)
+    };
+    messages.push(ChatMessage { role: "user".to_string(), content });
 
     call_local_llm(messages, &REPLY, 0.8, 1024).await
 }
@@ -393,11 +458,11 @@ pub async fn generate_character(system_prompt: &str) -> Result<String, String> {
     let messages = vec![
         ChatMessage {
             role: "system".to_string(),
-            content: system_prompt.to_string(),
+            content: system_prompt.to_string().into(),
         },
         ChatMessage {
             role: "user".to_string(),
-            content: "Generate the character now.".to_string(),
+            content: "Generate the character now.".to_string().into(),
         },
     ];
 
@@ -408,7 +473,7 @@ pub async fn generate_character(system_prompt: &str) -> Result<String, String> {
 /// LOOK_GRAMMAR's shape. `creative` is for inventing a new look; applying a
 /// requested change should keep everything else as it is.
 pub async fn generate_look(system_prompt: &str, creative: bool) -> Result<String, String> {
-    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string() };
+    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string().into() };
     let messages = vec![message("system", system_prompt), message("user", "Write the design now.")];
     call_local_llm(messages, &LOOK, if creative { 1.05 } else { 0.3 }, 1024).await
 }
@@ -416,7 +481,7 @@ pub async fn generate_look(system_prompt: &str, creative: bool) -> Result<String
 /// Writes flashcards about `material` as instructed. Low temperature: the cards
 /// should say what the material says.
 pub async fn generate_flashcards(system_prompt: &str, material: &str) -> Result<String, String> {
-    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string() };
+    let message = |role: &str, content: &str| ChatMessage { role: role.to_string(), content: content.to_string().into() };
     let messages = vec![message("system", system_prompt), message("user", material)];
     call_local_llm(messages, &FLASHCARDS, 0.3, 3072).await
 }
@@ -471,7 +536,7 @@ mod tests {
         for mode in ["grammar", "json_schema"] {
             std::env::set_var("LOCAL_LLM_STRUCTURED_OUTPUT", mode);
             let prompt = "You are a Japanese teacher. Reply in JSON: speech in Japanese, translation in English, teach one word.";
-            let reply = send_message(prompt, vec![], "Teach me the word for cat.").await.unwrap();
+            let reply = send_message(prompt, vec![], "Teach me the word for cat.", &[]).await.unwrap();
             println!("{mode}: {reply}");
             let reply: Value = serde_json::from_str(&reply).unwrap();
             assert!(!has_japanese(&reply["translation"]));
@@ -496,5 +561,28 @@ mod tests {
             let look: Value = serde_json::from_str(&look).unwrap();
             assert!(look["visual_tags"].as_str().unwrap().to_lowercase().contains("red"));
         }
+    }
+}
+
+#[cfg(test)]
+mod media_tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_the_server_can_take_in() {
+        assert_eq!(modalities_in(&json!({ "modalities": { "vision": true, "audio": false } })), Some(Modalities { vision: true, audio: false }));
+        assert_eq!(modalities_in(&json!({ "n_ctx": 4096 })), None);
+    }
+
+    #[test]
+    fn sends_pictures_and_sound_as_the_api_documents() {
+        let picture = Media { kind: "image".into(), mime: "image/jpeg".into(), data: "AAAA".into() };
+        assert_eq!(picture.part()["image_url"]["url"], "data:image/jpeg;base64,AAAA");
+        let sound = Media { kind: "audio".into(), mime: "audio/mpeg".into(), data: "BBBB".into() };
+        assert_eq!(sound.part()["input_audio"]["format"], "mp3");
+        let message = ChatMessage { role: "user".into(), content: Content::Parts(vec![picture.part(), json!({ "type": "text", "text": "hi" })]) };
+        let value = serde_json::to_value(message).unwrap();
+        assert_eq!(value["content"][1]["text"], "hi");
+        assert_eq!(serde_json::to_value(ChatMessage { role: "user".into(), content: "x".to_string().into() }).unwrap()["content"], "x");
     }
 }

@@ -16,7 +16,7 @@ import { charsFor, estimateTokens, newestThatFit } from './harness/budget';
 import { askModel, contextTokens } from './harness/model';
 import { runLoop } from './harness/loop';
 import { webTools } from './harness/webTools';
-import { putMessage, textForModel } from './chatMessages';
+import { putMessage, rememberShared, sharedWith, textForModel } from './chatMessages';
 import { HEADMASTER_NAME, askHeadmaster } from './headmaster';
 import { parseModelJson } from './modelJson';
 import { notify } from './notify';
@@ -35,6 +35,8 @@ const RESEARCH_TOKENS = 500;
 /** How much of the context the references may take. */
 const REFERENCE_SHARE = 0.25;
 const MAX_PASSAGES = 4;
+/** What a picture takes of the context, about, once the model has looked at it. */
+const TOKENS_PER_PICTURE = 1100;
 
 /**
  * Sends what is in the draft of a conversation, with its quote. Runs in the
@@ -43,7 +45,8 @@ const MAX_PASSAGES = 4;
 export async function sendDraft(conversation: string, options: { lookUp: boolean }): Promise<void> {
   const store = useBoundStore.getState();
   const text = (store.drafts[conversation] ?? '').trim();
-  if (!text || store.activity[conversation]?.busy) return;
+  const pending = store.pending[conversation] ?? [];
+  if ((!text && pending.length === 0) || store.activity[conversation]?.busy) return;
   const quote = store.quotes[conversation] ?? undefined;
   const message: ChatMessage = {
     id: crypto.randomUUID(),
@@ -51,10 +54,16 @@ export async function sendDraft(conversation: string, options: { lookUp: boolean
     sender: 'player',
     text,
     translation: '',
-    details: { ...(quote && { quote }), ...(store.spokenDrafts[conversation] && { spoken: true }) },
+    details: {
+      ...(quote && { quote }),
+      ...(store.spokenDrafts[conversation] && { spoken: true }),
+      ...(pending.length > 0 && { attachments: pending.map((p) => p.attachment) }),
+    },
     createdAt: new Date().toISOString(),
   };
+  if (pending.length > 0) rememberShared(message.id, pending);
   putMessage(message);
+  store.setPending(conversation, []);
   store.setDraft(conversation, '');
   store.setQuote(conversation, null);
   await reply(conversation, options);
@@ -179,13 +188,17 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     learnerBlock: findingsForPrompt(currentFindings()),
   });
 
-  const userMessage = textForModel(last);
-  const room = tokens - REPLY_TOKENS - estimateTokens(systemPrompt) - estimateTokens(userMessage);
+  const shared = sharedWith(last.id);
+  const files = shared.flatMap((item) => (item.text ? [item.text] : []));
+  const media = shared.flatMap((item) => item.media);
+  const userMessage = [textForModel(last), ...files].join('\n\n');
+  const room = tokens - REPLY_TOKENS - estimateTokens(systemPrompt) - estimateTokens(userMessage) - media.length * TOKENS_PER_PICTURE;
   const history = room > 0 ? newestThatFit(messages.slice(0, -1), textForModel, room) : [];
   const raw = await invoke<string>('send_chat_message', {
     systemPrompt,
     history: history.map((m) => ({ role: m.sender === 'player' ? 'user' : 'assistant', content: textForModel(m) })),
     userMessage,
+    media: media.length > 0 ? media : null,
   });
   const parsed = tidy(parseModelJson<CompanionReply>(raw));
   putMessage({

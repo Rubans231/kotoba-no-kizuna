@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Globe, MessageCircleQuestion, Quote as QuoteIcon, RotateCcw, SendHorizontal, X } from 'lucide-react';
+import { Globe, MessageCircleQuestion, Paperclip, Quote as QuoteIcon, RotateCcw, SendHorizontal, X } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { IDLE } from '../../../store/slices/createChatSlice';
 import type { ChatMessage } from '../../../core/types/chat';
 import type { CompanionPersona } from '../../../core/types/companion';
 import type { Subject } from '../../../core/types/subject';
 import { reply, sendDraft } from '../../../lib/chat';
+import type { PendingMedia } from '../../../lib/media';
+import { MAX_ATTACHMENTS, prepareFile } from '../../../lib/media';
+import { notify } from '../../../lib/notify';
+import { useModalities } from '../../../lib/useModalities';
 import { readSelection } from '../selection';
 import type { TextSelection } from '../selection';
 import { Floating } from './Floating';
@@ -40,6 +44,7 @@ interface OpenCard {
 const OPEN_DELAY = 180;
 const CLOSE_DELAY = 250;
 const NO_MESSAGES: ChatMessage[] = [];
+const NO_PENDING: PendingMedia[] = [];
 
 /** Messages and the box to write one: for every companion and the headmaster. */
 export function Conversation({ id, name, subject, persona, aids, canLookUp, empty }: ConversationProps) {
@@ -52,6 +57,11 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
   );
   const setDraft = useBoundStore((s) => s.setDraft);
   const setQuote = useBoundStore((s) => s.setQuote);
+  const pending = useBoundStore((s) => s.pending[id] ?? NO_PENDING);
+  const setPending = useBoundStore((s) => s.setPending);
+  const modalities = useModalities();
+  const files = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   const [card, setCard] = useState<OpenCard | null>(null);
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [lookUp, setLookUp] = useState(false);
@@ -126,11 +136,36 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
   };
   const selected = selection && messages.find((m) => m.id === selection.messageId);
   const send = () => void sendDraft(id, { lookUp: canLookUp && lookUp });
+  const canAttach = Boolean(persona);
+  /** Why a kind of file can't go to this model, if it is known. */
+  const refusal = (kind: string): string | null => {
+    if (!modalities) return null;
+    if ((kind === 'image' || kind === 'video') && !modalities.vision) return "This language model can't see pictures. Put its projector (an mmproj file) next to it: see Settings > Models.";
+    if (kind === 'audio' && !modalities.audio) return "This language model can't hear sound files.";
+    return null;
+  };
+  const attach = async (list: File[]) => {
+    const room = MAX_ATTACHMENTS - (useBoundStore.getState().pending[id]?.length ?? 0);
+    const added: PendingMedia[] = [];
+    for (const file of list.slice(0, Math.max(0, room))) {
+      try {
+        const item = await prepareFile(file);
+        const why = refusal(item.attachment.kind);
+        if (why) throw new Error(why);
+        added.push(item);
+      } catch (err) {
+        notify({ id: `attach:${file.name}`, kind: 'error', title: "Couldn't add it", text: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    if (list.length > room) notify({ id: 'attach:limit', kind: 'error', title: 'Too many', text: `At most ${MAX_ATTACHMENTS} things go with one message.` });
+    if (added.length > 0) setPending(id, [...(useBoundStore.getState().pending[id] ?? []), ...added]);
+  };
 
   return (
     <>
       <div
         className="conversation"
+        data-scroll
         onScroll={() => {
           setCard(null);
           setSelection(null);
@@ -174,10 +209,22 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
       )}
 
       <form
-        className="composer"
+        className={`composer ${dragging ? 'composer--drop' : ''}`}
         onSubmit={(e) => {
           e.preventDefault();
           send();
+        }}
+        onDragOver={(e) => {
+          if (!canAttach || !e.dataTransfer.types.includes('Files')) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setDragging(false)}
+        onDrop={(e) => {
+          setDragging(false);
+          if (!canAttach || e.dataTransfer.files.length === 0) return;
+          e.preventDefault();
+          void attach([...e.dataTransfer.files]);
         }}
       >
         <ListeningStatus conversationId={id} name={name} />
@@ -189,7 +236,44 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
             </button>
           </div>
         )}
+        {pending.length > 0 && (
+          <ul className="composer__files" aria-label="Shared with this message">
+            {pending.map((item) => (
+              <li key={item.id} className="composer__file">
+                {item.attachment.thumb ? <img src={item.attachment.thumb} alt="" /> : <Paperclip size={16} aria-hidden />}
+                <span>{item.attachment.name}</span>
+                <button type="button" aria-label={`Remove ${item.attachment.name}`} onClick={() => setPending(id, pending.filter((p) => p.id !== item.id))}>
+                  <X size={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="composer__row">
+          {canAttach && (
+            <>
+              <input
+                ref={files}
+                type="file"
+                multiple
+                hidden
+                accept="image/*,audio/wav,audio/mpeg,video/*,text/*,.md,.json,.csv,.srt,.vtt,.log"
+                onChange={(e) => {
+                  void attach([...(e.target.files ?? [])]);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                className="composer__button"
+                title={modalities && !modalities.vision ? "Share a file (this model can't see pictures: see Settings > Models)" : 'Share a picture, sound, video or text file'}
+                aria-label="Share a file"
+                onClick={() => files.current?.click()}
+              >
+                <Paperclip size={18} />
+              </button>
+            </>
+          )}
           {canLookUp && (
             <button
               type="button"
@@ -204,12 +288,19 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
           )}
           <textarea
             ref={input}
+            data-composer
             className="field"
             rows={1}
             value={draft}
             placeholder={`Write to ${name}`}
             aria-label={`Write to ${name}`}
             onChange={(e) => setDraft(id, e.target.value)}
+            onPaste={(e) => {
+              const pasted = [...e.clipboardData.files];
+              if (!canAttach || pasted.length === 0) return;
+              e.preventDefault();
+              void attach(pasted);
+            }}
             onKeyDown={(e) => {
               // Enter also confirms a Japanese conversion, which must not send.
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -219,7 +310,7 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
             }}
           />
           <VoiceButtons conversationId={id} name={name} />
-          <button className="composer__button composer__button--send" disabled={busy || !draft.trim()} aria-label="Send">
+          <button className="composer__button composer__button--send" disabled={busy || (!draft.trim() && pending.length === 0)} aria-label="Send">
             <SendHorizontal size={18} />
           </button>
         </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Languages, Link2, Reply } from 'lucide-react';
+import { FileText, Languages, Link2, Music, Reply, Video } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Annotation, ChatMessage } from '../../../core/types/chat';
 import type { VocabIntroduced } from '../../../core/types/companion';
@@ -52,7 +52,7 @@ interface MessageBubbleProps {
 const NO_ANNOTATIONS: Annotation[] = [];
 
 export function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply }: MessageBubbleProps) {
-  const { vocab, quote, sources, proposals } = message.details;
+  const { vocab, quote, sources, proposals, attachments } = message.details;
   const annotations = useBoundStore(
     useShallow((s) => {
       const mine = s.annotations.filter((a) => a.messageId === message.id);
@@ -77,7 +77,17 @@ export function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply
               {quote.text}
             </button>
           )}
-          <div className="bubble__text" data-message={message.id}>
+          {attachments && attachments.length > 0 && (
+            <ul className="bubble__files">
+              {attachments.map((file, i) => (
+                <li key={`${file.name}:${i}`} title={file.name}>
+                  {file.thumb ? <img src={file.thumb} alt={file.name} /> : file.kind === 'audio' ? <Music size={18} /> : file.kind === 'video' ? <Video size={18} /> : <FileText size={18} />}
+                  {!file.thumb && <span>{file.name}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {message.text && <div className="bubble__text" data-message={message.id}>
             <MessageText
               text={message.text}
               aids={aids}
@@ -86,7 +96,7 @@ export function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply
               onLeave={onLeave}
               onPick={(target) => onPick(message, target)}
             />
-          </div>
+          </div>}
           {translated && <p className="bubble__translation">{message.translation}</p>}
         </div>
         <div className="message__tools">

@@ -56,7 +56,7 @@ needs none of these settings. For the lean edition, or to use your own:
 
 Put a `.gguf` file in one of them and it shows up. Its name tells what it is for: with
 `TTS` in it, it is a voice model; with `ASR`, `transcribe`, `parakeet`, `reazonspeech` or `whisper`, speech recognition; anything
-else is a language model. Image and sound projectors (`mmproj`) are left out.
+else is a language model. Image and sound projectors (`mmproj`) are left out; they are used with their model, see below.
 
 Without a choice, an engine runs the largest model of its kind it finds. A choice in
 Settings wins over the variables above.
@@ -130,3 +130,27 @@ listed at the top of `src-tauri/comfyui/train_anima_lora.sh`.
 | `engines/ComfyUI/`, `engines/comfy-env/`, `engines/python/` | data | ComfyUI, if the app installed it, and its Python |
 | `engines/bundled/` | data | Copies of the shipped programs, on systems whose packages drop the executable bit |
 | `logs/` | data | Output of the engines, from their last start |
+
+
+## Pictures, sound and video in the chat
+
+The paperclip next to a companion's chat box (also pasting, or dropping a file on the box)
+shares a picture, a WAV or MP3 file, a video or a text file with the message. The model can
+only look at pictures or listen if it has a **projector**, an `mmproj*.gguf` file made for it.
+
+- Put the projector in the same folder as the model. The app passes `--mmproj` to
+  llama-server by itself. With several projectors in a folder, the one whose name fits the
+  model's is used.
+- `LLAMA_SERVER_MMPROJ=<path>` names one; `LLAMA_SERVER_MMPROJ=none` turns it off. If
+  `LLAMA_SERVER_ARGS` has `--mmproj` itself, that is used.
+- With a model you start yourself, add `--mmproj` yourself.
+- The app asks llama-server what it can take (`/props`). If the loaded model can't see, the
+  paperclip says so and refuses pictures. Before the model has been started it is not known,
+  and the server answers instead.
+- Pictures are scaled to 1024 pixels and sent as JPEG. A video is four pictures from along
+  it (the webview must be able to play the format). Text files are read as text, the first
+  12,000 characters. The model sees what was shared with the message once; later messages
+  only say that it was shared. Only a small thumbnail stays in the chat.
+- The headmaster doesn't take files yet.
+
+Projectors are not in the download catalog, which only holds files pinned by hash.

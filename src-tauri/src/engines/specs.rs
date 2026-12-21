@@ -121,6 +121,11 @@ fn llm(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
     // One conversation at a time, so that it gets the whole context.
     let context = with_choice(|choice| choice.context).unwrap_or(16_384);
     args.extend(words(&setting("LLAMA_SERVER_ARGS").unwrap_or_else(|| format!("--jinja -c {context} -np 1"))));
+    // Lets the model see pictures and hear sound, if it has a projector.
+    let projector = projector(&model, &args);
+    if let Some(projector) = &projector {
+        args.extend(["--mmproj".into(), projector.to_string_lossy().into_owned()]);
+    }
     Ok(Spec {
         program: llama_server(),
         args,
@@ -128,12 +133,25 @@ fn llm(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
         dir: None,
         // Not an argument, which every user of the computer could see.
         env: setting("LOCAL_LLM_API_KEY").map(|key| ("LLAMA_API_KEY".into(), key)).into_iter().collect(),
-        memory_mb: size_mb(&model) + 1200,
+        memory_mb: size_mb(&model) + projector.map(|p| size_mb(&p)).unwrap_or(0) + 1200,
         log,
     })
 }
 
 /// The one that came with the app, if any.
+/// The projector for pictures and sound: LLAMA_SERVER_MMPROJ (`none` turns it off),
+/// else the one next to the model. None if the arguments already name one.
+fn projector(model: &Path, args: &[String]) -> Option<PathBuf> {
+    if args.iter().any(|a| a == "--mmproj" || a == "-mm" || a == "--no-mmproj") {
+        return None;
+    }
+    match setting("LLAMA_SERVER_MMPROJ") {
+        Some(path) if path.eq_ignore_ascii_case("none") => None,
+        Some(path) => Some(PathBuf::from(path)).filter(|p| p.exists()),
+        None => library::projector_for(model),
+    }
+}
+
 pub fn llama_server() -> PathBuf {
     setting("LLAMA_SERVER").map(PathBuf::from).or_else(|| bundled::program("llama", "llama-server")).unwrap_or_else(|| "llama-server".into())
 }

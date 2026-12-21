@@ -19,6 +19,14 @@ export type Proposal = { id: string; status: 'open' | 'accepted' | 'declined' } 
   | { type: 'material'; subjectId: string; title: string; url: string; text: string }
 );
 
+/** Something the player shared with a message. Only a small thumbnail is kept, not the file. */
+export interface Attachment {
+  kind: 'image' | 'audio' | 'video' | 'text';
+  name: string;
+  /** A small picture, as a data URL: the image itself, or a frame of the video. */
+  thumb?: string;
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -36,6 +44,8 @@ export interface ChatMessage {
     expression?: Expression;
     sources?: Source[];
     proposals?: Proposal[];
+    /** Pictures, sound or files the player shared. */
+    attachments?: Attachment[];
   };
   createdAt: string;
 }

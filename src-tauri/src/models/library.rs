@@ -56,6 +56,36 @@ pub fn engine_of(file: &Path) -> Option<Engine> {
     }
 }
 
+/// The projector (`mmproj`) that lets `model` see images or hear sound: one in
+/// its folder. With several, the one whose name shares the most with the
+/// model's; None if there is none or the choice is not clear.
+pub fn projector_for(model: &Path) -> Option<PathBuf> {
+    let model_name = model.file_stem()?.to_string_lossy().to_lowercase();
+    let mut found: Vec<PathBuf> = std::fs::read_dir(model.parent()?)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            name.contains("mmproj") && name.ends_with(".gguf")
+        })
+        .collect();
+    found.sort();
+    if found.len() <= 1 {
+        return found.pop();
+    }
+    // Words of the model's name, such as "gemma", "4", "e4b".
+    let words: Vec<&str> = model_name.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1).collect();
+    let score = |path: &PathBuf| {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        words.iter().filter(|w| name.contains(**w)).count()
+    };
+    let best = found.iter().map(score).max()?;
+    let mut top = found.into_iter().filter(|p| score(p) == best);
+    let first = top.next();
+    if top.next().is_some() { None } else { first }
+}
+
 /// The models in `dirs`, and `dirs` themselves if they are model files.
 pub fn find(dirs: &[PathBuf]) -> Vec<FoundModel> {
     let mut found = Vec::new();
@@ -118,5 +148,21 @@ mod tests {
         let names: Vec<_> = found.iter().map(|m| (m.name.as_str(), m.engine)).collect();
         assert_eq!(names, [("chat", Engine::Llm), ("voice-tts", Engine::Voice)]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn finds_the_projector_next_to_a_model() {
+        let dir = std::env::temp_dir().join(format!("kotoba-mmproj-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in ["gemma-4-E4B-it-Q4_0.gguf", "mmproj-gemma-4-E4B-f16.gguf", "qwen-7b.gguf"] {
+            std::fs::write(dir.join(file), b"GGUF").unwrap();
+        }
+        assert_eq!(projector_for(&dir.join("gemma-4-E4B-it-Q4_0.gguf")), Some(dir.join("mmproj-gemma-4-E4B-f16.gguf")));
+        // A second one that fits another model: the name decides.
+        std::fs::write(dir.join("mmproj-qwen-7b-f16.gguf"), b"GGUF").unwrap();
+        assert_eq!(projector_for(&dir.join("qwen-7b.gguf")), Some(dir.join("mmproj-qwen-7b-f16.gguf")));
+        assert_eq!(projector_for(&dir.join("gemma-4-E4B-it-Q4_0.gguf")), Some(dir.join("mmproj-gemma-4-E4B-f16.gguf")));
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(projector_for(Path::new("/nonexistent/model.gguf")), None);
     }
 }
