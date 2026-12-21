@@ -741,6 +741,13 @@ pub struct VideoConfig {
     pub fps: Option<NodeField>,
     /// A noise seed, set to a random one each time.
     pub seed: Option<NodeField>,
+    /// A LoadAudio node, for a video that is made to fit a spoken line (lips and timing follow it).
+    pub audio_node_id: Option<String>,
+    /// A LoadImage node for the last frame, when the video should end on a picture.
+    pub end_image_node_id: Option<String>,
+    /// LoadImage nodes for pictures in between, in order.
+    #[serde(default)]
+    pub keyframe_node_ids: Vec<String>,
     #[serde(default = "default_fps")]
     pub default_fps: u32,
     /// LTX wants 8n+1 frames, Wan 4n+1: the frame count is rounded to a multiple of this, plus one. 0: as it is.
@@ -776,7 +783,8 @@ fn set_field(workflow: &mut Value, at: &NodeField, value: Value) -> Result<(), S
 pub fn patch_video_workflow(
     workflow: &mut Value,
     config: &VideoConfig,
-    image: &str,
+    images: &[String],
+    audio: Option<&str>,
     prompt: &str,
     negative_prompt: &str,
     seconds: f32,
@@ -787,7 +795,25 @@ pub fn patch_video_workflow(
     if let Some(at) = &config.negative_prompt {
         set_field(workflow, at, Value::String(negative_prompt.to_string()))?;
     }
-    set_field(workflow, &NodeField { node: config.image_node_id.clone(), field: "image".into() }, Value::String(image.to_string()))?;
+    let first = images.first().ok_or("A video needs a picture to start from")?;
+    set_field(workflow, &NodeField { node: config.image_node_id.clone(), field: "image".into() }, Value::String(first.clone()))?;
+    // The picture it ends on, then the ones in between.
+    let mut later = images[1..].iter();
+    if let Some(last) = images.get(1) {
+        let node = config.end_image_node_id.clone().ok_or("A last picture was given, but comfyui/configs/video.json has no end_image_node_id")?;
+        set_field(workflow, &NodeField { node, field: "image".into() }, Value::String(last.clone()))?;
+        later.next();
+    }
+    for (node, picture) in config.keyframe_node_ids.iter().zip(later.by_ref()) {
+        set_field(workflow, &NodeField { node: node.clone(), field: "image".into() }, Value::String(picture.clone()))?;
+    }
+    if later.next().is_some() {
+        return Err("There are more pictures than keyframe_node_ids in comfyui/configs/video.json".to_string());
+    }
+    if let Some(file) = audio {
+        let node = config.audio_node_id.clone().ok_or("A voice line was given, but comfyui/configs/video.json has no audio_node_id: use a workflow that takes sound, or turn the voice off")?;
+        set_field(workflow, &NodeField { node, field: "audio".into() }, Value::String(file.to_string()))?;
+    }
     if let Some((width, height)) = size {
         let (Some(w), Some(h)) = (&config.width, &config.height) else {
             return Err("A size was asked for, but comfyui/configs/video.json has no width and height".to_string());
@@ -824,7 +850,8 @@ const VIDEO_POLLS: u32 = 1800;
 /// `output_dir`. Returns its path. Holds the graphics card the whole time, so the language model is
 /// stopped for it (engines::acquire).
 pub async fn generate_video(
-    image_path: &str,
+    image_paths: &[String],
+    audio_path: Option<&str>,
     prompt: &str,
     negative_prompt: &str,
     seconds: f32,
@@ -838,9 +865,16 @@ pub async fn generate_video(
     let text = std::fs::read_to_string(&workflow_path).map_err(|e| format!("Couldn't read the video workflow at {}: {e}", workflow_path.display()))?;
     let mut workflow: Value = serde_json::from_str(&text).map_err(|e| format!("Invalid JSON in {}: {e}", workflow_path.display()))?;
     let client = reqwest::Client::new();
-    let uploaded = upload_image(&client, image_path).await?;
+    let mut uploaded = Vec::new();
+    for path in image_paths {
+        uploaded.push(upload_image(&client, path).await?);
+    }
+    let uploaded_audio = match audio_path {
+        Some(path) => Some(upload_image(&client, path).await?),
+        None => None,
+    };
     let marker = format!("kotoba_{}", Uuid::new_v4());
-    patch_video_workflow(&mut workflow, &config, &uploaded, prompt, negative_prompt, seconds, size, &format!("kotoba_app/{marker}"))?;
+    patch_video_workflow(&mut workflow, &config, &uploaded, uploaded_audio.as_deref(), prompt, negative_prompt, seconds, size, &format!("kotoba_app/{marker}"))?;
 
     let body = PromptRequest {
         prompt: &workflow,
@@ -953,6 +987,9 @@ mod tests {
             "frames": {"node": "20", "field": "length"},
             "fps": {"node": "30", "field": "frame_rate"},
             "seed": {"node": "40", "field": "noise_seed"},
+            "audio_node_id": "11",
+            "end_image_node_id": "12",
+            "keyframe_node_ids": ["13"],
             "default_fps": 24,
             "frames_step": 8,
             "output_node_id": "50"
@@ -965,6 +1002,9 @@ mod tests {
             "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 0]}},
             "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 0]}},
             "10": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+            "11": {"class_type": "LoadAudio", "inputs": {"audio": "example.wav"}},
+            "12": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+            "13": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
             "20": {"class_type": "EmptyVideoLatent", "inputs": {"width": 512, "height": 512, "length": 25}},
             "30": {"class_type": "Rate", "inputs": {"frame_rate": 25}},
             "40": {"class_type": "RandomNoise", "inputs": {"noise_seed": -1}},
@@ -983,7 +1023,7 @@ mod tests {
     #[test]
     fn a_video_job_goes_into_the_workflow() {
         let mut workflow = video_workflow();
-        patch_video_workflow(&mut workflow, &video_config(), "kotoba_in.png", "she turns and smiles", "blur", 5.0, Some((832, 480)), "kotoba_app/kotoba_x").unwrap();
+        patch_video_workflow(&mut workflow, &video_config(), &["kotoba_in.png".to_string()], None, "she turns and smiles", "blur", 5.0, Some((832, 480)), "kotoba_app/kotoba_x").unwrap();
         assert_eq!(workflow["6"]["inputs"]["text"], "she turns and smiles");
         assert_eq!(workflow["7"]["inputs"]["text"], "blur");
         assert_eq!(workflow["10"]["inputs"]["image"], "kotoba_in.png");
@@ -996,14 +1036,32 @@ mod tests {
     }
 
     #[test]
+    fn keyframes_and_a_voice_line_go_where_the_config_says() {
+        let mut workflow = video_workflow();
+        let pictures: Vec<String> = ["a.png", "b.png", "c.png"].iter().map(|s| s.to_string()).collect();
+        patch_video_workflow(&mut workflow, &video_config(), &pictures, Some("line.wav"), "p", "n", 5.0, None, "x").unwrap();
+        assert_eq!(workflow["10"]["inputs"]["image"], "a.png");
+        assert_eq!(workflow["12"]["inputs"]["image"], "b.png", "the last picture");
+        assert_eq!(workflow["13"]["inputs"]["image"], "c.png", "one in between");
+        assert_eq!(workflow["11"]["inputs"]["audio"], "line.wav");
+        let four: Vec<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
+        let error = patch_video_workflow(&mut video_workflow(), &video_config(), &four, None, "p", "n", 5.0, None, "x").unwrap_err();
+        assert!(error.contains("more pictures"), "{error}");
+        let mut config = video_config();
+        config.audio_node_id = None;
+        let error = patch_video_workflow(&mut video_workflow(), &config, &pictures[..1], Some("l.wav"), "p", "n", 5.0, None, "x").unwrap_err();
+        assert!(error.contains("audio_node_id"), "{error}");
+    }
+
+    #[test]
     fn a_video_job_says_what_is_missing() {
         let mut workflow = video_workflow();
         workflow.as_object_mut().unwrap().remove("20");
-        let error = patch_video_workflow(&mut workflow, &video_config(), "a.png", "p", "n", 5.0, None, "x").unwrap_err();
+        let error = patch_video_workflow(&mut workflow, &video_config(), &["a.png".to_string()], None, "p", "n", 5.0, None, "x").unwrap_err();
         assert!(error.contains("no node 20"), "{error}");
         let mut config = video_config();
         config.width = None;
-        let error = patch_video_workflow(&mut video_workflow(), &config, "a.png", "p", "n", 5.0, Some((1, 1)), "x").unwrap_err();
+        let error = patch_video_workflow(&mut video_workflow(), &config, &["a.png".to_string()], None, "p", "n", 5.0, Some((1, 1)), "x").unwrap_err();
         assert!(error.contains("width and height"), "{error}");
     }
 

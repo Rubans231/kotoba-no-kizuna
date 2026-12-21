@@ -16,6 +16,7 @@ export function VideoOptions() {
         first: see docs/video.md. Watch one on the profile: pick "Cutscene (video)" for the hero.
       </p>
       <Toggle label="Make cutscenes in the background" hint="For this month's and next month's featured characters." checked={video.enabled} onChange={(enabled) => set({ enabled })} />
+      <Toggle label="Make it fit a line she says" hint="The cutscene is made to the sound of her voice (lips and timing). Needs a workflow with a sound input: see docs/video.md." checked={video.voice} onChange={(voice) => set({ voice })} />
       <label className="setting">
         <span>Length</span>
         <select className="field" value={video.seconds} onChange={(e) => set({ seconds: Number(e.target.value) })}>

@@ -3,7 +3,10 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
 import { resolvePersona } from '../personaResolver';
 import { today } from '../today';
-import { clipKey, clipPrompt, VIDEO_NEGATIVE } from '../video';
+import { buddyLines } from '../../data/buddyLines';
+import { voiceOf } from '../voice/voices';
+import { spokenLines } from '../voice/player';
+import { clipKey, clipPrompt, clipSeconds, VIDEO_NEGATIVE } from '../video';
 import { asset, canDraw, recordAsset, waitToDraw } from './assets';
 import { featuredIds } from './chibiFrames';
 import type { GenerationTask, Producer } from './queue';
@@ -29,11 +32,23 @@ async function make(characterId: string): Promise<void> {
   const persona = resolvePersona(characterId, proceduralCharacters);
   const image = await still(characterId);
   if (!persona || !image) throw new Error('She has no splash art to animate yet');
+  // The cutscene follows a line she says in her own voice.
+  let audioPath: string | null = null;
+  let spoken: number | null = null;
+  if (settings.video.voice) {
+    const { subjects, activeSubjectId } = useBoundStore.getState();
+    const language = subjects.find((s) => s.id === activeSubjectId)?.language ?? '';
+    const line = buddyLines(characterId).morning;
+    const text = language === 'ja' || !language ? line.jp : line.en;
+    const lines = spokenLines(text, voiceOf(characterId, settings.voice.voices, proceduralCharacters), language === 'ja' || !language ? 'ja' : language);
+    [audioPath, spoken] = await invoke<[string, number]>('render_speech_file', { lines });
+  }
   const path = await invoke<string>('generate_character_video', {
-    imagePath: image,
+    imagePaths: [image],
+    audioPath,
     prompt: clipPrompt(persona),
     negativePrompt: VIDEO_NEGATIVE,
-    seconds: settings.video.seconds,
+    seconds: clipSeconds(settings.video.seconds, spoken),
     width: WIDTH,
     height: HEIGHT,
     background: true,

@@ -24,22 +24,21 @@ export interface Speech {
   delivery?: string;
 }
 
+/** The lines a text is spoken in: one language for all of it, one voice, the parts of splitForSpeech. */
+export function spokenLines(text: string, voice: Voice, language: string, delivery = ''): SpokenLine[] {
+  // One language for the whole text: switching it between parts makes the voice sound like another person.
+  const spoken = spokenLanguage(text, language);
+  return splitForSpeech(text).map(
+    (part): SpokenLine => ({ text: part, speaker: voice.speaker, language: spoken, delivery: directions(voice.style, delivery, language), seed: SEED }),
+  );
+}
+
 /** Speaks a text, instead of what is being spoken now. */
 export async function speak({ id, text, voice, language, delivery = '' }: Speech): Promise<void> {
   stopSpeaking();
   const mine = turn;
   const { setSpeaking } = useBoundStore.getState();
-  // One language for the whole text: switching it between parts makes the voice sound like another person.
-  const spoken = spokenLanguage(text, language);
-  const lines = splitForSpeech(text).map(
-    (part): SpokenLine => ({
-      text: part,
-      speaker: voice.speaker,
-      language: spoken,
-      delivery: directions(voice.style, delivery, language),
-      seed: SEED,
-    }),
-  );
+  const lines = spokenLines(text, voice, language, delivery);
   if (lines.length === 0) return;
   setSpeaking({ id, state: 'preparing' });
   try {

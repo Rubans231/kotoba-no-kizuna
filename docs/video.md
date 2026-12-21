@@ -9,6 +9,17 @@ Researched in December 2026 from blogs and vendor pages, not measured here. Chec
 - **Wan 2.2 TI2V-5B**: small and quick (8 GB minimum), lower quality, the fallback when disk is short.
 ComfyUI 0.48 has the nodes for LTX and Wan, and ComfyUI-GGUF loads the quantized files. Models are several GB each: put them on a drive with room (`extra_model_paths.yaml`).
 
+## Where the models come from
+The app never downloads video models by itself, and never talks to Hugging Face for them without you. Either:
+- download them yourself (for gated ones like LTX, request access with your own Hugging Face account first) and put them in ComfyUI's folders: `models/diffusion_models` or `models/unet` (GGUF), `models/text_encoders`, `models/vae`, `models/loras`, as the model's ComfyUI page says; or
+- download them with ComfyUI's own tools (its template browser, or `huggingface-cli` with your token).
+The app only uses what ComfyUI has. An in-app download button with your Hugging Face token would be a separate, opt-in feature (the downloader only reaches Hugging Face and GitHub, on a click, with pinned checksums); it is not built.
+
+## Guided by a voice line and keyframes
+A cutscene can be made to fit a line the character says, and to go between pictures:
+- **Voice**: with "Make it fit a line she says" on, the app speaks a line in her voice (the same TTS and seed as in chat), keeps it as one WAV file and gives it to the workflow's LoadAudio node (`audio_node_id`); the clip is as long as the line plus a breath (at most 10 s). Use a workflow that takes sound as input (LTX audio-to-video, Wan speech-to-video or similar); one that doesn't will fail with a clear message, so leave the option off for it.
+- **Keyframes**: the first picture is where it starts (`image_node_id`), the second where it ends (`end_image_node_id`), more in between (`keyframe_node_ids`). Today the cutscene of a character uses one (her splash art); the code takes several so that a story can give it a storyboard.
+
 ## Setting it up
 The app ships no video workflow: models and nodes change too often.
 1. In ComfyUI, make a workflow that works by hand: Load Image, prompt, the model, **Save Video**.
@@ -25,3 +36,6 @@ Videos are kept in `<app data>/generated_images/videos/`. The language model is 
 - Untested here with a real model: no video weights are installed on the development machine.
 - The webview (WebKitGTK on Linux) needs GStreamer codec plugins to play mp4/webm; if the clip does not play, the still shows.
 - No transparent video: the chat sprite stays 2D.
+
+## Where this goes: cutscenes that teach
+The plan is a **campaign mode**: a story for a subject, told in scenes. Each scene has a script (written by the local model from what the player studied), keyframe pictures of the characters (the app already draws them), her spoken lines (TTS) and a cutscene made to fit them. The player watches, answers questions about what was shown, and the scene's words become cards. Storylines and the scene format are the next piece; what exists now is the part below them: still to clip, voice to clip, keyframes to clip.

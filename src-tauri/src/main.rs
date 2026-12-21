@@ -543,14 +543,24 @@ async fn generate_character_image(
     Ok(cut.to_string_lossy().to_string())
 }
 
-/// Makes a short video from a picture of a character, with the video workflow of
+/// Speaks lines and keeps them as one sound file, for a video to follow. Returns its path and
+/// its length in seconds. Kept under `generated_images/videos/audio/` (never a path from the frontend).
+#[tauri::command]
+async fn render_speech_file(app_handle: tauri::AppHandle, lines: Vec<ai::voice::Line>) -> Result<(String, f32), String> {
+    let dir = data_dir(&app_handle)?.join("generated_images").join("videos").join("audio");
+    ai::voice::render_to_file(&lines, &dir).await
+}
+
+/// Makes a short video from pictures of a character (the first it starts from, the second it ends
+/// on, more in between if the workflow takes them) and optionally a spoken line it is made to fit, with the video workflow of
 /// comfyui/configs/video.json. The file is kept under `generated_images/videos/` (the asset scope),
 /// resolved here, never passed in. It takes minutes and holds the graphics card, so call it with
 /// `background` true and only when nothing else needs the card.
 #[tauri::command]
 async fn generate_character_video(
     app_handle: tauri::AppHandle,
-    image_path: String,
+    image_paths: Vec<String>,
+    audio_path: Option<String>,
     prompt: String,
     negative_prompt: String,
     seconds: f32,
@@ -570,7 +580,8 @@ async fn generate_character_video(
         _ => return Err("Pass both width and height, or neither".to_string()),
     };
     ai::comfyui::generate_video(
-        &image_path,
+        &image_paths,
+        audio_path.as_deref(),
         &prompt,
         &negative_prompt,
         seconds,
@@ -948,6 +959,7 @@ fn main() {
             youtube_transcript,
             generate_character_image,
             generate_character_video,
+            render_speech_file,
             assemble_lora_dataset,
             train_character_lora,
             pause_lora_training,

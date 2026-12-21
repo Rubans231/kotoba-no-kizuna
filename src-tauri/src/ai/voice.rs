@@ -128,6 +128,93 @@ async fn post(url: &str, body: &serde_json::Value) -> Result<Answer, String> {
     Ok(Answer { status, body: body.to_vec(), stop })
 }
 
+/// Joins WAV files of the same format (16-bit PCM as the voice server makes them) into one, with
+/// a short silence between them, so that a spoken text becomes one file to guide a video.
+pub fn join_wavs(parts: &[Vec<u8>], pause_ms: u32) -> Result<Vec<u8>, String> {
+    struct Format {
+        channels: u16,
+        rate: u32,
+        bits: u16,
+    }
+    fn chunks(wav: &[u8]) -> Result<(Format, &[u8]), String> {
+        if wav.len() < 12 || &wav[0..4] != b"RIFF" || &wav[8..12] != b"WAVE" {
+            return Err("The voice server sent something that is not a WAV file".to_string());
+        }
+        let mut at = 12;
+        let mut format = None;
+        while at + 8 <= wav.len() {
+            let size = u32::from_le_bytes([wav[at + 4], wav[at + 5], wav[at + 6], wav[at + 7]]) as usize;
+            let body = at + 8;
+            let end = (body + size).min(wav.len());
+            match &wav[at..at + 4] {
+                b"fmt " if end - body >= 16 => {
+                    let f = &wav[body..];
+                    format = Some(Format { channels: u16::from_le_bytes([f[2], f[3]]), rate: u32::from_le_bytes([f[4], f[5], f[6], f[7]]), bits: u16::from_le_bytes([f[14], f[15]]) });
+                }
+                b"data" => return Ok((format.ok_or("A WAV file has its sound before its format")?, &wav[body..end])),
+                _ => {}
+            }
+            at = body + size + (size & 1);
+        }
+        Err("A WAV file has no sound in it".to_string())
+    }
+    let first = parts.first().ok_or("There is nothing to join")?;
+    let (format, _) = chunks(first)?;
+    let silence = vec![0u8; ((format.rate as u64 * pause_ms as u64 / 1000) as usize) * (format.channels as usize) * (format.bits as usize / 8)];
+    let mut sound: Vec<u8> = Vec::new();
+    for (i, part) in parts.iter().enumerate() {
+        let (f, data) = chunks(part)?;
+        if (f.channels, f.rate, f.bits) != (format.channels, format.rate, format.bits) {
+            return Err("The lines of a text came in different sound formats".to_string());
+        }
+        if i > 0 {
+            sound.extend_from_slice(&silence);
+        }
+        sound.extend_from_slice(data);
+    }
+    let mut out = Vec::with_capacity(44 + sound.len());
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + sound.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&format.channels.to_le_bytes());
+    out.extend_from_slice(&format.rate.to_le_bytes());
+    out.extend_from_slice(&(format.rate * format.channels as u32 * format.bits as u32 / 8).to_le_bytes());
+    out.extend_from_slice(&(format.channels * format.bits / 8).to_le_bytes());
+    out.extend_from_slice(&format.bits.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(sound.len() as u32).to_le_bytes());
+    out.extend_from_slice(&sound);
+    Ok(out)
+}
+
+/// How long a 16-bit PCM WAV file plays, in seconds.
+pub fn wav_seconds(wav: &[u8]) -> Option<f32> {
+    let one = join_wavs(&[wav.to_vec()], 0).ok()?;
+    let rate = u32::from_le_bytes([one[24], one[25], one[26], one[27]]) as f32;
+    let per_second = u32::from_le_bytes([one[28], one[29], one[30], one[31]]) as f32;
+    if rate == 0.0 || per_second == 0.0 {
+        return None;
+    }
+    Some((one.len() - 44) as f32 / per_second)
+}
+
+/// Speaks the lines and keeps them as one WAV file in `dir`: the sound a video is made to fit.
+/// Returns its path and its length in seconds.
+pub async fn render_to_file(lines: &[Line], dir: &std::path::Path) -> Result<(String, f32), String> {
+    let mut parts = Vec::new();
+    for line in lines {
+        parts.push(speak(line).await?);
+    }
+    let wav = join_wavs(&parts, 250)?;
+    let seconds = wav_seconds(&wav).unwrap_or(0.0);
+    tokio::fs::create_dir_all(dir).await.map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+    let path = dir.join(format!("{}.wav", uuid::Uuid::new_v4()));
+    tokio::fs::write(&path, &wav).await.map_err(|e| format!("Couldn't write {}: {e}", path.display()))?;
+    Ok((path.to_string_lossy().to_string(), seconds))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +238,36 @@ mod tests {
             request
         });
         (address, asked)
+    }
+
+    fn tone(samples: usize) -> Vec<u8> {
+        let data = vec![1u8; samples * 2];
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&24000u32.to_le_bytes());
+        wav.extend_from_slice(&48000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        wav
+    }
+
+    #[test]
+    fn joins_lines_into_one_sound_with_pauses() {
+        let joined = join_wavs(&[tone(24000), tone(12000)], 500).unwrap();
+        // 1 s + 0.5 s pause + 0.5 s
+        assert!((wav_seconds(&joined).unwrap() - 2.0).abs() < 0.001);
+        assert_eq!(&joined[0..4], b"RIFF");
+        assert!((wav_seconds(&tone(48000)).unwrap() - 2.0).abs() < 0.001);
+        assert!(join_wavs(&[], 0).is_err());
+        assert!(join_wavs(&[b"not a wav".to_vec()], 0).is_err());
     }
 
     fn line(delivery: &str) -> Line {

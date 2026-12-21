@@ -9,10 +9,18 @@ export interface VideoSettings {
   enabled: boolean;
   /** How long a cutscene is. */
   seconds: number;
+  /** The cutscene is made to fit a spoken line (needs a workflow with audio_node_id; docs/video.md). */
+  voice: boolean;
 }
 
-export const DEFAULT_VIDEO: VideoSettings = { enabled: false, seconds: 5 };
+export const DEFAULT_VIDEO: VideoSettings = { enabled: false, seconds: 5, voice: false };
 export const VIDEO_SECONDS = [3, 5, 8, 10] as const;
+
+/** How long a cutscene is when it follows a spoken line of `spoken` seconds: the line and a breath, but not endless. */
+export function clipSeconds(wanted: number, spoken: number | null): number {
+  if (spoken === null) return wanted;
+  return Math.min(10, Math.max(wanted, Math.ceil(spoken + 0.5)));
+}
 
 export const VIDEO_NEGATIVE = 'still image, frozen, static, blur, distorted face, extra limbs, text, watermark, subtitles, low quality, jpeg artifacts';
 
@@ -33,5 +41,5 @@ export function clipPrompt(persona: Pick<CompanionPersona, 'displayName' | 'pers
 /** The video settings from what was saved: newer options are missing from older saves. */
 export function mergeVideo(saved: Partial<VideoSettings> | undefined): VideoSettings {
   const seconds = Number(saved?.seconds);
-  return { enabled: saved?.enabled === true, seconds: (VIDEO_SECONDS as readonly number[]).includes(seconds) ? seconds : DEFAULT_VIDEO.seconds };
+  return { enabled: saved?.enabled === true, voice: saved?.voice === true, seconds: (VIDEO_SECONDS as readonly number[]).includes(seconds) ? seconds : DEFAULT_VIDEO.seconds };
 }
