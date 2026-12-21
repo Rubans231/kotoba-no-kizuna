@@ -7,6 +7,7 @@ import type { LectureLength } from '../../lib/lecture/parse';
 import { askForHomework, continueLecture, deleteLectureNow, raiseHand, startLecture } from '../../lib/lecture/run';
 import { resolvePersona, usePersona } from '../../lib/personaResolver';
 import { useCompanionArt } from '../../lib/useCompanionArt';
+import { stopSpeaking } from '../../lib/voice/player';
 import { speakText, toggleSpeech } from '../../lib/voice/voices';
 import './lecture.css';
 
@@ -240,6 +241,8 @@ function Room({ lecture }: { lecture: Lecture }) {
 export function LecturePage() {
   const openId = useBoundStore((s) => s.openLectureId);
   const lecture = useBoundStore((s) => s.lectures.find((l) => l.id === openId));
+  // Going back to the list, or into another lecture, ends what was being read.
+  useEffect(() => () => stopSpeaking(), [openId]);
   if (lecture) return <div className="lecture"><Room lecture={lecture} /></div>;
   return (
     <div className="lecture">
