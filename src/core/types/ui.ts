@@ -41,6 +41,8 @@ export interface UiSettings {
   summonSound: boolean;
   /** Where the player dragged the background generation popup to; null: top right. */
   barPos: { x: number; y: number } | null;
+  /** The same, for the card that shows what the Studio is drawing. */
+  studioBarPos: { x: number; y: number } | null;
   sidebar: SidebarMode;
   /** Gone until shown again with the same key. */
   sidebarHidden: boolean;
@@ -63,6 +65,7 @@ export const DEFAULT_UI: UiSettings = {
   lipSyncDelayMs: 80,
   summonSound: true,
   barPos: null,
+  studioBarPos: null,
   sidebar: 'auto',
   sidebarHidden: false,
   navOrder: [],

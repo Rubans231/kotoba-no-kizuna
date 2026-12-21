@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { GripHorizontal, Pause, Play } from 'lucide-react';
+import { ExternalLink, GripHorizontal, Pause, Play } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { countMissing, pauseGeneration, resumeGeneration } from '../../lib/generation/queue';
 import { changeUi } from '../../lib/uiSettings';
@@ -13,15 +13,54 @@ interface Pos {
   y: number;
 }
 
+/**
+ * A card that is moved by its handle and remembers where it was left (`settings.ui[key]`).
+ * Double-click the handle to put it back. The buttons in the handle keep their clicks.
+ */
+function useDragBar(key: 'barPos' | 'studioBarPos') {
+  const saved = useBoundStore((s) => s.settings.ui[key]);
+  const [moving, setMoving] = useState<Pos | null>(null);
+  const grab = useRef<{ dx: number; dy: number } | null>(null);
+  const pos = moving ?? saved;
+  const clamp = (p: Pos, box: HTMLElement): Pos => ({
+    x: Math.min(Math.max(0, p.x), window.innerWidth - box.offsetWidth),
+    y: Math.min(Math.max(0, p.y), window.innerHeight - box.offsetHeight),
+  });
+  return {
+    style: pos ? { left: `min(${pos.x}px, calc(100vw - 290px))`, top: `min(${pos.y}px, calc(100vh - 60px))`, right: 'auto' } : undefined,
+    placed: Boolean(pos),
+    handle: {
+      title: 'Drag to move; double-click to put it back',
+      onPointerDown: (e: PointerEvent<HTMLElement>) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        const box = e.currentTarget.parentElement!.getBoundingClientRect();
+        grab.current = { dx: e.clientX - box.left, dy: e.clientY - box.top };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      },
+      onPointerMove: (e: PointerEvent<HTMLElement>) => {
+        if (!grab.current) return;
+        setMoving(clamp({ x: e.clientX - grab.current.dx, y: e.clientY - grab.current.dy }, e.currentTarget.parentElement!));
+      },
+      onPointerUp: () => {
+        grab.current = null;
+        if (moving) changeUi({ [key]: moving });
+        setMoving(null);
+      },
+      onPointerCancel: () => {
+        grab.current = null;
+        setMoving(null);
+      },
+      onDoubleClick: () => changeUi({ [key]: null }),
+    },
+  };
+}
+
 /** Top right, while something is made in the background or waits to be. */
 export function GenerationBar() {
   const { running, group, current, done, total, error } = useBoundStore((s) => s.generation);
   const paused = useBoundStore((s) => s.settings.generationPaused);
   const [left, setLeft] = useState(0);
-  const saved = useBoundStore((s) => s.settings.ui.barPos);
-  const [moving, setMoving] = useState<Pos | null>(null);
-  const grab = useRef<{ dx: number; dy: number } | null>(null);
-  const pos = moving ?? saved;
+  const drag = useDragBar('barPos');
 
   // While paused, how much waits.
   useEffect(() => {
@@ -31,43 +70,17 @@ export function GenerationBar() {
   const waiting = paused && !running && left > 0;
   if (!running && !waiting && !error) return null;
 
-  // Held by its handle, which covers the title: the buttons keep their clicks.
-  const clamp = (p: Pos, box: HTMLElement): Pos => ({
-    x: Math.min(Math.max(0, p.x), window.innerWidth - box.offsetWidth),
-    y: Math.min(Math.max(0, p.y), window.innerHeight - box.offsetHeight),
-  });
-  const onDown = (e: PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    const box = e.currentTarget.parentElement!.getBoundingClientRect();
-    grab.current = { dx: e.clientX - box.left, dy: e.clientY - box.top };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const onMove = (e: PointerEvent<HTMLElement>) => {
-    if (!grab.current) return;
-    setMoving(clamp({ x: e.clientX - grab.current.dx, y: e.clientY - grab.current.dy }, e.currentTarget.parentElement!));
-  };
-  const onUp = () => {
-    grab.current = null;
-    if (moving) changeUi({ barPos: moving });
-    setMoving(null);
-  };
-
   const percent = total ? Math.round((done / total) * 100) : 0;
   return (
     <div
       className="generation-bar"
       role="status"
       aria-live="polite"
-      style={pos ? { left: `min(${pos.x}px, calc(100vw - 290px))`, top: `min(${pos.y}px, calc(100vh - 60px))`, right: 'auto' } : undefined}
+      style={drag.style}
     >
       <div
         className="generation-bar__head"
-        title="Drag to move; double-click to put it back"
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        onDoubleClick={() => changeUi({ barPos: null })}
+        {...drag.handle}
       >
         <GripHorizontal size={14} className="generation-bar__grip" aria-hidden />
         <span className="generation-bar__title">
@@ -106,6 +119,7 @@ export function StudioBar() {
   const characterId = useBoundStore((s) => s.studioCharacterId);
   const running = useBoundStore((s) => s.generation.running);
   const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
+  const drag = useDragBar('studioBarPos');
   if (tab === 'studio') return null;
   const drawing = Object.values(states).filter((s) => !s.errorMessage && (s.stage === 'design' || s.stage === 'training_set'));
   // The one being looked at in the Studio first.
@@ -116,14 +130,17 @@ export function StudioBar() {
   const done = current.trainingSetPaths.length;
   const what = current.stage === 'design' ? 'drawing her design' : lora ? `training image ${Math.min(done + 1, goal)} of ${goal}` : `emotion ${Math.min(done + 1, goal)} of ${goal}`;
   const percent = current.stage === 'design' ? 0 : Math.round((done / goal) * 100);
+  // Under the other card, unless one of them was moved.
+  const style = drag.style ?? (running ? { top: 96 } : undefined);
   return (
-    <button
-      className="generation-bar generation-bar--studio"
-      style={running ? { top: 96 } : undefined}
-      onClick={() => setActiveTab('studio')}
-      title="Open the Studio"
-    >
-      <span className="generation-bar__title">Studio: {name}</span>
+    <div className="generation-bar generation-bar--studio" style={style}>
+      <div className="generation-bar__head" {...drag.handle}>
+        <GripHorizontal size={14} className="generation-bar__grip" aria-hidden />
+        <span className="generation-bar__title">Studio: {name}</span>
+        <button className="btn btn--icon" aria-label="Open the Studio" title="Open the Studio" onClick={() => setActiveTab('studio')}>
+          <ExternalLink size={14} />
+        </button>
+      </div>
       <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemax={100}>
         <div style={{ width: `${percent}%` }} />
       </div>
@@ -131,6 +148,6 @@ export function StudioBar() {
         {what}
         {drawing.length > 1 ? ` (+${drawing.length - 1} more)` : ''}
       </small>
-    </button>
+    </div>
   );
 }
