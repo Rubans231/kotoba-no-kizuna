@@ -1,27 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
-import { DevSandbox } from './features/language-engine/components/DevSandbox';
-import { ChatPage } from './features/chat/ChatPage';
-import { HeadmasterPage } from './features/headmaster/HeadmasterPage';
-import { SubjectsPage } from './features/subjects/SubjectsPage';
 import { SubjectSuggestion } from './features/subjects/SubjectSuggestion';
-import { CommissionsPage } from './features/commissions/Commissions';
 import { Notifications } from './features/notifications/Notifications';
-import { GachaScreen } from './features/gacha/components/GachaScreen';
-import { ShopPage } from './features/shop/ShopPage';
-import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
-import { RandomBannerScreen } from './features/randomBanner/components/RandomBannerScreen';
-import { StudioPanel } from './features/studio/components/StudioPanel';
-import { ArchivePanel } from './features/archive/components/ArchivePanel';
-import { SettingsPanel } from './features/settings/components/SettingsPanel';
 import { useBoundStore } from './store/useBoundStore';
 import type { AppTab } from './store/slices/createUiSlice';
 import { HomePage } from './features/home/HomePage';
+import { PAGES as OTHER_PAGES } from './features/shell/pages';
 import { StudySession } from './features/study/StudySession';
-import { AddPage } from './features/add/AddPage';
-import { BrowsePage } from './features/browse/BrowsePage';
-import { StatsPage } from './features/stats/StatsPage';
 import { Sidebar } from './features/shell/Sidebar';
+import { CommandPalette } from './features/shell/CommandPalette';
+import { useAppearance, useKeybinds } from './lib/keybinds/useKeybinds';
+import { useNavHistory } from './lib/navHistory';
 import { today } from './lib/today';
 import { applyNetworkSettings, ensureSubject, followSchedule } from './lib/subjectActions';
 import * as subjectDb from './lib/subjectDb';
@@ -31,10 +20,12 @@ import { readsReplies } from './lib/voice/voices';
 import { followHearing } from './lib/voice/hearing';
 import { followVoiceLevel } from './lib/voice/player';
 import { followSetup } from './lib/models';
+import { withTestingCurrency } from './lib/testing';
 import { startGeneration } from './lib/generation';
 import { WINDOW_DAYS } from './lib/learner/findings';
 import { SetupWizard } from './features/setup/SetupWizard';
-import { GenerationBar } from './features/generation/GenerationBar';
+import { RoomGuard } from './features/collection/RoomGuard';
+import { GenerationBar, StudioBar } from './features/generation/GenerationBar';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { defaultRelationshipStats } from './lib/relationship';
@@ -48,32 +39,13 @@ const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
 /** Pages where the sidebar shrinks to icons. */
-const WIDE_PAGES: AppTab[] = ['study', 'chat', 'headmaster', 'gacha', 'random', 'studio', 'archive'];
+const WIDE_PAGES: AppTab[] = ['study', 'chat', 'headmaster', 'gacha', 'studio', 'archive'];
 
 /** Pages with drafts or results to come back to: once opened, they stay mounted. */
-const KEPT_PAGES: AppTab[] = ['chat', 'headmaster', 'add', 'gacha', 'random', 'studio'];
+const KEPT_PAGES: AppTab[] = ['chat', 'headmaster', 'add', 'gacha', 'studio'];
 
 /** Pages that scroll inside themselves. */
 const FULL_HEIGHT_PAGES: AppTab[] = ['chat', 'headmaster'];
-
-const PAGES: Partial<Record<AppTab, ComponentType>> = {
-  home: HomePage,
-  add: AddPage,
-  browse: BrowsePage,
-  stats: StatsPage,
-  chat: ChatPage,
-  headmaster: HeadmasterPage,
-  subjects: SubjectsPage,
-  commissions: CommissionsPage,
-  gacha: GachaScreen,
-  shop: ShopPage,
-  random: RandomBannerScreen,
-  abilities: AbilitiesPanel,
-  studio: StudioPanel,
-  archive: ArchivePanel,
-  settings: SettingsPanel,
-  sandbox: DevSandbox,
-};
 
 function App() {
   const [ready, setReady] = useState(false);
@@ -98,6 +70,11 @@ function App() {
   const session = useBoundStore((s) => s.session);
   const activeTab = useBoundStore((s) => s.activeTab);
   const setupDone = useBoundStore((s) => s.settings.setupDone);
+  const ui = useBoundStore((s) => s.settings.ui);
+  const paletteOpen = useBoundStore((s) => s.paletteOpen);
+  useKeybinds();
+  useNavHistory();
+  useAppearance();
 
   useEffect(() => {
     (async () => {
@@ -118,6 +95,7 @@ function App() {
           };
           await db.saveProfile(profile);
         }
+        profile = withTestingCurrency(profile);
         setProfile(profile);
 
         // Only one companion is free at the start - the rest are earned
@@ -252,10 +230,11 @@ function App() {
     return <div style={{ padding: 40, color: 'var(--muted)' }}>Loading Kotoba no Kizuna...</div>;
   }
 
+  const PAGES: Partial<Record<AppTab, ComponentType>> = { home: HomePage, ...OTHER_PAGES };
   const mounted = (Object.keys(PAGES) as AppTab[]).filter((tab) => tab === activeTab || kept.includes(tab));
   return (
     <div className="shell">
-      <Sidebar narrow={WIDE_PAGES.includes(activeTab)} />
+      {!ui.sidebarHidden && <Sidebar narrow={ui.sidebar === 'auto' ? WIDE_PAGES.includes(activeTab) : ui.sidebar === 'compact'} />}
       <div className="shell__main">
         {(activeTab === 'add' || activeTab === 'headmaster') && <SubjectSuggestion />}
         {activeTab === 'study' && session && <StudySession request={session} />}
@@ -268,8 +247,11 @@ function App() {
           );
         })}
       </div>
+      {paletteOpen && <CommandPalette />}
       <Notifications />
       <GenerationBar />
+      <StudioBar />
+      <RoomGuard />
       {!setupDone && <SetupWizard />}
     </div>
   );
