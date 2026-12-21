@@ -37,3 +37,25 @@
 .generation-bar .btn--icon {
   padding: 4px;
 }
+
+.generation-bar__head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.generation-bar__head:active {
+  cursor: grabbing;
+}
+.generation-bar__grip {
+  flex: none;
+  color: var(--muted);
+}
+.generation-bar__title {
+  flex: 1;
+}
+
+.generation-bar--studio {
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
