@@ -45,7 +45,13 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 async function missing(producer: Producer): Promise<GenerationTask[]> {
   if (!producer.available()) return [];
-  return (await producer.missing()).filter((task) => !failed.has(task.key));
+  try {
+    return (await producer.missing()).filter((task) => !failed.has(task.key));
+  } catch (err) {
+    // One producer failing must not stop the others.
+    patch({ error: `${producer.group}: ${errorText(err)}` });
+    return [];
+  }
 }
 
 /** How much is left in all, for the progress bar while paused. */

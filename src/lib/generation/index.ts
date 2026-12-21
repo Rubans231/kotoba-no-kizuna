@@ -2,6 +2,7 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { loadGeneratedAssets } from '../db';
 import { companionPool } from './companionPool';
 import { expressionFrames } from './expressionFrames';
+import { canDraw } from './assets';
 import { addProducer, requestGeneration } from './queue';
 import { shopPictures } from './shopPictures';
 
@@ -18,4 +19,23 @@ export async function startGeneration(): Promise<void> {
     addProducer(expressionFrames);
   }
   requestGeneration();
+  watchEngines();
+}
+
+/**
+ * The engine status can arrive after the first request, or ComfyUI can be
+ * started later. Asks again when drawing becomes possible, and now and then
+ * in case something was missed.
+ */
+let watching = false;
+function watchEngines(): void {
+  if (watching) return;
+  watching = true;
+  let could = canDraw();
+  useBoundStore.subscribe(() => {
+    const can = canDraw();
+    if (can && !could) requestGeneration();
+    could = can;
+  });
+  setInterval(requestGeneration, 5 * 60_000);
 }

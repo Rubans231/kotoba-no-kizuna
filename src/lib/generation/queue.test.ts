@@ -85,4 +85,14 @@ describe('generation queue', () => {
     await settle();
     expect(tries).toEqual(['x', 'x']);
   });
+
+  it('keeps going when one producer cannot say what is missing', async () => {
+    const made: string[] = [];
+    addProducer({ group: 'Broken', available: () => true, missing: () => { throw new Error('boom'); } });
+    addProducer(producer(['after-broken'], (n) => made.push(n)));
+    requestGeneration();
+    await settle();
+    await settle();
+    expect(made).toContain('after-broken');
+  });
 });

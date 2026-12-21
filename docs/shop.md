@@ -2,7 +2,7 @@
 
 **Shop** in the sidebar sells gifts, study boosts, currency and companions for
 [gems and shards](banners.md). Defined in `src/data/shop.ts`. With ComfyUI, every item gets
-a picture, made in the [background](art-and-lora.md#background-generation).
+a picture, made in the [background](art-and-lora.md#background-generation): what is on sale now is drawn first, opening the shop asks for what is missing, and until a picture exists its place shows the kind of item and where it is (drawing, waiting, paused, or that ComfyUI is needed), so the page does not jump or look empty. Looks for the profile are drawn in code and never wait for a picture.
 
 ## Today
 
