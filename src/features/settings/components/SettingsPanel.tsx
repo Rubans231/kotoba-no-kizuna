@@ -43,6 +43,7 @@ function CharacterArtSettings() {
 }
 
 function InterfaceSettings() {
+  const t = useT();
   const { notifications, commissionsIn } = useBoundStore((s) => s.settings);
   return (
     <section className="card">
@@ -53,6 +54,7 @@ function InterfaceSettings() {
         checked={notifications}
         onChange={(checked) => changeSettings({ notifications: checked })}
       />
+      <button className="btn" onClick={() => { useBoundStore.getState().setTourStep(0); useBoundStore.getState().setTourOpen(true); }}>{t('tour.start')}</button>
       <label className="setting">
         <span>Commissions</span>
         <select className="field" value={commissionsIn} onChange={(e) => changeSettings({ commissionsIn: e.target.value as 'chat' | 'page' })}>

@@ -114,6 +114,7 @@ export const ACTIONS: ActionDef[] = [
   { id: 'go.back', label: 'Back (to the page before)', group: 'Go to', normal: ['Alt+ArrowLeft'], vim: ['Ctrl+o'], run: goBack },
   { id: 'go.forward', label: 'Forward', group: 'Go to', normal: ['Alt+ArrowRight'], vim: ['Ctrl+i'], run: goForward },
   { id: 'palette.open', label: 'Search pages and commands', group: 'App', normal: ['Ctrl+k'], vim: ['Ctrl+k', ':'], locked: true, run: () => state().setPaletteOpen(true) },
+  { id: 'tour.start', get label() { return tr('tour.start'); }, group: 'App', normal: [], vim: [], run: () => { state().setTourStep(0); state().setTourOpen(true); } },
   {
     id: 'keys.help',
     label: 'Show the keys',

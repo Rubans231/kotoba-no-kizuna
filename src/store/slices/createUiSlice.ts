@@ -15,6 +15,11 @@ export interface UiSlice {
   /** The home page is being rearranged. */
   homeEditing: boolean;
   setHomeEditing: (editing: boolean) => void;
+  /** The guided tour, over any page, and the step it is at. */
+  tourOpen: boolean;
+  setTourOpen: (open: boolean) => void;
+  tourStep: number;
+  setTourStep: (step: number) => void;
   shopTab: ShopTab;
   setShopTab: (tab: ShopTab) => void;
   profileSection: ProfileSection;
@@ -32,6 +37,10 @@ export const createUiSlice: StateCreator<UiSlice> = (set) => ({
   setPaletteOpen: (open) => set({ paletteOpen: open }),
   homeEditing: false,
   setHomeEditing: (editing) => set({ homeEditing: editing }),
+  tourOpen: false,
+  setTourOpen: (tourOpen) => set({ tourOpen }),
+  tourStep: 0,
+  setTourStep: (tourStep) => set({ tourStep }),
   shopTab: 'daily',
   setShopTab: (shopTab) => set({ shopTab }),
   profileSection: 'info',

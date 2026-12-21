@@ -66,6 +66,8 @@ export interface AppSettings {
   collection: CollectionState;
   /** The Standard Summon's board and the seasonal banner's pity, kept between visits. */
   summon: { board: BoardState | null; seasonalPity: number };
+  /** The first-run tour was seen (or skipped); it can still be started from Settings or the palette. */
+  tourDone: boolean;
   /** The language of the interface and the one the model writes to the player in (codes of src/lib/i18n/languages.ts). */
   language: { ui: string; model: string };
   /** Whether the first-run setup was done or skipped. */
@@ -96,6 +98,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   headmaster: { current: 'headmaster', names: {} },
   summon: { board: null, seasonalPity: 0 },
   collection: DEFAULT_COLLECTION,
+  tourDone: false,
   language: { ui: 'en', model: 'en' },
   setupDone: false,
   generationPaused: false,

@@ -25,6 +25,7 @@ import { withTestingCurrency } from './lib/testing';
 import { startGeneration } from './lib/generation';
 import { WINDOW_DAYS } from './lib/learner/findings';
 import { SetupWizard } from './features/setup/SetupWizard';
+import { Tour } from './features/tour/Tour';
 import { RoomGuard } from './features/collection/RoomGuard';
 import { GenerationBar, StudioBar } from './features/generation/GenerationBar';
 import { tickPomodoro } from './lib/pomodoro';
@@ -270,6 +271,7 @@ function App() {
       <StudioBar />
       <RoomGuard />
       {!setupDone && <SetupWizard />}
+      <Tour />
     </div>
   );
 }
