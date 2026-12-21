@@ -32,6 +32,12 @@ export function takenSpecialties(): string[] {
   return [...Object.values(COMPANIONS), ...Object.values(proceduralCharacters)].map((p) => p.specialty).concat(waiting);
 }
 
+/** Someone waiting in the pool, left there: for the one across the bar who may or may not be the prize. */
+export function lookInPool(random: () => number = Math.random): ProceduralCharacterPersona | null {
+  const waiting = ([3, 4, 5] as RandomBannerRarity[]).flatMap((rarity) => pooled(rarity));
+  return waiting.length ? waiting[Math.floor(random() * waiting.length)][1] : null;
+}
+
 /** A companion of this rarity from the pool, removed from it; null if none is waiting. */
 export async function takeFromPool(rarity: RandomBannerRarity): Promise<ProceduralCharacterPersona | null> {
   const [first] = pooled(rarity);

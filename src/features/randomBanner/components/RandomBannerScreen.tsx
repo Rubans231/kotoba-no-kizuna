@@ -12,6 +12,11 @@ import { adoptGeneratedCompanion } from '../../../lib/generatedCompanions';
 import { deleteCompanion, saveProfile } from '../../../lib/db';
 import { SplashArt } from '../../art/components/SplashArt';
 import { SummonAnimation } from '../../summon/SummonAnimation';
+import { BarScene } from './BarScene';
+import { lookInPool } from '../../../lib/generation/companionPool';
+import { pickConsolation, CONSOLATION_GEMS } from '../../../lib/summon/consolation';
+import { changeProfile } from '../../../lib/profileActions';
+import type { Side } from '../../../lib/barGame';
 import type { SummonOutcome } from '../../../lib/summon/slides';
 import type { RouletteOutcome } from '../../../lib/randomBanner';
 
@@ -28,8 +33,10 @@ export function RandomBannerScreen() {
   const [isPulling, setIsPulling] = useState(false);
   const [wagerInProgress, setWagerInProgress] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<
-    { hit: false } | { hit: true; characterId: string; displayName: string; rarity: number } | null
+    { hit: false; prize: string } | { hit: true; characterId: string; displayName: string; rarity: number } | null
   >(null);
+  const [duel, setDuel] = useState<{ fate: Side; opponent: { characterId: string | null; name: string }; stakes: string; done: (winner: Side) => void } | null>(null);
+  const [finding, setFinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState<{ outcome: SummonOutcome; ready: Promise<unknown>; done: () => void } | null>(null);
 
@@ -66,21 +73,53 @@ export function RandomBannerScreen() {
     if (updatedProfile) await saveProfile(updatedProfile);
   };
 
-  /** Plays the roulette for an outcome and then shows what came out. `onFail` undoes what the attempt took. */
+  /** Bartenders for a miss, who look like anyone else until the duel is over. */
+  const HOUSE = ['Madame Dregs', 'Vesper', 'Ruby Lees', 'Sable', 'Lady Absinthe'];
+
+  /** What the player gets for losing: a look for their profile, or gems when they have them all. */
+  const consolation = (): string => {
+    const prize = pickConsolation(useBoundStore.getState().settings.profile);
+    if (prize) {
+      changeProfile({ owned: [...useBoundStore.getState().settings.profile.owned, prize.id] });
+      return `${prize.name} (${prize.kind === 'cardStyle' ? 'card style' : prize.kind}), for your profile`;
+    }
+    useBoundStore.getState().addGems(CONSOLATION_GEMS);
+    return `${CONSOLATION_GEMS} gems`;
+  };
+
+  /**
+   * The duel for an outcome, then what came out. The one across the bar is who the
+   * player gets if they win, and a hit is a win (src/lib/barGame.ts says how that
+   * is arranged). `onFail` undoes what the attempt took.
+   */
   const roll = async (outcome: RouletteOutcome, onFail: () => Promise<void> | void) => {
+    setFinding(true);
     const made = outcome.hit ? addNewRandomCompanion(outcome.rarity) : Promise.resolve(null);
     made.catch(() => {});
-    await new Promise<void>((resolve) => {
-      setPlaying({ outcome: { rarity: outcome.hit ? outcome.rarity : null }, ready: made, done: resolve });
-    });
-    setPlaying(null);
+    let persona: Awaited<typeof made> = null;
     try {
-      const persona = await made;
-      if (!outcome.hit || !persona) setLastResult({ hit: false });
-      else setLastResult({ hit: true, characterId: persona.characterId, displayName: persona.displayName, rarity: outcome.rarity });
+      // The same wait whatever came out, so that the wait tells nothing.
+      [persona] = await Promise.all([made, new Promise((resolve) => window.setTimeout(resolve, 2500))]);
     } catch (err) {
+      setFinding(false);
       setError(err instanceof Error ? err.message : String(err));
       await onFail();
+      return;
+    }
+    setFinding(false);
+    const seat = persona ?? lookInPool();
+    const opponent = { characterId: persona?.characterId ?? null, name: seat?.displayName ?? HOUSE[Math.floor(Math.random() * HOUSE.length)] };
+    await new Promise<Side>((resolve) => setDuel({ fate: outcome.hit ? 'you' : 'her', opponent, stakes: 'Outdrink her and she comes home with you. Lose, and the bar still pays.', done: resolve }));
+    setDuel(null);
+    if (outcome.hit && persona) {
+      // The big reveal of what was won.
+      await new Promise<void>((resolve) => setPlaying({ outcome: { rarity: outcome.rarity }, ready: Promise.resolve(), done: resolve }));
+      setPlaying(null);
+      setLastResult({ hit: true, characterId: persona.characterId, displayName: persona.displayName, rarity: outcome.rarity });
+    } else {
+      setLastResult({ hit: false, prize: consolation() });
+      const updatedProfile = useBoundStore.getState().profile;
+      if (updatedProfile) await saveProfile(updatedProfile);
     }
   };
 
@@ -108,8 +147,10 @@ export function RandomBannerScreen() {
         <div style={{ color: '#8ab4f8' }}>{profile?.shards ?? 0} shards</div>
       </div>
       <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
-        One in six chance to hit. If you do, 68% three-star / 25% four-star / 7% five-star. Every
-        hit invents a brand-new character no one else will have.
+        A drinking duel with the one who would come home with you: three glasses, one bites, and
+        whoever passes out first loses. Cards and bent rules change how it goes, not the odds:
+        one in six to win her (68% three-star / 25% four-star / 7% five-star), and if you lose
+        the bar gives you a look for your profile. Every win is a brand-new character.
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -128,11 +169,13 @@ export function RandomBannerScreen() {
             cursor: isPulling || rosterFull ? 'default' : 'pointer',
           }}
         >
-          {isPulling ? 'Spinning...' : `Pull the trigger (${RANDOM_BANNER_CONFIG.shardCostPerPull})`}
+          {isPulling ? 'Drinking...' : `Sit down and drink (${RANDOM_BANNER_CONFIG.shardCostPerPull})`}
         </button>
       </div>
 
-      {playing && <SummonAnimation kind="roulette" outcome={playing.outcome} ready={playing.ready} onDone={playing.done} />}
+      {finding && <div className="bar__finding" role="status">Someone is pulling up a stool...</div>}
+      {duel && <BarScene fate={duel.fate} opponent={duel.opponent} stakes={duel.stakes} onDone={duel.done} />}
+      {playing && <SummonAnimation kind="reveal" outcome={playing.outcome} ready={playing.ready} onDone={playing.done} />}
 
       {error && <div style={{ color: 'var(--danger)', marginBottom: 16, fontSize: 13 }}>{error}</div>}
 
@@ -158,7 +201,10 @@ export function RandomBannerScreen() {
               </div>
             </>
           ) : (
-            <div style={{ color: 'var(--muted)' }}>Click. Nothing this time.</div>
+            <div>
+              <div style={{ color: 'var(--muted)' }}>She wins this one. The bar pays you anyway:</div>
+              <strong>{lastResult.prize}</strong>
+            </div>
           )}
         </div>
       )}

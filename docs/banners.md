@@ -9,10 +9,18 @@ A new profile starts with 300 gems and 60 shards.
 
 ## Standard Summon
 
-A board game. The board is 24 tiles round a square, and every tile is a prize you can see.
-Roll the dice (100 gems) and the token walks that many tiles; the tile it lands on is yours.
-The board and the token are kept between visits (setting `summon`). Logic in
-`src/lib/board.ts`, the page in `src/features/gacha/`.
+A board game, after Neverness to Everness's Scarborough Fair. The board is 24 tiles round a
+square, tilted in 3D, and every tile is a prize you can see. **Roll ×1** (100 gems) or
+**Roll ×10** (ten rolls, 1,000 gems: no discount) and the pawn hops that many tiles; the tile
+it lands on is yours. The board and the pawn are kept between visits (setting `summon`), and
+every roll is saved as it happens. Logic in `src/lib/board.ts`, the page in
+`src/features/gacha/`.
+
+**The pawn** is the month's featured ★5 (`featuredFive` in `src/lib/chibi.ts`, the same all
+month), as a chibi: the app has ComfyUI draw six small poses from her sprite (idle, two walk
+steps, jump, cheer, dizzy) in the background, group "Chibi pawn", this month's and next
+month's. Code hops the pawn between tiles, alternating the walk poses. Until they are drawn
+her face is the pawn. The ★5 tiles are her. Her picture is also in the landmark in the middle.
 
 | Prize | Ordinary board | Generous board |
 |---|---|---|
@@ -23,8 +31,8 @@ The board and the token are kept between visits (setting `summon`). Logic in
 | Free roll | 2 | 2 |
 | Start (shards) | 1 | 1 |
 
-- **Generous board:** after 5 rolls without a ★5 the board is made again, kinder, with the
-  token where it was. A ★5 is always within one die of the token.
+- **Board modification:** after 5 rolls without a ★5 the board is made again, kinder, with the
+  pawn where it was; you see it change. (It is called the generous board in the code.) A ★5 is always within one die of the token.
 - **Pity:** the 10th roll without a ★5 lands on one: the die is set to it. Landing on a ★5
   makes the board ordinary again, and a different one.
 - A companion tile gives shards (★3 5, ★4 15, ★5 45), also for a duplicate, which refunds
@@ -64,20 +72,50 @@ What follows the event:
 
 A tab inside the Summon page, next to Standard and Seasonal.
 
-Generates a new [companion](companions.md#generated-companions), whose design you then
-review in the [Studio](art-and-lora.md#studio). Configured in
-`src/lib/randomBanner.ts`.
+A drinking duel, after Drunken Goddess Reflux, with the one you would take home: Outdrink
+her and she is yours (a new [companion](companions.md#generated-companions), whose design you
+then review in the [Studio](art-and-lora.md#studio)). Lose, and the bar pays you anyway, with
+a look for your profile you don't have yet (a background, frame, card style or title that is
+always on sale; gems if you have them all, `src/lib/summon/consolation.ts`). Configured in
+`src/lib/randomBanner.ts`; the game is `src/lib/barGame.ts`, the scene
+`src/features/randomBanner/components/BarScene.tsx`.
 
 | | |
 |---|---|
 | Cost | 15 shards, refunded if generation fails |
-| Chance of a companion | 1 in 6 |
-| Rarity when successful | ★3 68%, ★4 25%, ★5 7% |
+| Chance of winning her | 1 in 6 |
+| Rarity when you win | ★3 68%, ★4 25%, ★5 7% |
 | Limit | The [collection limit](companions.md#collection-selling-and-copies) |
 
-A hit joins at once: at every start, and after every hit, the app has the language model
+**The game.** Three glasses on the bar, all hidden. You pick one (click, or 1, 2, 3), she
+picks one of the others, and one glass is strong (+28 to 38) while the others are weak (+3 to
+9). Whoever drinks the strong glass climbs the meter; the first to 100 passes out and loses.
+Cards, one of each a game:
+
+- **Peek** looks into a glass before you pick. What it shows is true.
+- **Ward** makes your glass this round only water.
+- **Swap** trades your glass with hers before they are drunk.
+
+Rules bend as you get drunker: at 30 (either of you) **Chaser** makes strong glasses a quarter
+stronger; at 40 (her) she **shuffles** the glasses; at 70 (either) it is **last orders**: no
+more cards.
+
+**Who wins is decided before the first glass**, by the odds above, so that the banner's odds
+stay exactly what they say. The game is played to arrive there: where the strong glass is
+gets settled when you pick (a peek's answer stays true), the one fated to win never passes
+out, and the cards only change how long the game takes (the loser is made to take a strong
+glass within about 7 rounds, 12 at most, however many cards you use). So your picks and cards
+shape the story and not the outcome. `src/lib/barGame.test.ts` plays thousands of games to
+check it.
+
+The one across the bar looks the same whether you win or not: when you lose she is someone
+waiting in the companion pool (or a bartender), and she doesn't join. She speaks with her
+own faces and lip movement once those are drawn; until then she is a name at the bar.
+
+A win joins at once: at every start, and after every win, the app has the language model
 make two ★3 companions, one ★4 and one ★5 ahead, while you aren't chatting. If none of
-the rarity is waiting, she is made on the spot, which takes a minute.
+the rarity is waiting, she is made while "someone pulls up a stool", which takes a minute.
+The wait is at least 2.5 seconds either way so that it doesn't tell how it went.
 
 ## Summon animations
 
@@ -87,9 +125,9 @@ rays, shake and a lot of confetti. Click, Space or Escape skips ahead. A prize t
 
 | Banner | Animation |
 |---|---|
-| Standard | The board game: the dice roll, the token walks the real tiles, and the one it lands on is shown |
+| Standard | On the board itself: the chibi pawn hops the real tiles, and what it lands on is shown; the ★ reveal follows for a companion |
 | Seasonal | Red light, green light: run on green, freeze on red |
-| Random | A roulette: load, spin, pull the trigger (a miss ends on an empty click) |
+| Random | The [drinking duel](#random-banner), then the ★ reveal if you won her |
 
 The slides are in `src/lib/summon/slides.ts`, drawn by `src/features/summon/`. They are
 placeholders for real animations: replace what a slide draws and keep its data.
