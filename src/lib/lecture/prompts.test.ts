@@ -72,3 +72,14 @@ describe('lecture prompts', () => {
     expect(all(recapMessages(who, lecture, [turn('teacher', 'Hi')], 500))).toContain('giving homework');
   });
 });
+
+describe('language subjects', () => {
+  it('are taught in the language, with the English kept apart', async () => {
+    const { immersion } = await import('./prompts');
+    const ja = immersion('Japanese', 'N5');
+    expect(ja).toContain('TEACH IN JAPANESE');
+    expect(ja).toContain('=== ENGLISH ===');
+    expect(ja).toContain('kana');
+    expect(immersion('Spanish', '')).not.toContain('kana');
+  });
+});

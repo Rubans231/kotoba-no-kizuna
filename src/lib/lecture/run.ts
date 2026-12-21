@@ -16,6 +16,7 @@ import { dayAfter, fallbackOutline, LENGTHS, parseAssignments, parseGrade, parse
 import type { LectureLength } from './parse';
 import { gradeMessages, handMessages, homeworkMessages, planMessages, recapMessages, sectionMessages } from './prompts';
 import type { Who } from './prompts';
+import { ENGLISH_MARKER, mainText } from './translation';
 
 /**
  * Lecture mode. Everything a lecture does goes through one queue for that lecture,
@@ -72,7 +73,9 @@ function materialFor(subjectId: string, about: string, maxChars: number): string
 }
 
 async function say(messages: ModelMessage[], maxTokens: number): Promise<string> {
-  const reply = await askModel(messages, [], maxTokens);
+  // A language lecture says everything twice.
+  const twice = messages.some((m) => typeof m.content === 'string' && m.content.includes(ENGLISH_MARKER));
+  const reply = await askModel(messages, [], twice ? Math.round(maxTokens * 1.8) : maxTokens);
   const text = (reply.content ?? '').trim();
   if (!text) throw new Error('The model said nothing. Is the language model running?');
   return text;
@@ -83,7 +86,7 @@ function addTurn(lecture: Lecture, who: LectureTurn['who'], kind: TurnKind, sect
   const turn: LectureTurn = { id: crypto.randomUUID(), lectureId: lecture.id, who, kind, section, text, createdAt: now() };
   state().addLectureTurn(turn);
   void db.insertTurn(turn);
-  if (who === 'teacher' && readsReplies() && state().openLectureId === lecture.id && state().activeTab === 'lecture') speakText(turn.id, text, lecture.characterId, lecture.subjectId);
+  if (who === 'teacher' && readsReplies() && state().openLectureId === lecture.id && state().activeTab === 'lecture') speakText(turn.id, mainText(text), lecture.characterId, lecture.subjectId);
   return turn;
 }
 

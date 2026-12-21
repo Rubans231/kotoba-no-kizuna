@@ -4,6 +4,7 @@ import type { Subject } from '../../core/types/subject';
 import type { Assignment, HandKind, Lecture, LectureTurn } from '../../core/types/lecture';
 import { TEACHING_STYLES } from '../../data/teachingStyles';
 import type { ModelMessage } from '../harness/loop';
+import { ENGLISH_MARKER, mainText } from './translation';
 
 /**
  * What the model is told in lecture mode. Plain text in her voice for the lessons;
@@ -20,6 +21,15 @@ export interface Who {
 const user = (content: string): ModelMessage => ({ role: 'user', content });
 const system = (content: string): ModelMessage => ({ role: 'system', content });
 
+/** How a language subject is taught: in the language, with the English kept apart. */
+export function immersion(language: string, level: string): string {
+  return (
+    `The student is learning ${language}. TEACH IN ${language.toUpperCase()}: say everything, the explanations too, in ${language}, in words simple enough for ${level ? `level "${level}"` : 'a learner'}; when a word or point is new, explain it with easier ${language}, not with English. ` +
+    `Every ${language} word or sentence is written in its own script${language === 'Japanese' ? ', with the reading in kana in parentheses after any kanji the student may not know' : ''}. ` +
+    `Then, after your ${language}, put a line containing exactly ${ENGLISH_MARKER} and below it the full English translation of what you said. The English is for the student to check against; never mix it into the ${language} part.`
+  );
+}
+
 /** The teacher: who she is and how she teaches, in every prompt. */
 export function teacherBlock({ persona, subject, learnerBlock }: Who): string {
   const language = subject.language ? LANGUAGE_NAMES[subject.language] ?? subject.language : '';
@@ -30,9 +40,7 @@ export function teacherBlock({ persona, subject, learnerBlock }: Who): string {
     `YOUR PHILOSOPHY: ${persona.teachingPhilosophy}`,
     `YOUR METHOD for this subject: ${TEACHING_STYLES[persona.archetype].instructions}`,
     `SUBJECT: ${subject.name}.${subject.level ? ` Level: ${subject.level}.` : ''}${subject.description ? ` The student's goal: ${subject.description}` : ''}`,
-    language
-      ? `The student is learning ${language}. Teach in English; give examples in ${language}, each with its reading (for Japanese, the kana in parentheses) and an English translation.`
-      : '',
+    language ? immersion(language, subject.level) : '',
     'Be accurate. If you are not sure of something, say so plainly instead of making it up. Never flatter the student: be warm, but say what is wrong.',
     learnerBlock ? learnerBlock : '',
   ]
@@ -48,7 +56,7 @@ export function planMessages(who: Who, topic: string, sections: number, material
   return [
     system(
       `${teacherBlock(who)}\n\nYou are about to give a lecture. Plan it. Reply with ONLY a JSON object, no other text:\n` +
-        `{"title": "a short title", "opening": "what you say to start the class: greet the student in your own voice and say in 2-3 sentences what you will cover (no more than 60 words)", ` +
+        `{"title": "a short title", "opening": "what you say to start the class: greet the student in your own voice and say in 2-3 sentences what you will cover (no more than 60 words; in a language subject follow the language rule above, the English after its marker line inside the same string)", ` +
         `"objectives": ["2-4 things the student will be able to do afterwards"], ` +
         `"sections": [{"title": "short title of the part", "points": ["2-4 things this part must get across"]}]}\n` +
         `Exactly ${count} sections, in the order they should be taught, each building on the last.` +
@@ -60,7 +68,7 @@ export function planMessages(who: Who, topic: string, sections: number, material
 
 /** What is said so far, shortened to `maxChars` from the oldest end. */
 export function transcriptText(turns: LectureTurn[], maxChars: number): string {
-  const lines = turns.map((t) => `${t.who === 'teacher' ? 'YOU' : 'STUDENT'}${t.kind === 'hand' ? ' (raised a hand)' : ''}: ${t.text}`);
+  const lines = turns.map((t) => `${t.who === 'teacher' ? 'YOU' : 'STUDENT'}${t.kind === 'hand' ? ' (raised a hand)' : ''}: ${mainText(t.text)}`);
   const kept: string[] = [];
   let used = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -138,7 +146,7 @@ export function homeworkMessages(who: Who, count: number, topic: string, lecture
     system(
       `${teacherBlock(who)}\n\nSet the student homework${lecture ? ` on your lecture "${lecture.title}"` : ` on: ${topic}`}.\n` +
         `Give exactly ${count} assignment${count === 1 ? '' : 's'}, each different in kind where you can, each doable in 10 to 30 minutes by someone who attended. They must be answerable by writing, and instructions must say clearly what a good answer contains.\n` +
-        `Reply with ONLY JSON, no other text: {"assignments": [{"title": "...", "instructions": "what to do, written to the student in your own voice", "kind": ${KIND_HELP}, "days": days until due, 1 to 14}]}` +
+        `Reply with ONLY JSON, no other text: {"assignments": [{"title": "...", "instructions": "what to do, written to the student in your own voice (in a language subject follow the language rule above, with the English after its marker line inside the same string)", "kind": ${KIND_HELP}, "days": days until due, 1 to 14}]}` +
         (lecture ? `\n\nWHAT HAS BEEN SAID:\n${transcriptText(turns, maxChars)}` : ''),
     ),
     user(`Set the homework.`),
@@ -151,7 +159,7 @@ export function gradeMessages(who: Who, assignment: Assignment, answer: string, 
     system(
       `${teacherBlock(who)}\n\nYou are grading homework you set. Be fair and exact: judge the answer against what the assignment asked, for correctness first, then completeness, then clarity. ` +
         `Do not give credit for length or confidence. A wrong answer is wrong however nicely it is written. 90+ is excellent and rare; 70 is solid; 50 has real gaps; below 30 is mostly wrong or empty.\n` +
-        `Reply with ONLY JSON, no other text: {"score": 0-100, "feedback": "3 to 6 sentences to the student in your own voice: what they got right, what is wrong and why, how to fix it", "strengths": ["up to 3 short points"], "fixes": ["up to 3 short, specific things to correct"]}` +
+        `Reply with ONLY JSON, no other text: {"score": 0-100, "feedback": "3 to 6 sentences to the student in your own voice: what they got right, what is wrong and why, how to fix it (in a language subject follow the language rule above, with the English after its marker line inside the same string)", "strengths": ["up to 3 short points"], "fixes": ["up to 3 short, specific things to correct"]}` +
         (attempt > 1 ? `\nThis is attempt ${attempt}; say whether it is better than before.` : ''),
     ),
     user(`ASSIGNMENT: ${assignment.title}\n${assignment.instructions}\n\nSTUDENT'S ANSWER:\n${answer}`),

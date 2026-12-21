@@ -70,3 +70,9 @@
 .lecture__link { padding: 0; border: none; background: none; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
 @media (max-width: 800px) { .lecture__start, .lecture__body, .homework__cols { grid-template-columns: 1fr; } .lecture__outline { position: static; } }
 @media (prefers-reduced-motion: reduce) { .lecture__dots { animation: none; } }
+
+.lecture__english { color: var(--muted); font-size: 0.93em; padding-left: 10px; border-left: 2px solid var(--border); }
+.lecture__instructions p, .lecture__grade p { margin: 0 0 6px; }
+.lecture__instructions { white-space: normal; }
+.lecture__instructions p { white-space: pre-wrap; }
+.btn--on { border-color: var(--accent); }

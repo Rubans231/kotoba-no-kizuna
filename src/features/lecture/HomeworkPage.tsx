@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ClipboardCheck, NotebookPen, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, ClipboardCheck, Languages, NotebookPen, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { ASSIGNMENT_KINDS } from '../../core/types/lecture';
 import type { Assignment } from '../../core/types/lecture';
@@ -8,6 +8,9 @@ import type { Standing } from '../../lib/lecture/parse';
 import { deleteAssignmentNow, gradeAssignment, reopenAssignment, requestAssignment, submitAssignment } from '../../lib/lecture/run';
 import { resolvePersona } from '../../lib/personaResolver';
 import { today } from '../../lib/today';
+import { Said } from './LecturePage';
+import { splitTranslation } from '../../lib/lecture/translation';
+import { useEnglishShown } from './useEnglishShown';
 import './lecture.css';
 
 const STANDING: Record<Standing, string> = { open: 'To do', overdue: 'Late', submitted: 'Waiting for a grade', graded: 'Graded' };
@@ -102,7 +105,7 @@ function Detail({ a }: { a: Assignment }) {
           {lecture && <> · from <button className="lecture__link" onClick={() => { useBoundStore.getState().setOpenLectureId(lecture.id); useBoundStore.getState().setActiveTab('lecture'); }}>{lecture.title}</button></>}
         </small>
       </header>
-      <p className="lecture__instructions">{a.instructions}</p>
+      <div className="lecture__instructions"><Said text={a.instructions} /></div>
 
       <label className="lecture__answer">Your answer
         <textarea rows={9} value={draft} disabled={!editable || busy} placeholder="Write your answer here..." onChange={(e) => setDraft(e.target.value)} />
@@ -112,7 +115,7 @@ function Detail({ a }: { a: Assignment }) {
       {a.status === 'graded' && (
         <section className="lecture__grade" aria-label="Grade">
           <div className={`lecture__score ${(a.score ?? 0) >= 70 ? 'lecture__score--good' : (a.score ?? 0) >= 50 ? 'lecture__score--ok' : 'lecture__score--low'}`}>{a.score}<small>/100</small></div>
-          <p>{a.feedback}</p>
+          <div><Said text={a.feedback ?? ''} /></div>
         </section>
       )}
 
@@ -130,6 +133,7 @@ export function HomeworkPage() {
   const assignments = useBoundStore((s) => s.assignments);
   const openId = useBoundStore((s) => s.openAssignmentId);
   const setOpenId = useBoundStore((s) => s.setOpenAssignmentId);
+  const [english, setEnglish] = useEnglishShown();
   const [adding, setAdding] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const day = today();
@@ -142,6 +146,7 @@ export function HomeworkPage() {
     <div className="lecture homework">
       <header className="lecture__top">
         <h2><NotebookPen size={20} /> Homework</h2>
+        {assignments.some((a) => splitTranslation(a.instructions).english || splitTranslation(a.feedback ?? '').english) && <button className="btn btn--ghost btn--small" aria-pressed={english} onClick={() => setEnglish(!english)}><Languages size={14} /> English {english ? 'on' : 'off'}</button>}
         <span className="muted">{waiting === 0 ? 'Nothing to do' : `${waiting} to do`}</span>
         <button className="btn btn--primary btn--small" onClick={() => setAdding((a) => !a)}><Plus size={14} /> Ask for homework</button>
       </header>

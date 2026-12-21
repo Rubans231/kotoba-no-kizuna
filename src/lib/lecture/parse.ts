@@ -35,7 +35,7 @@ export function parseOutline(raw: string): Outline | null {
     .filter((s): s is LectureSection => s !== null)
     .slice(0, MAX_SECTIONS);
   if (sections.length === 0) return null;
-  return { title: text(data.title, 100), opening: text(data.opening, 600), objectives: list(data.objectives, 5, 160), sections };
+  return { title: text(data.title, 100), opening: text(data.opening, 1000), objectives: list(data.objectives, 5, 160), sections };
 }
 
 /** A plan without the model: what the topic says, split into parts. Better than no lecture. */

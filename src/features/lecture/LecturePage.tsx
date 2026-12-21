@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Hand, NotebookPen, Play, Presentation, Send, Trash2, Volume2 } from 'lucide-react';
+import { ArrowLeft, Check, Hand, Languages, NotebookPen, Play, Presentation, Send, Trash2, Volume2 } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { HandKind, Lecture, LectureTurn } from '../../core/types/lecture';
 import { LENGTHS } from '../../lib/lecture/parse';
@@ -9,6 +9,8 @@ import { resolvePersona, usePersona } from '../../lib/personaResolver';
 import { useCompanionArt } from '../../lib/useCompanionArt';
 import { stopSpeaking } from '../../lib/voice/player';
 import { speakText, toggleSpeech } from '../../lib/voice/voices';
+import { splitTranslation } from '../../lib/lecture/translation';
+import { useEnglishShown } from './useEnglishShown';
 import './lecture.css';
 
 const LENGTH_LABEL: Record<LectureLength, string> = { short: 'Short (3 parts)', normal: 'Normal (5)', long: 'Long (8)' };
@@ -102,6 +104,18 @@ function PastLectures() {
   );
 }
 
+/** What was said, with its English underneath when the player wants it. */
+export function Said({ text }: { text: string }) {
+  const [shown] = useEnglishShown();
+  const { main, english } = splitTranslation(text);
+  return (
+    <>
+      <p>{main}</p>
+      {english && shown && <p className="lecture__english" aria-label="English">{english}</p>}
+    </>
+  );
+}
+
 function Bubble({ turn, lecture }: { turn: LectureTurn; lecture: Lecture }) {
   const speaking = useBoundStore((s) => s.speaking?.id === turn.id);
   const persona = usePersona(lecture.characterId);
@@ -118,10 +132,10 @@ function Bubble({ turn, lecture }: { turn: LectureTurn; lecture: Lecture }) {
           {turn.kind === 'homework' && <span className="lecture__tag"><NotebookPen size={11} /> homework</span>}
           {turn.kind === 'lecture' && turn.section >= 0 && <span className="lecture__tag">part {turn.section + 1}: {lecture.sections[turn.section]?.title}</span>}
           {!mine && (
-            <button className={`lecture__speak ${speaking ? 'lecture__speak--on' : ''}`} aria-label="Read aloud" onClick={() => toggleSpeech(turn.id, () => speakText(turn.id, turn.text, lecture.characterId, lecture.subjectId))}><Volume2 size={14} /></button>
+            <button className={`lecture__speak ${speaking ? 'lecture__speak--on' : ''}`} aria-label="Read aloud" onClick={() => toggleSpeech(turn.id, () => speakText(turn.id, splitTranslation(turn.text).main, lecture.characterId, lecture.subjectId))}><Volume2 size={14} /></button>
           )}
         </header>
-        <p>{turn.text}</p>
+        <Said text={turn.text} />
         {turn.kind === 'homework' && <button className="btn btn--small" onClick={() => useBoundStore.getState().setActiveTab('homework')}>Open homework</button>}
       </div>
     </div>
@@ -135,6 +149,8 @@ function Room({ lecture }: { lecture: Lecture }) {
   const activity = useBoundStore((s) => s.lectureActivity[lecture.id]);
   const setOpen = useBoundStore((s) => s.setOpenLectureId);
   const persona = usePersona(lecture.characterId);
+  const [english, setEnglish] = useEnglishShown();
+  const hasEnglish = turns.some((t) => splitTranslation(t.text).english);
   const [hand, setHand] = useState(false);
   const [kind, setKind] = useState<HandKind>('question');
   const [said, setSaid] = useState('');
@@ -231,6 +247,7 @@ function Room({ lecture }: { lecture: Lecture }) {
         <div className="lecture__buttons">
           {!finished && <button className="btn btn--primary" disabled={busy || planning} onClick={() => void continueLecture(lecture.id)}><Play size={14} /> {label}</button>}
           <button className={`btn ${hand ? 'btn--primary' : ''}`} disabled={planning} onClick={() => setHand((h) => !h)} aria-pressed={hand}><Hand size={14} /> Raise hand <kbd>H</kbd></button>
+          {hasEnglish && <button className={`btn btn--ghost ${english ? 'btn--on' : ''}`} aria-pressed={english} onClick={() => setEnglish(!english)}><Languages size={14} /> English {english ? 'on' : 'off'}</button>}
           {!planning && turns.length > 1 && <button className="btn btn--ghost" disabled={busy} onClick={() => void askForHomework(lecture.id)}><NotebookPen size={14} /> Ask for homework</button>}
         </div>
       </footer>
