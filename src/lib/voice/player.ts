@@ -29,11 +29,13 @@ export async function speak({ id, text, voice, language, delivery = '' }: Speech
   stopSpeaking();
   const mine = turn;
   const { setSpeaking } = useBoundStore.getState();
+  // One language for the whole text: switching it between parts makes the voice sound like another person.
+  const spoken = spokenLanguage(text, language);
   const lines = splitForSpeech(text).map(
     (part): SpokenLine => ({
       text: part,
       speaker: voice.speaker,
-      language: spokenLanguage(part, language),
+      language: spoken,
       delivery: directions(voice.style, delivery, language),
       seed: SEED,
     }),

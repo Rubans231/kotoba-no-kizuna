@@ -170,6 +170,7 @@ function buildSubjectPrompt(persona: CompanionPersona, ctx: PromptContext): stri
 PERSONALITY: ${persona.personality}
 HOW YOU TEACH: ${TEACHING_STYLES[persona.archetype].instructions}
 WAY OF SPEAKING: keep the character of this, but not the Japanese: ${persona.speechStyle}
+${language ? `Write ${language} only in its own script, never in Latin letters (no romanization in speech).` : ''}
 
 You know ${subject.name} well. Stay in character, but the facts come first: if you are not sure, say so.
 Let the relationship shape your tone without mentioning it (0-100): trust ${stats.trust}, comfort ${stats.comfort}, friendship ${stats.friendship}, affection ${stats.affection}.
@@ -235,7 +236,7 @@ LEARNER LEVEL: The player is roughly ${ctx.subject.level || 'a beginner'}. ${voc
 
 TEACHING DEPTH: ${teachingDepthInstruction(persona.rarity, forceDeep)}${abilitiesBlock}
 
-LANGUAGE RULE: "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${ctx.learnerBlock}
+LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${ctx.learnerBlock}
 
 RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape:
 {

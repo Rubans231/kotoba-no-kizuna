@@ -48,3 +48,17 @@ describe('splitForSpeech', () => {
     expect(splitForSpeech('✨ … ！')).toEqual([]);
   });
 });
+
+describe('parts grow gradually', () => {
+  const sentence = 'これは少し長い文です、よく聞いてくださいね。';
+  it('keeps the second part short, so it is ready while the first plays', () => {
+    const parts = splitForSpeech(`はい。${sentence.repeat(6)}`);
+    expect(parts[0]).toBe('はい。');
+    expect(parts[1].length).toBeLessThanOrEqual(50);
+  });
+  it('lets no part be much longer than the one before it', () => {
+    const parts = splitForSpeech(sentence.repeat(12));
+    for (let i = 2; i < parts.length; i++) expect(parts[i].length).toBeLessThanOrEqual(Math.max(50, parts[i - 1].length * 1.5) + sentence.length);
+    expect(parts.join('')).toHaveLength(sentence.length * 12);
+  });
+});

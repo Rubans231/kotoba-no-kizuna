@@ -58,10 +58,15 @@ export function withoutDecoration(text: string): string {
 }
 
 const MAX_CHARS = 160;
+/** The first part is as short as a sentence; each next one may be this much longer than the one before. */
+const GROWTH = 1.5;
+const FIRST_ROOM = 50;
 
 /**
- * The parts a text is spoken in. The first sentence is on its own, because the
- * speech starts when it is ready. The others are joined, which sounds more natural.
+ * The parts a text is spoken in. The first sentence is on its own, because the speech
+ * starts when it is ready, and each part is made while the one before it plays, so a part
+ * may only be a little longer than the last: a long second part would leave a silence.
+ * Later sentences are joined while there is room, which sounds more natural.
  */
 export function splitForSpeech(text: string): string[] {
   const sentences = withoutDecoration(text)
@@ -71,7 +76,8 @@ export function splitForSpeech(text: string): string[] {
   const parts: string[] = [];
   for (const sentence of sentences) {
     const last = parts.length - 1;
-    if (last > 0 && parts[last].length + sentence.length < MAX_CHARS) parts[last] += (/[　-鿿！？]$/.test(parts[last]) ? '' : ' ') + sentence;
+    const room = last < 1 ? 0 : Math.min(MAX_CHARS, Math.max(FIRST_ROOM, parts[last - 1].length * GROWTH));
+    if (last > 0 && parts[last].length + sentence.length < room) parts[last] += (/[　-鿿！？]$/.test(parts[last]) ? '' : ' ') + sentence;
     else parts.push(sentence);
   }
   return parts;

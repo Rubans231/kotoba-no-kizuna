@@ -31,6 +31,7 @@ import { plainMath } from './text/plainMath';
 import { readsReplies, speakMessage, talksIn } from './voice/voices';
 import { isExpression } from '../core/types/expression';
 import { replyLanguage } from './i18n';
+import { withoutRomaji } from './romaji';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
 
 /** What backend calls set aside for a companion's reply. */
@@ -214,7 +215,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     userMessage,
     media: media.length > 0 ? media : null,
   });
-  const parsed = tidy(parseModelJson<CompanionReply>(raw));
+  const parsed = tidy(parseModelJson<CompanionReply>(raw), subject.language);
   putMessage({
     id: crypto.randomUUID(),
     conversationId: conversation,
@@ -235,10 +236,10 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   recordLesson(instance.instanceId, parsed);
 }
 
-function tidy(reply: CompanionReply): CompanionReply {
+function tidy(reply: CompanionReply, language = ''): CompanionReply {
   return {
     ...reply,
-    speech: plainMath(reply.speech).trim(),
+    speech: (language === 'ja' ? withoutRomaji(plainMath(reply.speech)) : plainMath(reply.speech)).trim(),
     translation: plainMath(reply.translation).trim(),
     vocab_introduced: reply.vocab_introduced
       .filter((item) => item.word.trim())
