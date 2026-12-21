@@ -1,11 +1,15 @@
 .gacha { max-width: 920px; margin: 0 auto; padding: 24px; text-align: left; }
+/* The title, the money and the banners stay in view while the page scrolls. */
+.gacha__sticky { position: sticky; top: -16px; z-index: 20; margin: -24px -24px 14px; padding: 24px 24px 8px; background: var(--bg); border-bottom: 1px solid var(--border); box-shadow: 0 8px 14px -10px rgba(0, 0, 0, 0.7); }
+.gacha__sticky .gacha__top { margin-bottom: 10px; }
+.gacha__sticky .gacha__tabs { margin-bottom: 4px; }
 .gacha__top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
 .gacha__top h2 { margin: 0; }
 .gacha__money { color: var(--gold); }
 
 .gacha__tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .gacha__tab {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; min-height: 68px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 16px; min-height: 56px;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface) center / cover; color: var(--text); text-align: left; cursor: pointer;
   transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
 }

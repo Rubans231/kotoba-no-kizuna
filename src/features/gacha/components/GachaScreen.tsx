@@ -301,7 +301,7 @@ export function GachaScreen() {
 
   const tabs: { id: Tab; title: string; sub: string; style?: CSSProperties }[] = [
     { id: 'standard', title: 'Standard Summon', sub: 'A board game. Roll the dice.' },
-    { id: 'random', title: 'Random banner', sub: 'A roulette. Spend shards.' },
+    { id: 'random', title: 'Random banner', sub: 'A drinking duel. Spend shards.' },
     {
       id: 'seasonal',
       title: current.name,
@@ -312,6 +312,7 @@ export function GachaScreen() {
 
   return (
     <div className="gacha">
+      <div className="gacha__sticky">
       <header className="gacha__top">
         <h2>Summon</h2>
         <span className="gacha__money">💎 {profile?.gems ?? 0} <span className="muted">gems</span> · 🔹 {profile?.shards ?? 0} <span className="muted">shards</span></span>
@@ -323,6 +324,7 @@ export function GachaScreen() {
             <small>{t.sub}</small>
           </button>
         ))}
+      </div>
       </div>
 
       {error && <p className="error-text">{error}</p>}
