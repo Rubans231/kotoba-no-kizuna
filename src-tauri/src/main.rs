@@ -7,6 +7,7 @@ mod microphone;
 mod models;
 mod net;
 mod nlp;
+mod profile;
 
 use nlp::analyzer::{NlpAnalyzer, TokenResult};
 use serde::{Deserialize, Serialize};
@@ -399,6 +400,22 @@ async fn free_comfyui_memory() -> bool {
 async fn store_sprite(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<String, String> {
     let dir = data_dir(&app)?.join("generated_images").join("sprites");
     run_blocking_value(move || ai::expressions::store_sprite(&bytes, &dir).map(|path| path.to_string_lossy().into_owned())).await?
+}
+
+/// Keeps a picture the player chose as their profile picture: cropped to a
+/// square, as a PNG where the webview may read it. Returns its path.
+#[tauri::command]
+async fn store_profile_picture(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<String, String> {
+    let dir = data_dir(&app)?.join("generated_images").join("profile");
+    run_blocking_value(move || profile::store_picture(&bytes, &dir).map(|path| path.to_string_lossy().into_owned())).await?
+}
+
+/// Deletes a picture stored by `store_profile_picture`, once it is not used.
+#[tauri::command]
+fn remove_profile_picture(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let dir = data_dir(&app)?.join("generated_images").join("profile");
+    profile::remove_picture(std::path::Path::new(&path), &dir);
+    Ok(())
 }
 
 /// Where the face is in a sprite, or null if none is found.
@@ -872,6 +889,8 @@ fn main() {
             install_comfyui,
             cancel_comfyui_install,
             store_sprite,
+            store_profile_picture,
+            remove_profile_picture,
             free_comfyui_memory,
             find_face,
             draw_expression_frame,
