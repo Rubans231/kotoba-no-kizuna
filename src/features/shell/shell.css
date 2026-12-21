@@ -67,7 +67,7 @@
   padding: 6px;
   border: none;
   border-radius: 999px;
-  background: var(--accent);
+  background-color: var(--accent);
   color: var(--accent-ink);
   font-weight: 500;
   cursor: pointer;
@@ -386,3 +386,134 @@ button.deck-row__toggle {
     display: none;
   }
 }
+
+/* Command palette */
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, 90vw);
+}
+.palette__list {
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.palette__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.palette__item[aria-selected='true'] {
+  background: var(--surface-2);
+  outline: 1px solid var(--accent);
+}
+.palette__group {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.palette__keys {
+  display: flex;
+  gap: 4px;
+}
+
+/* Brings back a hidden sidebar */
+
+.nav-item[draggable='true'] {
+  cursor: pointer;
+}
+.nav-item--over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+/* Settings: appearance and layout */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.theme-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 2px solid;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+.theme-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.theme-swatch[aria-checked='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.layout-row {
+  display: grid;
+  grid-template-columns: 1fr 170px 70px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.layout-row__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.layout-row__home {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Settings: keys */
+.keys-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.keys-row__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.key-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.key-chip button {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* A bought background behind the profile button: light text, whatever the accent. */
+.profile--look { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.profile--look .profile__level { background: rgba(0, 0, 0, 0.35); }
+
+.sidebar__heading-link { padding: 0; border: none; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.sidebar__heading-link:hover { color: var(--text); text-decoration: underline; }
