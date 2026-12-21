@@ -9,6 +9,8 @@ import { addCopy } from '../collectionActions';
 import { adoptGeneratedCompanion } from '../generatedCompanions';
 import { defaultRelationshipStats } from '../relationship';
 import { apply } from '../shopActions';
+import { featuredNow } from '../chibi';
+import { today } from '../today';
 import { rewardGlyph, rewardItem } from './rewards';
 import type { Reward } from './rewards';
 import { SEASONAL_SHARDS } from './seasonal';
@@ -50,7 +52,8 @@ async function claimItem(reward: Extract<Reward, { kind: 'item' }>): Promise<Cla
 /** A built-in companion, as the Standard Summon always gave: or her duplicate, for a refund. */
 async function claimBuiltIn(rarity: 3 | 4 | 5): Promise<Claimed> {
   const store = useBoundStore.getState();
-  const persona = pickCharacterOfRarity(COMPANIONS, rarity);
+  // The five-star is the one the board features (src/lib/chibi.ts).
+  const persona = rarity === 5 ? featuredNow(today()) : pickCharacterOfRarity(COMPANIONS, rarity);
   const owned = Object.values(store.companions).some((c) => c.characterId === persona.characterId);
   const shards = STANDARD_BANNER.shardRewards[persona.rarity];
   store.addShards(shards);

@@ -1,6 +1,7 @@
 import { useBoundStore } from '../../store/useBoundStore';
 import { loadGeneratedAssets } from '../db';
 import { bannerArt } from './bannerArt';
+import { chibiFrames } from './chibiFrames';
 import { companionPool } from './companionPool';
 import { expressionFrames } from './expressionFrames';
 import { canDraw } from './assets';
@@ -18,6 +19,7 @@ export async function startGeneration(): Promise<void> {
     addProducer(companionPool);
     addProducer(shopPictures);
     addProducer(bannerArt);
+    addProducer(chibiFrames);
     addProducer(expressionFrames);
   }
   requestGeneration();

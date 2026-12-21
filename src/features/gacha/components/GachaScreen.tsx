@@ -4,7 +4,7 @@ import { Dices, Sparkles } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { daysLeft, calendarFrom, eventOn } from '../../../data/calendar';
 import type { SeasonEvent } from '../../../data/calendar';
-import { afterRoll, GENEROUS_AT, HARD_PITY, newBoard, ROLL_COST, roll, usable } from '../../../lib/board';
+import { afterRoll, BOARD_SIZE, GENEROUS_AT, HARD_PITY, newBoard, ROLL_COST, roll, usable } from '../../../lib/board';
 import type { BoardState } from '../../../lib/board';
 import { changeSettings } from '../../../lib/settings';
 import { isRandomRosterFull, RANDOM_BANNER_CONFIG } from '../../../lib/randomBanner';
@@ -13,11 +13,18 @@ import type { Claimed } from '../../../lib/summon/claim';
 import { eventItem, rewardGlyph, rewardLabel, rewardRarity } from '../../../lib/summon/rewards';
 import type { Reward } from '../../../lib/summon/rewards';
 import { rollSeasonal, SEASONAL_COST, SEASONAL_HARD_PITY, SEASONAL_RATES } from '../../../lib/summon/seasonal';
+import { bestRarity } from '../../../lib/summon/slides';
 import type { BoardMove, SummonKind, SummonOutcome } from '../../../lib/summon/slides';
 import { useBannerArt } from '../../../lib/useBannerArt';
 import { RandomBannerScreen } from '../../randomBanner/components/RandomBannerScreen';
 import { SplashArt } from '../../art/components/SplashArt';
 import { BoardView } from '../../summon/BoardView';
+import { ChibiPawn } from './ChibiPawn';
+import { featuredNow, walkPose } from '../../../lib/chibi';
+import type { ChibiPose } from '../../../lib/chibi';
+import { playSfx } from '../../../lib/summon/sfx';
+import { today } from '../../../lib/today';
+import { useCompanionArt } from '../../../lib/useCompanionArt';
 import { SummonAnimation } from '../../summon/SummonAnimation';
 import '../../summon/summon.css';
 import './gacha.css';
@@ -58,12 +65,23 @@ function Pity({ now, of, generousAt }: { now: number; of: number; generousAt?: n
   );
 }
 
-function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 'done'>) => Promise<void>; setResult: (r: Claimed | null) => void; setError: (e: string | null) => void }) {
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+type Show = (results: Claimed[]) => void;
+
+function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 'done'>) => Promise<void>; setResult: Show; setError: (e: string | null) => void }) {
   const profile = useBoundStore((s) => s.profile);
   const summon = useBoundStore((s) => s.settings.summon);
+  const reduceMotion = useBoundStore((s) => s.settings.ui.reduceMotion);
   const spendGems = useBoundStore((s) => s.spendGems);
   const addGems = useBoundStore((s) => s.addGems);
+  const featured = featuredNow(today());
+  const art = useCompanionArt(featured.characterId);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<{ tiles: Reward[]; position: number; generous: boolean } | null>(null);
+  const [pose, setPose] = useState<ChibiPose>('idle');
+  const [hop, setHop] = useState(0);
+  const [note, setNote] = useState<{ id: number; text: string; kind: 'modified' | 'landing' } | null>(null);
   const board: BoardState | null = usable(summon.board) ? summon.board : null;
 
   // The board is kept: made once, then only changed by rolling.
@@ -71,51 +89,116 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
     if (!board) changeSettings({ summon: { ...useBoundStore.getState().settings.summon, board: newBoard() } });
   }, [board]);
   if (!board) return null;
+  const shown = view ?? { tiles: board.tiles, position: board.position, generous: board.generous };
+  const flash = (text: string, kind: 'modified' | 'landing') => setNote({ id: Date.now(), text, kind });
+  const wait = (ms: number) => (reduceMotion ? Promise.resolve() : sleep(ms));
 
-  const rollDice = async () => {
+  /** The pawn walks `die` tiles from `from`, a hop each. */
+  const walk = async (tiles: Reward[], from: number, die: number, generous: boolean, fast: boolean) => {
+    for (let k = 1; k <= die; k++) {
+      setPose(walkPose(k - 1));
+      setHop((h) => h + 1);
+      setView({ tiles, position: (from + k) % BOARD_SIZE, generous });
+      playSfx('step');
+      await wait(fast ? 150 : 330);
+    }
+  };
+
+  /** n rolls, one after another, on the board itself. */
+  const rollMany = async (n: number) => {
     if (busy || !profile) return;
     setError(null);
-    const free = board.freeRolls > 0;
-    if (!free && !spendGems(ROLL_COST)) return setError(`Not enough gems: a roll costs ${ROLL_COST}, you have ${profile.gems}.`);
+    const need = Math.max(0, n - board.freeRolls) * ROLL_COST;
+    if (useBoundStore.getState().profile!.gems < need) return setError(`Not enough gems: ${n === 1 ? 'a roll costs' : `${n} rolls cost`} ${need || ROLL_COST}, you have ${useBoundStore.getState().profile!.gems}.`);
     setBusy(true);
-    const rolled = roll(board);
-    const paid: BoardState = free ? { ...board, freeRolls: board.freeRolls - 1 } : board;
-    // Kept at once: closing the app during the animation loses nothing.
-    changeSettings({ summon: { ...useBoundStore.getState().settings.summon, board: afterRoll(paid, rolled) } });
-    const claimed = claimReward(rolled.reward);
-    claimed.catch(() => {});
-    setResult(null);
-    await play({ kind: 'board', outcome: outcomeOf(rolled.reward), ready: claimed, board: { tiles: rolled.tiles, move: { from: board.position, die: rolled.die, to: rolled.to }, generous: board.generous } });
-    try {
-      setResult(await claimed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      if (!free) addGems(ROLL_COST);
+    let current = board;
+    const claims: Promise<Claimed>[] = [];
+    const landed: Claimed[] = [];
+    for (let i = 0; i < n; i++) {
+      const free = current.freeRolls > 0;
+      if (!free && !spendGems(ROLL_COST)) break;
+      const rolled = roll(current);
+      const paid: BoardState = free ? { ...current, freeRolls: current.freeRolls - 1 } : current;
+      const next = afterRoll(paid, rolled);
+      // Kept at once: closing the app during the animation loses nothing.
+      changeSettings({ summon: { ...useBoundStore.getState().settings.summon, board: next } });
+      const claimed = claimReward(rolled.reward);
+      claimed.catch(() => { if (!free) addGems(ROLL_COST); });
+      claims.push(claimed);
+      playSfx('dice');
+      setPose('idle');
+      await wait(n === 1 ? 700 : 250);
+      await walk(rolled.tiles, current.position, rolled.die, current.generous, n > 1);
+      playSfx('land');
+      const good = rolled.reward.kind === 'companion' || rolled.reward.kind === 'item';
+      setPose(good ? 'jump' : 'idle');
+      flash(`${rewardGlyph(rolled.reward)} ${rewardLabel(rolled.reward)}`, 'landing');
+      await wait(n === 1 ? 900 : 380);
+      try {
+        landed.push(await claimed);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+      if (next.seed !== current.seed) {
+        // The board is rebuilt: after a five-star, or when it turns kind.
+        playSfx('whoosh');
+        flash(next.generous ? 'BOARD MODIFICATION' : 'A NEW BOARD', 'modified');
+        setView({ tiles: next.tiles, position: next.position, generous: next.generous });
+        await wait(1300);
+      }
+      current = next;
     }
+    setResult(landed);
+    const tops = landed.filter((c) => c.rarity).map((c) => c.rarity as number);
+    if (tops.length > 0) {
+      setPose('cheer');
+      await play({ kind: 'reveal', outcome: { rarity: bestRarity(tops) }, ready: Promise.all(claims.map((c) => c.catch(() => null))) });
+    } else if (n === 1 && landed[0]) {
+      await play({ kind: 'reveal', outcome: outcomeOf(landed[0].reward), ready: Promise.resolve() });
+    }
+    setPose('idle');
+    setView(null);
+    setNote(null);
     setBusy(false);
   };
 
+  const free = board.freeRolls;
   return (
     <div className="gacha__standard">
-      <BoardView
-        tiles={board.tiles}
-        position={board.position}
-        generous={board.generous}
-        center={
-          <div className="gacha__center">
-            <h3>{board.generous ? 'A generous board' : 'The board'}</h3>
-            <p className="muted">
-              {board.generous
-                ? `Rolling for a while without a five-star made the board kinder: more companions, bigger prizes. A five-star is within reach by roll ${HARD_PITY}.`
-                : `Roll the dice and walk the board. Every tile is a prize. After ${GENEROUS_AT} rolls without a five-star the board turns generous.`}
-            </p>
-            <Pity now={board.pity} of={HARD_PITY} generousAt={GENEROUS_AT} />
-            <button className="btn btn--primary gacha__roll" disabled={busy} onClick={() => void rollDice()}>
-              <Dices size={16} /> {board.freeRolls > 0 ? `Free roll (${board.freeRolls})` : `Roll the dice (${ROLL_COST} gems)`}
-            </button>
+      <div className="gacha__stage">
+        <div className="gacha__hud" aria-label="Pity">
+          <div className="gacha__hud-line">Guaranteed ★5, <b>{featured.displayName}</b>, within roll {HARD_PITY} <em>{Math.min(board.pity, HARD_PITY)}/{HARD_PITY}</em></div>
+          <div className="gacha__hud-line">
+            {board.generous ? <>Board modified: kinder tiles until a ★5</> : <>Board modification after roll {GENEROUS_AT} <em>{Math.min(board.pity, GENEROUS_AT)}/{GENEROUS_AT}</em></>}
           </div>
-        }
-      />
+          {free > 0 && <div className="gacha__hud-line">Free rolls <em>{free}</em></div>}
+        </div>
+        <BoardView
+          tilt
+          tiles={shown.tiles}
+          position={shown.position}
+          generous={shown.generous}
+          modified={note?.kind === 'modified'}
+          pawn={<ChibiPawn characterId={featured.characterId} pose={pose} hopping={hop > 0 && pose.startsWith('walk')} key={hop > 0 && pose.startsWith('walk') ? hop : 'still'} />}
+          center={
+            <div className="gacha__landmark" aria-label={`Featured: ${featured.displayName}`}>
+              <div className="gacha__landmark-ring">{art.avatar ?? art.sprite ? <img src={(art.avatar ?? art.sprite) as string} alt="" draggable={false} /> : <span aria-hidden>👑</span>}</div>
+              <small>{featured.displayName}</small>
+            </div>
+          }
+        />
+        {note && <div key={note.id} className={note.kind === 'modified' ? 'gacha__modified' : 'gacha__landing'} aria-live="polite">{note.text}</div>}
+        <div className="gacha__rolls">
+          <button className="gacha__rollbtn" disabled={busy} onClick={() => void rollMany(1)}>
+            <span><Dices size={14} /> Roll ×1</span>
+            <small>{free > 0 ? 'free' : `${ROLL_COST} gems`}</small>
+          </button>
+          <button className="gacha__rollbtn" disabled={busy} onClick={() => void rollMany(10)}>
+            <span><Dices size={14} /> Roll ×10</span>
+            <small>{Math.max(0, 10 - free) * ROLL_COST} gems</small>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -208,7 +291,7 @@ export function GachaScreen() {
   const profile = useBoundStore((s) => s.profile);
   const [tab, setTab] = useState<Tab>('standard');
   const [playing, setPlaying] = useState<Playing | null>(null);
-  const [result, setResult] = useState<Claimed | null>(null);
+  const [results, setResults] = useState<Claimed[]>([]);
   const [error, setError] = useState<string | null>(null);
   const current = eventOn(new Date());
   const art = useBannerArt(current.id);
@@ -235,7 +318,7 @@ export function GachaScreen() {
       </header>
       <div className="gacha__tabs" role="tablist" aria-label="Banner">
         {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`gacha__tab gacha__tab--${t.id} ${tab === t.id ? 'gacha__tab--on' : ''}`} style={t.style} onClick={() => { setTab(t.id); setResult(null); setError(null); }}>
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`gacha__tab gacha__tab--${t.id} ${tab === t.id ? 'gacha__tab--on' : ''}`} style={t.style} onClick={() => { setTab(t.id); setResults([]); setError(null); }}>
             <strong>{t.title}</strong>
             <small>{t.sub}</small>
           </button>
@@ -243,10 +326,10 @@ export function GachaScreen() {
       </div>
 
       {error && <p className="error-text">{error}</p>}
-      {tab === 'standard' && <StandardPanel play={play} setResult={setResult} setError={setError} />}
-      {tab === 'seasonal' && <SeasonalPanel play={play} setResult={setResult} setError={setError} />}
+      {tab === 'standard' && <StandardPanel play={play} setResult={setResults} setError={setError} />}
+      {tab === 'seasonal' && <SeasonalPanel play={play} setResult={(r) => setResults(r ? [r] : [])} setError={setError} />}
       {tab === 'random' && <RandomBannerScreen />}
-      {result && tab !== 'random' && <ResultCard result={result} />}
+      {results.length > 0 && tab !== 'random' && (results.length === 1 ? <ResultCard result={results[0]} /> : <div className="gacha__results">{results.map((r, i) => <ResultCard key={i} result={r} />)}</div>)}
 
       {playing && <SummonAnimation kind={playing.kind} outcome={playing.outcome} ready={playing.ready} board={playing.board} onDone={playing.done} />}
     </div>

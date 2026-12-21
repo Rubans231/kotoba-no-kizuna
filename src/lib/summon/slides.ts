@@ -6,7 +6,7 @@ import { BOARD_SIZE } from '../board';
  * a board game (standard), a roulette (random) and red light, green light
  * (seasonal). Then the reveal, which depends on the rarity.
  */
-export type SummonKind = 'board' | 'roulette' | 'lights';
+export type SummonKind = 'board' | 'roulette' | 'lights' | 'reveal';
 export type SfxName = 'dice' | 'step' | 'land' | 'spin' | 'click' | 'pop' | 'miss' | 'green' | 'red' | 'whistle' | 'caught' | 'whoosh' | 'reveal3' | 'reveal4' | 'reveal5' | 'win';
 
 /**
@@ -43,6 +43,8 @@ export interface Slide {
 }
 
 export function slidesFor(kind: SummonKind, { rarity, glyph }: SummonOutcome, move?: BoardMove): Slide[] {
+  // Only what came out: the page showed the way to it.
+  if (kind === 'reveal') return [];
   if (kind === 'board') {
     const { from, die, to } = move ?? { from: 0, die: 1, to: 1 };
     const steps = Array.from({ length: die }, (_, k): Slide => ({ id: `step${k}`, glyph: '👣', caption: 'Moving along the board...', ms: 330, sfx: 'step', tile: (from + k + 1) % BOARD_SIZE }));

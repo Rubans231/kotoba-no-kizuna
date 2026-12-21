@@ -20,9 +20,10 @@ function mark(reward: Reward): string {
 }
 
 /** The board: its tiles round the edge of a square, with the token on one. `center` fills the middle. */
-export function BoardView({ tiles, position, center, generous = false, size = 'normal' }: { tiles: Reward[]; position: number; center?: ReactNode; generous?: boolean; size?: 'normal' | 'small' }) {
+export function BoardView({ tiles, position, center, generous = false, size = 'normal', pawn, tilt = false, modified = false }: { tiles: Reward[]; position: number; center?: ReactNode; generous?: boolean; pawn?: ReactNode; tilt?: boolean; modified?: boolean; size?: 'normal' | 'small' }) {
   return (
-    <div className={`board board--${size} ${generous ? 'board--generous' : ''}`} role="group" aria-label="The summon board">
+    <div className={`board-stage ${tilt ? 'board-stage--tilt' : ''}`}>
+    <div className={`board board--${size} ${generous ? 'board--generous' : ''} ${modified ? 'board--modified' : ''}`} role="group" aria-label="The summon board">
       {tiles.map((reward, i) => {
         const { row, col } = ringCell(i);
         const rarity = rewardRarity(reward);
@@ -35,11 +36,17 @@ export function BoardView({ tiles, position, center, generous = false, size = 'n
           >
             <span className="board__glyph" aria-hidden>{rewardGlyph(reward)}</span>
             <small>{i === 0 ? 'start' : mark(reward)}</small>
-            {i === position && <span className="board__token" aria-label="You are here">♟️</span>}
+            {i === position && !pawn && <span className="board__token" aria-label="You are here">♟️</span>}
           </div>
         );
       })}
       {center && <div className="board__center">{center}</div>}
+      {pawn && (
+        <div className="board__pawn" style={{ left: `${((ringCell(position).col + 0.5) / 7) * 100}%`, top: `${((ringCell(position).row + 0.5) / 7) * 100}%` }}>
+          {pawn}
+        </div>
+      )}
+    </div>
     </div>
   );
 }

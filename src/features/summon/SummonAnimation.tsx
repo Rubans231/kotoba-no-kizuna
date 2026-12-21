@@ -136,7 +136,7 @@ export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  const slide = slides[Math.min(index, slides.length - 1)];
+  const slide: Slide = slides[Math.min(index, slides.length - 1)] ?? { id: 'none', glyph: '', caption: '', ms: 0 };
   return (
     <div className={`summon summon--${kind}`} role="dialog" aria-modal="true" aria-label="Summoning" onClick={skip}>
       {phase === 'reveal' && outcome.rarity ? (
