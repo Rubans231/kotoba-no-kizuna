@@ -82,9 +82,13 @@ function App() {
     document.documentElement.lang = uiLang;
   }, [uiLang]);
 
-  // Leaving the page where something is being read stops it.
+  // Leaving the page where something is being read, or switching to another chat, stops it.
   useEffect(() => useBoundStore.subscribe((state, prev) => {
-    if (state.activeTab !== prev.activeTab) stopSpeaking();
+    const chatChanged =
+      state.activeCompanionId !== prev.activeCompanionId ||
+      state.activeSubjectId !== prev.activeSubjectId ||
+      state.settings.headmaster.current !== prev.settings.headmaster.current;
+    if (state.activeTab !== prev.activeTab || chatChanged) stopSpeaking();
   }), []);
 
   useEffect(() => {
