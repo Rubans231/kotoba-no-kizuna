@@ -3,6 +3,7 @@ import type { CompanionInstance } from '../core/types/database';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 import { queueMissingArt } from './artQueue';
 import { generateProceduralCharacter } from './characterGenerator';
+import type { CharacterTheme } from './characterGenerator';
 import { saveProceduralCharacter, upsertCompanion } from './db';
 import { takeFromPool, takenSpecialties } from './generation/companionPool';
 import { requestGeneration } from './generation/queue';
@@ -18,9 +19,11 @@ import { processStudio } from './studioQueue';
 export async function adoptGeneratedCompanion(
   rarity: RandomBannerRarity,
   source: ProceduralCharacterPersona['source'],
+  /** Made for an event: always invented now, since the ones made ahead are not in its theme. */
+  theme?: CharacterTheme,
 ): Promise<ProceduralCharacterPersona> {
-  const waiting = await takeFromPool(rarity);
-  const persona = waiting ? { ...waiting, source, generatedAt: new Date().toISOString() } : await generateProceduralCharacter(rarity, source, takenSpecialties());
+  const waiting = theme ? null : await takeFromPool(rarity);
+  const persona = waiting ? { ...waiting, source, generatedAt: new Date().toISOString() } : await generateProceduralCharacter(rarity, source, takenSpecialties(), theme);
   // Another to take her place.
   requestGeneration();
   const { addProceduralCharacter, setCompanions } = useBoundStore.getState();

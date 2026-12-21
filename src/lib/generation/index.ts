@@ -1,5 +1,6 @@
 import { useBoundStore } from '../../store/useBoundStore';
 import { loadGeneratedAssets } from '../db';
+import { bannerArt } from './bannerArt';
 import { companionPool } from './companionPool';
 import { expressionFrames } from './expressionFrames';
 import { canDraw } from './assets';
@@ -16,6 +17,7 @@ export async function startGeneration(): Promise<void> {
     // Companions first: a pull waits for them, while pictures are decoration.
     addProducer(companionPool);
     addProducer(shopPictures);
+    addProducer(bannerArt);
     addProducer(expressionFrames);
   }
   requestGeneration();

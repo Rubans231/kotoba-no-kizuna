@@ -9,18 +9,60 @@ A new profile starts with 300 gems and 60 shards.
 
 ## Standard Summon
 
-Pulls a [built-in companion](companions.md#built-in-companions). Configured in
-`src/data/gachaBanner.ts`.
+A board game. The board is 24 tiles round a square, and every tile is a prize you can see.
+Roll the dice (100 gems) and the token walks that many tiles; the tile it lands on is yours.
+The board and the token are kept between visits (setting `summon`). Logic in
+`src/lib/board.ts`, the page in `src/features/gacha/`.
+
+| Prize | Ordinary board | Generous board |
+|---|---|---|
+| ★5 / ★4 / ★3 built-in companion | 1 / 2 / 5 tiles | 3 / 4 / 5 tiles |
+| Item (a gift or a study boost, as in the [Shop](shop.md)) | 4 | 4 |
+| Gems | 5, 30 to 60 each | 3, 60 to 120 each |
+| Shards | 4, 5 to 12 each | 2, 10 to 24 each |
+| Free roll | 2 | 2 |
+| Start (shards) | 1 | 1 |
+
+- **Generous board:** after 5 rolls without a ★5 the board is made again, kinder, with the
+  token where it was. A ★5 is always within one die of the token.
+- **Pity:** the 10th roll without a ★5 lands on one: the die is set to it. Landing on a ★5
+  makes the board ordinary again, and a different one.
+- A companion tile gives shards (★3 5, ★4 15, ★5 45), also for a duplicate, which refunds
+  20 gems. Items are used at once: gifts go to the companion in the chat, study boosts to the
+  subject you study. If that can't be done, they become 30 gems.
+
+## Seasonal banner
+
+The second tab on the Summon page. It follows a built-in calendar of twelve Japanese seasons
+and festivals (`src/data/calendar.ts`): Snow Country Nights, the Bean-Throwing Festival,
+Cherry Blossom Festival, Golden Week Breeze, Rainy Season Hydrangeas, Tanabata, Summer
+Matsuri, Harvest Moon Gathering, Midnight Masquerade, Autumn Leaves Retreat, Winter
+Illumination and Hatsumode New Year. Each runs from its start until the next one, every
+year, and the tab shows the whole year so you can see what is coming.
+
+What follows the event:
+- **The characters.** A companion won here is invented by the language model for the event:
+  its outfit and scene are in the prompt (`theme` in `src/lib/characterGenerator.ts`), so a
+  Tanabata companion wears a star yukata. One pull at a time, since each is made on the spot.
+  It joins as a generated companion (under the same collection limit), with
+  source `seasonal_banner`.
+- **An item** only this banner gives: a gift with its own bond points (Hanami dango, Wish
+  strip, Omamori charm...).
+- **The background** of the banner: a picture drawn by ComfyUI in the background generation
+  (`src/lib/generation/bannerArt.ts`, group "Banner backgrounds"), the event on now first.
+  Until it is drawn the banner shows the event's colours.
 
 | | |
 |---|---|
-| Cost | 100 gems |
-| Rates | ★3 70%, ★4 25%, ★5 5% |
-| Pity | Every 10th pull without a ★5 is a guaranteed ★5 |
-| Shards per pull | ★3 5, ★4 15, ★5 45, also for duplicates |
-| Duplicate | Refunds 20 gems |
+| Cost | 150 gems per pull |
+| Companion | ★5 5%, ★4 15%, ★3 25% |
+| Item | 55%: half the event's own gift, half a gift or boost of the Shop |
+| Pity | The 10th pull without a ★5 is one (its own counter) |
+| Shards per pull | ★3 8, ★4 20, ★5 60, item 5 |
 
 ## Random banner
+
+A tab inside the Summon page, next to Standard and Seasonal.
 
 Generates a new [companion](companions.md#generated-companions), whose design you then
 review in the [Studio](art-and-lora.md#studio). Configured in
@@ -31,8 +73,31 @@ review in the [Studio](art-and-lora.md#studio). Configured in
 | Cost | 15 shards, refunded if generation fails |
 | Chance of a companion | 1 in 6 |
 | Rarity when successful | ★3 68%, ★4 25%, ★5 7% |
-| Limit | 12 generated companions. Discard or wager one to make room; they stay in the [Archive](art-and-lora.md#archive) |
+| Limit | The [collection limit](companions.md#collection-selling-and-copies) |
 
 A hit joins at once: at every start, and after every hit, the app has the language model
 make two ★3 companions, one ★4 and one ★5 ahead, while you aren't chatting. If none of
 the rarity is waiting, she is made on the spot, which takes a minute.
+
+## Summon animations
+
+Each banner plays a slideshow before its result, with sound effects, then a reveal that
+depends on the best rarity: ★3 a blue shimmer, ★4 purple rays and confetti, ★5 a golden flash,
+rays, shake and a lot of confetti. Click, Space or Escape skips ahead. A prize that is not a companion (gems, an item) is shown as a card after the slides.
+
+| Banner | Animation |
+|---|---|
+| Standard | The board game: the dice roll, the token walks the real tiles, and the one it lands on is shown |
+| Seasonal | Red light, green light: run on green, freeze on red |
+| Random | A roulette: load, spin, pull the trigger (a miss ends on an empty click) |
+
+The slides are in `src/lib/summon/slides.ts`, drawn by `src/features/summon/`. They are
+placeholders for real animations: replace what a slide draws and keep its data.
+
+The sounds are made by `python3 -I scripts/make-sfx.py` from sine waves and noise, so they
+have no license; they are in `src-tauri/sounds/` and played by the backend. Turn them off in
+Settings > Appearance.
+
+While these are tried out, a development run (`pnpm tauri dev`) starts with at least 999,999
+shards and gems (`src/lib/testing.ts`; delete it with its use in `App.tsx` when done). A
+built app doesn't.

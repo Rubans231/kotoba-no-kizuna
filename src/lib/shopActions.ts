@@ -53,7 +53,7 @@ function give(instanceId: string, effect: Extract<ShopEffect, { kind: 'gift' | '
 }
 
 /** Does what the item does. Returns what happened, for the player. */
-async function apply(effect: ShopEffect, giftTo: string | null): Promise<string> {
+export async function apply(effect: ShopEffect, giftTo: string | null): Promise<string> {
   const store = useBoundStore.getState();
   switch (effect.kind) {
     case 'gift':

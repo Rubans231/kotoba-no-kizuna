@@ -26,7 +26,7 @@ function rollRarity(banner: BannerDefinition, pityCounter: number): Rarity {
   return 3; // fallback, should be unreachable if rates sum to 1
 }
 
-function pickCharacterOfRarity(
+export function pickCharacterOfRarity(
   roster: Record<string, CompanionPersona>,
   rarity: Rarity,
 ): CompanionPersona {

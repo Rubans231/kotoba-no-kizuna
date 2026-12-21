@@ -1,176 +1,254 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { Dices, Sparkles } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
-import { COMPANIONS } from '../../../data/companions';
-import { STANDARD_BANNER } from '../../../data/gachaBanner';
-import { pullMany, DUPLICATE_REFUND_RATE } from '../../../lib/gacha';
-import type { PullResult } from '../../../lib/gacha';
-import { upsertCompanion, saveProfile } from '../../../lib/db';
-import { defaultRelationshipStats } from '../../../lib/relationship';
-import { unlockEarnedAbilities } from '../../../lib/abilityUnlocks';
+import { daysLeft, calendarFrom, eventOn } from '../../../data/calendar';
+import type { SeasonEvent } from '../../../data/calendar';
+import { afterRoll, GENEROUS_AT, HARD_PITY, newBoard, ROLL_COST, roll, usable } from '../../../lib/board';
+import type { BoardState } from '../../../lib/board';
+import { changeSettings } from '../../../lib/settings';
+import { isRandomRosterFull, RANDOM_BANNER_CONFIG } from '../../../lib/randomBanner';
+import { claimReward } from '../../../lib/summon/claim';
+import type { Claimed } from '../../../lib/summon/claim';
+import { eventItem, rewardGlyph, rewardLabel, rewardRarity } from '../../../lib/summon/rewards';
+import type { Reward } from '../../../lib/summon/rewards';
+import { rollSeasonal, SEASONAL_COST, SEASONAL_HARD_PITY, SEASONAL_RATES } from '../../../lib/summon/seasonal';
+import type { BoardMove, SummonKind, SummonOutcome } from '../../../lib/summon/slides';
+import { useBannerArt } from '../../../lib/useBannerArt';
+import { RandomBannerScreen } from '../../randomBanner/components/RandomBannerScreen';
 import { SplashArt } from '../../art/components/SplashArt';
+import { BoardView } from '../../summon/BoardView';
+import { SummonAnimation } from '../../summon/SummonAnimation';
+import '../../summon/summon.css';
+import './gacha.css';
 
-const RARITY_COLOR: Record<number, string> = {
-  3: '#8ab4f8',
-  4: '#d19cff',
-  5: 'var(--gold)',
-};
+type Tab = 'standard' | 'seasonal' | 'random';
 
-export function GachaScreen() {
+interface Playing {
+  kind: SummonKind;
+  outcome: SummonOutcome;
+  ready: Promise<unknown>;
+  board?: { tiles: Reward[]; move: BoardMove; generous: boolean };
+  done: () => void;
+}
+
+const RARITY_COLOR: Record<number, string> = { 3: '#8ab4f8', 4: '#d19cff', 5: 'var(--gold)' };
+
+const outcomeOf = (reward: Reward): SummonOutcome => ({ rarity: rewardRarity(reward), glyph: rewardGlyph(reward), message: `${rewardGlyph(reward)} ${rewardLabel(reward)}` });
+
+function ResultCard({ result }: { result: Claimed }) {
+  return (
+    <section className="gacha__result" style={{ borderColor: result.rarity ? RARITY_COLOR[result.rarity] : undefined }} aria-live="polite">
+      {result.characterId ? <SplashArt characterId={result.characterId} width={150} /> : <div className="gacha__result-glyph" aria-hidden>{result.glyph}</div>}
+      <div>
+        {result.rarity && <div style={{ color: RARITY_COLOR[result.rarity] }}>{'★'.repeat(result.rarity)}</div>}
+        <strong>{result.title}</strong>
+        <p className="muted">{result.detail}</p>
+      </div>
+    </section>
+  );
+}
+
+function Pity({ now, of, generousAt }: { now: number; of: number; generousAt?: number }) {
+  return (
+    <div className="gacha__pity" title={`${now} of ${of} rolls without a five-star`}>
+      <span className="gacha__pity-bar"><i style={{ width: `${Math.min(100, (now / of) * 100)}%` }} />{generousAt ? <b style={{ left: `${(generousAt / of) * 100}%` }} /> : null}</span>
+      <small>{now}/{of} to a guaranteed ★5</small>
+    </div>
+  );
+}
+
+function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 'done'>) => Promise<void>; setResult: (r: Claimed | null) => void; setError: (e: string | null) => void }) {
   const profile = useBoundStore((s) => s.profile);
-  const companions = useBoundStore((s) => s.companions);
+  const summon = useBoundStore((s) => s.settings.summon);
   const spendGems = useBoundStore((s) => s.spendGems);
   const addGems = useBoundStore((s) => s.addGems);
-  const addShards = useBoundStore((s) => s.addShards);
-  const setPityCounter = useBoundStore((s) => s.setPityCounter);
-  const setCompanions = useBoundStore((s) => s.setCompanions);
-  const setActiveCompanion = useBoundStore((s) => s.setActiveCompanion);
-  const setActiveTab = useBoundStore((s) => s.setActiveTab);
+  const [busy, setBusy] = useState(false);
+  const board: BoardState | null = usable(summon.board) ? summon.board : null;
 
-  const [lastResults, setLastResults] = useState<PullResult[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The board is kept: made once, then only changed by rolling.
+  useEffect(() => {
+    if (!board) changeSettings({ summon: { ...useBoundStore.getState().settings.summon, board: newBoard() } });
+  }, [board]);
+  if (!board) return null;
 
-  const ownedCharacterIds = new Set(Object.values(companions).map((c) => c.characterId));
-
-  const runPulls = (count: number) => {
+  const rollDice = async () => {
+    if (busy || !profile) return;
     setError(null);
-    if (!profile) return;
-
-    const cost = STANDARD_BANNER.costPerPull * count;
-    const spent = spendGems(cost);
-    if (!spent) {
-      setError(`Not enough gems - need ${cost}, have ${profile.gems}.`);
-      return;
+    const free = board.freeRolls > 0;
+    if (!free && !spendGems(ROLL_COST)) return setError(`Not enough gems: a roll costs ${ROLL_COST}, you have ${profile.gems}.`);
+    setBusy(true);
+    const rolled = roll(board);
+    const paid: BoardState = free ? { ...board, freeRolls: board.freeRolls - 1 } : board;
+    // Kept at once: closing the app during the animation loses nothing.
+    changeSettings({ summon: { ...useBoundStore.getState().settings.summon, board: afterRoll(paid, rolled) } });
+    const claimed = claimReward(rolled.reward);
+    claimed.catch(() => {});
+    setResult(null);
+    await play({ kind: 'board', outcome: outcomeOf(rolled.reward), ready: claimed, board: { tiles: rolled.tiles, move: { from: board.position, die: rolled.die, to: rolled.to }, generous: board.generous } });
+    try {
+      setResult(await claimed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      if (!free) addGems(ROLL_COST);
     }
-
-    const { results, finalPityCounter } = pullMany(
-      STANDARD_BANNER,
-      COMPANIONS,
-      profile.pityCounter,
-      ownedCharacterIds,
-      count,
-    );
-    setPityCounter(finalPityCounter);
-    setLastResults(results);
-
-    let refund = 0;
-    const newInstances = Object.values(useBoundStore.getState().companions);
-
-    for (const result of results) {
-      if (result.isDuplicate) {
-        refund += Math.round(STANDARD_BANNER.costPerPull * DUPLICATE_REFUND_RATE);
-      } else {
-        const instance = {
-          instanceId: `inst_${result.characterId}`,
-          characterId: result.characterId,
-          affectionLevel: 1,
-          affectionXp: 0,
-          relationshipStats: defaultRelationshipStats(),
-          currentOutfitId: 'default',
-          isFavorite: false,
-          unlockedVoiceLines: [],
-          updatedAt: new Date().toISOString(),
-        };
-        newInstances.push(instance);
-        void upsertCompanion(instance);
-      }
-    }
-
-    if (refund > 0) addGems(refund);
-    addShards(results.reduce((sum, result) => sum + result.shards, 0));
-    setCompanions(newInstances);
-
-    const { profile: updated } = useBoundStore.getState();
-    if (updated) void saveProfile(updated);
-    unlockEarnedAbilities();
+    setBusy(false);
   };
 
   return (
-    <div style={{ maxWidth: 560, margin: '0 auto', padding: 24, textAlign: 'center' }}>
-      <h2 style={{ marginTop: 0 }}>{STANDARD_BANNER.title}</h2>
-      <div style={{ color: 'var(--gold)', marginBottom: 16 }}>{profile?.gems ?? 0} gems</div>
-      <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 20 }}>
-        {Math.round(STANDARD_BANNER.rates[5] * 100)}% five-star &middot;{' '}
-        {Math.round(STANDARD_BANNER.rates[4] * 100)}% four-star &middot;{' '}
-        {Math.round(STANDARD_BANNER.rates[3] * 100)}% three-star &middot; pity at{' '}
-        {STANDARD_BANNER.hardPityAt} pulls
-        {profile ? ` (${profile.pityCounter}/${STANDARD_BANNER.hardPityAt} since last 5-star)` : ''}
-      </div>
+    <div className="gacha__standard">
+      <BoardView
+        tiles={board.tiles}
+        position={board.position}
+        generous={board.generous}
+        center={
+          <div className="gacha__center">
+            <h3>{board.generous ? 'A generous board' : 'The board'}</h3>
+            <p className="muted">
+              {board.generous
+                ? `Rolling for a while without a five-star made the board kinder: more companions, bigger prizes. A five-star is within reach by roll ${HARD_PITY}.`
+                : `Roll the dice and walk the board. Every tile is a prize. After ${GENEROUS_AT} rolls without a five-star the board turns generous.`}
+            </p>
+            <Pity now={board.pity} of={HARD_PITY} generousAt={GENEROUS_AT} />
+            <button className="btn btn--primary gacha__roll" disabled={busy} onClick={() => void rollDice()}>
+              <Dices size={16} /> {board.freeRolls > 0 ? `Free roll (${board.freeRolls})` : `Roll the dice (${ROLL_COST} gems)`}
+            </button>
+          </div>
+        }
+      />
+    </div>
+  );
+}
 
-      <div style={{ color: '#8ab4f8', fontSize: 13, marginTop: -12, marginBottom: 20 }}>
-        Every pull also gives shards: {STANDARD_BANNER.shardRewards[3]} for a three-star,{' '}
-        {STANDARD_BANNER.shardRewards[4]} for a four-star, {STANDARD_BANNER.shardRewards[5]} for a five-star
-      </div>
+function SeasonalPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 'done'>) => Promise<void>; setResult: (r: Claimed | null) => void; setError: (e: string | null) => void }) {
+  const profile = useBoundStore((s) => s.profile);
+  const summon = useBoundStore((s) => s.settings.summon);
+  const companions = useBoundStore((s) => s.companions);
+  const generated = useBoundStore((s) => s.proceduralCharacters);
+  const spendGems = useBoundStore((s) => s.spendGems);
+  const addGems = useBoundStore((s) => s.addGems);
+  const now = new Date();
+  const current = eventOn(now);
+  const [viewing, setViewing] = useState<SeasonEvent>(current);
+  const [busy, setBusy] = useState(false);
+  const art = useBannerArt(viewing.id);
+  const isNow = viewing.id === current.id;
+  const gift = eventItem(viewing);
+  const style = { '--c1': viewing.colors[0], '--c2': viewing.colors[1], backgroundImage: art ? `linear-gradient(90deg, rgba(8,8,16,0.85), rgba(8,8,16,0.25)), url(${art})` : undefined } as CSSProperties;
 
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 24 }}>
-        <button
-          onClick={() => runPulls(1)}
-          style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: 'var(--accent-strong)', color: '#fff', cursor: 'pointer' }}
-        >
-          Summon x1 ({STANDARD_BANNER.costPerPull})
-        </button>
-        <button
-          onClick={() => runPulls(10)}
-          style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: 'var(--accent-strong)', color: '#fff', cursor: 'pointer' }}
-        >
-          Summon x10 ({STANDARD_BANNER.costPerPull * 10})
-        </button>
-      </div>
+  const pull = async () => {
+    if (busy || !profile) return;
+    setError(null);
+    if (isRandomRosterFull(companions, generated)) return setError(`Your generated roster is full (${RANDOM_BANNER_CONFIG.rosterCap}). Discard or wager one in the Random banner to make room.`);
+    if (!spendGems(SEASONAL_COST)) return setError(`Not enough gems: a pull costs ${SEASONAL_COST}, you have ${profile.gems}.`);
+    setBusy(true);
+    const { reward, nextPity } = rollSeasonal(summon.seasonalPity, current);
+    const claimed = claimReward(reward, current);
+    claimed.catch(() => {});
+    setResult(null);
+    await play({ kind: 'lights', outcome: outcomeOf(reward), ready: claimed });
+    try {
+      setResult(await claimed);
+      changeSettings({ summon: { ...useBoundStore.getState().settings.summon, seasonalPity: nextPity } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      addGems(SEASONAL_COST);
+    }
+    setBusy(false);
+  };
 
-      {error && <div style={{ color: 'var(--danger)', marginBottom: 16 }}>{error}</div>}
-
-      {lastResults && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
-          {lastResults.map((r, i) => {
-            const persona = COMPANIONS[r.characterId];
-            return (
-              <div
-                key={`${r.characterId}-${i}`}
-                style={{
-                  width: 150,
-                  padding: 12,
-                  borderRadius: 10,
-                  background: 'var(--surface)',
-                  border: `1px solid ${RARITY_COLOR[r.rarity] ?? 'var(--border)'}`,
-                }}
-              >
-                <div style={{ color: RARITY_COLOR[r.rarity] ?? '#fff', fontSize: 12, marginBottom: 4 }}>
-                  {'★'.repeat(r.rarity)}
-                </div>
-                <SplashArt characterId={r.characterId} width={124} />
-                <div style={{ fontWeight: 'bold' }}>{persona.displayName}</div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{persona.specialty}</div>
-                <div style={{ fontSize: 11, color: '#8ab4f8', marginTop: 4 }}>+{r.shards} shards</div>
-                {r.isDuplicate && (
-                  <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 4 }}>
-                    Dupe (+{Math.round(STANDARD_BANNER.costPerPull * DUPLICATE_REFUND_RATE)}g)
-                  </div>
-                )}
-                {!r.isDuplicate && (
-                  <button
-                    onClick={() => {
-                      setActiveCompanion(`inst_${r.characterId}`);
-                      setActiveTab('chat');
-                    }}
-                    style={{
-                      marginTop: 6,
-                      width: '100%',
-                      padding: '4px 0',
-                      borderRadius: 6,
-                      border: 'none',
-                      background: 'var(--accent-strong)',
-                      color: '#fff',
-                      fontSize: 11,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Chat now
-                  </button>
-                )}
-              </div>
-            );
-          })}
+  return (
+    <div className="gacha__seasonal">
+      <section className="gacha__hero" style={style}>
+        <div className="gacha__hero-text">
+          <span className="gacha__badge">{isNow ? `${daysLeft(now)} days left` : 'Coming in the calendar'}</span>
+          <h3>{viewing.name}</h3>
+          <p>{viewing.tagline}</p>
+          <p className="muted">
+            Companions made for this event wear: {viewing.outfit}.
+          </p>
+          <div className="gacha__rates">
+            <span style={{ color: RARITY_COLOR[5] }}>★5 {Math.round(SEASONAL_RATES[5] * 100)}%</span>
+            <span style={{ color: RARITY_COLOR[4] }}>★4 {Math.round(SEASONAL_RATES[4] * 100)}%</span>
+            <span style={{ color: RARITY_COLOR[3] }}>★3 {Math.round(SEASONAL_RATES[3] * 100)}%</span>
+            <span>Items 55%</span>
+          </div>
+          <div className="gacha__gift">
+            🎁 <strong>{gift.name}</strong> <span className="muted">{gift.description} Only on this banner.</span>
+          </div>
         </div>
-      )}
+        <div className="gacha__hero-action">
+          <Pity now={summon.seasonalPity} of={SEASONAL_HARD_PITY} />
+          <button className="btn btn--primary gacha__roll" disabled={busy || !isNow} onClick={() => void pull()}>
+            <Sparkles size={16} /> {isNow ? `Summon (${SEASONAL_COST} gems)` : 'Not open yet'}
+          </button>
+          <small className="muted">One at a time: each companion is made for you, which can take a minute.</small>
+        </div>
+      </section>
+      <div className="gacha__calendar" role="listbox" aria-label="The year's banners">
+        {calendarFrom(now).map((event) => (
+          <button
+            key={event.id}
+            role="option"
+            aria-selected={event.id === viewing.id}
+            className={`gacha__event ${event.id === viewing.id ? 'gacha__event--on' : ''}`}
+            style={{ '--c1': event.colors[0], '--c2': event.colors[1] } as CSSProperties}
+            onClick={() => setViewing(event)}
+          >
+            <strong>{event.name}</strong>
+            <small>{event.id === current.id ? 'On now' : `from ${new Date(2000, event.start[0] - 1, event.start[1]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function GachaScreen() {
+  const profile = useBoundStore((s) => s.profile);
+  const [tab, setTab] = useState<Tab>('standard');
+  const [playing, setPlaying] = useState<Playing | null>(null);
+  const [result, setResult] = useState<Claimed | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const current = eventOn(new Date());
+  const art = useBannerArt(current.id);
+
+  const play = (p: Omit<Playing, 'done'>) =>
+    new Promise<void>((resolve) => setPlaying({ ...p, done: resolve })).then(() => setPlaying(null));
+
+  const tabs: { id: Tab; title: string; sub: string; style?: CSSProperties }[] = [
+    { id: 'standard', title: 'Standard Summon', sub: 'A board game. Roll the dice.' },
+    { id: 'random', title: 'Random banner', sub: 'A roulette. Spend shards.' },
+    {
+      id: 'seasonal',
+      title: current.name,
+      sub: `Seasonal, ${daysLeft(new Date())} days left`,
+      style: { '--c1': current.colors[0], '--c2': current.colors[1], backgroundImage: art ? `linear-gradient(90deg, rgba(8,8,16,0.8), rgba(8,8,16,0.3)), url(${art})` : undefined } as CSSProperties,
+    },
+  ];
+
+  return (
+    <div className="gacha">
+      <header className="gacha__top">
+        <h2>Summon</h2>
+        <span className="gacha__money">💎 {profile?.gems ?? 0} <span className="muted">gems</span> · 🔹 {profile?.shards ?? 0} <span className="muted">shards</span></span>
+      </header>
+      <div className="gacha__tabs" role="tablist" aria-label="Banner">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`gacha__tab gacha__tab--${t.id} ${tab === t.id ? 'gacha__tab--on' : ''}`} style={t.style} onClick={() => { setTab(t.id); setResult(null); setError(null); }}>
+            <strong>{t.title}</strong>
+            <small>{t.sub}</small>
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="error-text">{error}</p>}
+      {tab === 'standard' && <StandardPanel play={play} setResult={setResult} setError={setError} />}
+      {tab === 'seasonal' && <SeasonalPanel play={play} setResult={setResult} setError={setError} />}
+      {tab === 'random' && <RandomBannerScreen />}
+      {result && tab !== 'random' && <ResultCard result={result} />}
+
+      {playing && <SummonAnimation kind={playing.kind} outcome={playing.outcome} ready={playing.ready} board={playing.board} onDone={playing.done} />}
     </div>
   );
 }
