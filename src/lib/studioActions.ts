@@ -10,6 +10,7 @@ import { resolvePersona } from './personaResolver';
 import { referenceWorkflow, renderImage } from './renderImage';
 import { getStudioState, lookOf, newTriggerWord, patchStudioState, withoutLora } from './studioState';
 import { processStudio } from './studioQueue';
+import { MIN_EMOTIONS } from './emotionSet';
 import { DESIGN_POSE, MIN_TRAINING_IMAGES, poseOf, VIEW_POSES } from './trainingSet';
 
 /** What the player does to a character in the Studio tab. */
@@ -172,7 +173,8 @@ export function stopDrawingSet(characterId: string): void {
 
 export function approveSet(characterId: string): void {
   const { state } = load(characterId);
-  if (state.trainingSetPaths.length < MIN_TRAINING_IMAGES) return;
+  const minimum = useBoundStore.getState().settings.loraEnabled ? MIN_TRAINING_IMAGES : MIN_EMOTIONS;
+  if (state.trainingSetPaths.length < minimum) return;
   patchStudioState(characterId, { stage: 'ready', errorMessage: null });
   markArtOutdated(characterId);
   queueMissingArt(characterId, { urgent: true });

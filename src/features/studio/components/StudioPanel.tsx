@@ -1,9 +1,13 @@
+import { useState } from 'react';
+import { changeSettings } from '../../../lib/settings';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { artSrc } from '../../../lib/artUrl';
 import { hasBuiltInArt } from '../../../data/companionArt';
 import { resolvePersona, usePersona } from '../../../lib/personaResolver';
 import { approveDesign, editDesign, reopenSet, retryStudio, stopDrawingSet } from '../../../lib/studioActions';
 import { lookOf, referenceImages } from '../../../lib/studioState';
+import { EMOTIONS, MIN_EMOTIONS } from '../../../lib/emotionSet';
+import { ImagePreview } from './ImagePreview';
 import { MIN_TRAINING_IMAGES, TRAINING_SET_SIZE } from '../../../lib/trainingSet';
 import { needsReview } from '../../../core/types/studio';
 import type { StudioState } from '../../../core/types/studio';
@@ -26,6 +30,9 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
   const { characterId, stage } = state;
   const job = useBoundStore((s) => s.studioJobs[characterId]);
   const loraEnabled = useBoundStore((s) => s.settings.loraEnabled);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [always, setAlways] = useState(false);
+  const [warn, setWarn] = useState(false);
   const busy = Boolean(job?.label);
   const jobStatus = (
     <>
@@ -63,11 +70,50 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
             {lookOf(persona, state).prompt}
           </p>
           <div className="row" style={{ marginBottom: 8 }}>
-            <button className="btn btn--primary" disabled={busy} onClick={() => approveDesign(characterId)}>
-              Yes, draw her training images
+            <button
+              className="btn btn--primary"
+              disabled={busy}
+              onClick={() => {
+                if (always) setWarn(true);
+                else approveDesign(characterId);
+              }}
+            >
+              {loraEnabled ? 'Yes, draw her training images' : 'Yes, draw her emotions'}
             </button>
           </div>
+          <label className="row" style={{ cursor: 'pointer', marginBottom: 8 }}>
+            <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />
+            Do this for every character from now on, without asking
+          </label>
           <StartOverButtons characterId={characterId} disabled={busy} confirm={false} />
+          {warn && (
+            <div className="modal" role="dialog" aria-label="Automatic characters" onClick={() => setWarn(false)}>
+              <div className="modal__body card" onClick={(e) => e.stopPropagation()}>
+                <h3>Create characters automatically?</h3>
+                <p style={{ margin: '8px 0' }}>
+                  From now on every new character is approved as soon as she is drawn, with no chance to look first.
+                </p>
+                <p className="muted" style={{ marginBottom: 12 }}>
+                  To go back to checking each one: Settings, then Character art, then turn off &ldquo;Create characters automatically&rdquo;.
+                </p>
+                <div className="row">
+                  <button
+                    className="btn btn--primary"
+                    onClick={() => {
+                      void changeSettings({ autoStudio: true });
+                      setWarn(false);
+                      approveDesign(characterId);
+                    }}
+                  >
+                    Turn it on
+                  </button>
+                  <button className="btn" onClick={() => setWarn(false)}>
+                    Not now
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </ImageEditor>
       )}
 
@@ -75,11 +121,11 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
         <>
           <div className="row">
             <span>
-              {state.trainingSetPaths.length} of {TRAINING_SET_SIZE} drawn. You can review them when they are done.
+              {state.trainingSetPaths.length} of {loraEnabled ? TRAINING_SET_SIZE : EMOTIONS.length} drawn. You can review them when they are done.
             </span>
             <button
               className="btn btn--small"
-              disabled={state.trainingSetPaths.length < MIN_TRAINING_IMAGES}
+              disabled={state.trainingSetPaths.length < (loraEnabled ? MIN_TRAINING_IMAGES : MIN_EMOTIONS)}
               onClick={() => stopDrawingSet(characterId)}
             >
               Stop here and review
@@ -106,7 +152,9 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
           <div className="image-grid" style={{ marginBottom: 16 }}>
             {referenceImages(state).map((path) => (
               <div key={path} className="image-tile">
-                <img src={artSrc(path) ?? ''} alt="" draggable={false} />
+                <button className="image-tile__open" onClick={() => setPreview(path)}>
+                  <img src={artSrc(path) ?? ''} alt="" draggable={false} />
+                </button>
               </div>
             ))}
           </div>
@@ -119,6 +167,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
           {jobStatus}
         </div>
       )}
+      {preview && <ImagePreview path={preview} onClose={() => setPreview(null)} />}
     </>
   );
 }

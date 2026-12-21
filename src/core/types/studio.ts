@@ -8,6 +8,8 @@
  */
 export type StudioStage = 'design' | 'design_review' | 'training_set' | 'set_review' | 'ready';
 
+import type { Expression } from './expression';
+
 export type Framing = 'close_up' | 'upper_body' | 'full_body';
 
 export interface TrainingImage {
@@ -15,6 +17,8 @@ export interface TrainingImage {
   framing: Framing;
   /** The pose it was drawn with. Missing on images made before poses were saved. */
   pose?: string;
+  /** Without a LoRA: the one image of the face she makes, in a pose of its own. */
+  expression?: Expression;
 }
 
 export interface StudioState {

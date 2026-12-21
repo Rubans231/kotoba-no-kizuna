@@ -108,7 +108,7 @@ pub fn store_sprite(bytes: &[u8], dir: &Path) -> Result<PathBuf, String> {
 pub async fn find_face(sprite: &Path, work_dir: &Path) -> Result<Option<FaceBox>, String> {
     let original = load(sprite)?;
     let flat = write(&image::DynamicImage::ImageRgb8(flatten(&original)), work_dir, "flat_")?;
-    let found = comfyui::generate_image("face_mask", "", "", &[], Some(&flat.to_string_lossy()), None, None, None, None, &work_dir.to_string_lossy(), Urgency::Background).await;
+    let found = comfyui::generate_image("face_mask", "", "", &[], Some(&flat.to_string_lossy()), None, None, None, None, None, &work_dir.to_string_lossy(), Urgency::Background).await;
     let _ = std::fs::remove_file(&flat);
     let mask_path = PathBuf::from(found?);
     let mask = image::open(&mask_path).map_err(|e| format!("Couldn't read the face mask: {e}"))?.to_luma8();
@@ -147,6 +147,7 @@ pub async fn draw_frame(frame: Frame<'_>, work_dir: &Path, out_dir: &Path) -> Re
         frame.lora,
         None,
         Some(frame.denoise),
+        None,
         &work_dir.to_string_lossy(),
         Urgency::Background,
     )

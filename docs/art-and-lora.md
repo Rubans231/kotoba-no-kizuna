@@ -49,8 +49,8 @@ Where you decide how a companion looks. A dot on the tab means someone is waitin
 |---|---|
 | `design` | Her first picture is drawn |
 | `design_review` | **You** approve it, change it, or start over |
-| `training_set` | Front and back views and 24 images are drawn: 40% close-up, 40% upper body, 20% full body |
-| `set_review` | **You** approve the images, change or discard some, or start over |
+| `training_set` | **LoRA off (default):** one picture for each emotion (happy, sad, surprised, thinking, embarrassed, annoyed), each in a pose of its own. **LoRA on:** front and back views and 24 images, 40% close-up, 40% upper body, 20% full body |
+| `set_review` | **You** approve the images, change or discard some, or start over. Click a picture for a bigger look |
 | `ready` | They are used as references for all her art |
 
 To change a picture, paint over a part, type what should change, or both:
@@ -66,6 +66,26 @@ model server rewrites the description; without it, the text is put in front.
 
 To start over, **Random new look** has the model server invent different hair, clothes and
 colours, and **Same look, new picture** draws the same description again.
+
+**Emotions.** Without a LoRA there is nothing to train, so only what the chat needs is drawn.
+The language model server writes a pose and a prop action for each emotion from her look
+(Aoi's book slips from her hand when she is embarrassed; she pouts and looks away when she
+is angry), once per character; without it, generic poses are used (`src/lib/emotionSet.ts`).
+Each picture also has its own camera angle, chosen to fit the feeling: three-quarter when
+happy, in profile when sad, from below when surprised, from behind looking back over her
+shoulder when embarrassed, looking away in profile when annoyed (`ANGLES` in
+`src/lib/emotionSet.ts`; the model's own angle is kept if it names one). Her design faces the
+viewer, so the reference is weaker the further the camera turns (0.55 front, 0.45
+three-quarter, 0.38 side, 0.32 back); with LoRA on, the training poses get the same
+treatment. A picture from behind has no face to find, so it has no lip-sync frames. The approved pictures become her chat frames for those emotions; only
+the mouth is drawn over them for lip-sync. Neutral stays her design.
+
+**Automatic.** *Settings > Character art > Create characters automatically* (off by default)
+approves designs and sets without asking. The design review has a checkbox that turns it on,
+after a popup that says where to turn it off again.
+
+While the Studio is drawing and you are on another tab, a small card in the top right shows
+the progress; click it to go to the Studio.
 
 In `set_review`, select images to discard them together, then draw replacements or approve
 what is left (at least 4). A finished companion can be reopened at any time. Her sprite and

@@ -21,6 +21,8 @@ export interface RenderRequest {
   lora?: { name: string; weight: number } | null;
   size?: { width: number; height: number };
   cutout?: boolean;
+  /** 0 to 1.5, how strongly the references decide the pose and props too. Lower: the prompt can change them. */
+  referenceStrength?: number;
   /** Nobody is waiting for it: it leaves the graphics card to a conversation that is going on. */
   background?: boolean;
 }
@@ -43,6 +45,7 @@ export async function renderImage(request: RenderRequest): Promise<string> {
     width: request.size?.width ?? null,
     height: request.size?.height ?? null,
     cutout: request.cutout ?? false,
+    referenceStrength: request.referenceStrength ?? null,
     background: request.background ?? false,
   });
   const image = {

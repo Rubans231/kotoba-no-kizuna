@@ -458,6 +458,7 @@ async fn generate_character_image(
     width: Option<u32>,
     height: Option<u32>,
     cutout: Option<bool>,
+    reference_strength: Option<f32>,
     background: bool,
 ) -> Result<String, String> {
     let app_data_dir = app_handle
@@ -492,6 +493,7 @@ async fn generate_character_image(
         lora,
         size,
         None,
+        reference_strength,
         &output_dir.to_string_lossy(),
         if background { engines::Urgency::Background } else { engines::Urgency::Now },
     )

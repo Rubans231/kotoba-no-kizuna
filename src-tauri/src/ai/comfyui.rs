@@ -487,6 +487,17 @@ pub struct LoraInjection<'a> {
     pub weight: f32,
 }
 
+/// How strongly the reference images decide the picture: the pose and props too, not only who she is.
+/// Lower lets the prompt change the pose. Applies to every IP-Adapter node.
+fn set_reference_strength(workflow: &mut Value, strength: f32) {
+    let Some(nodes) = workflow.as_object_mut() else { return };
+    for node in nodes.values_mut() {
+        if node["class_type"] == "AnimaIPAdapterApply" {
+            node["inputs"]["strength"] = json!((strength.clamp(0.0, 1.5) * 100.0).round() / 100.0);
+        }
+    }
+}
+
 /// Generates one image using the named workflow config (see comfyui/configs/
 /// and comfyui/README.md for what exists). Returns the local file path of
 /// the saved PNG.
@@ -511,6 +522,7 @@ pub async fn generate_image(
     lora: Option<LoraInjection<'_>>,
     size: Option<(u32, u32)>,
     denoise: Option<f32>,
+    reference_strength: Option<f32>,
     output_dir: &str,
     urgency: Urgency,
 ) -> Result<String, String> {
@@ -571,6 +583,10 @@ pub async fn generate_image(
         if let Some(inputs) = workflow.get_mut(node_id).and_then(|n| n.get_mut("inputs")) {
             inputs["denoise"] = json!((denoise.clamp(0.0, 1.0) * 100.0).round() / 100.0);
         }
+    }
+
+    if let Some(strength) = reference_strength {
+        set_reference_strength(&mut workflow, strength);
     }
 
     sanitize_seed_nodes(&mut workflow);
@@ -766,12 +782,25 @@ mod tests {
         let kind = if references.is_empty() { "t2i_base" } else { "single_ipa" };
         let prompt = "1girl, solo, short brown hair, school uniform, upper body, standing, looking at viewer, \
                       simple background, green background, flat color";
-        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), None, &out, Urgency::Now)
+        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), None, None, &out, Urgency::Now)
             .await
             .unwrap();
         println!("rendered {image}");
         let sprite = format!("{image}.sprite.png");
         crate::ai::cutout::cut_out_character(Path::new(&image), Path::new(&sprite), &model_dir).unwrap();
         println!("cut out {sprite}");
+    }
+
+    #[test]
+    fn sets_how_strongly_the_references_decide() {
+        let mut workflow = json!({
+            "1": { "class_type": "AnimaIPAdapterApply", "inputs": { "strength": 0.75 } },
+            "2": { "class_type": "KSampler", "inputs": { "strength": 1.0 } },
+            "3": { "class_type": "AnimaIPAdapterApply", "inputs": { "strength": 0.75 } },
+        });
+        set_reference_strength(&mut workflow, 0.5);
+        assert_eq!(workflow["1"]["inputs"]["strength"], 0.5);
+        assert_eq!(workflow["3"]["inputs"]["strength"], 0.5);
+        assert_eq!(workflow["2"]["inputs"]["strength"], 1.0);
     }
 }
