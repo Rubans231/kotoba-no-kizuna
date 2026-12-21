@@ -8,12 +8,16 @@ import { ChatViewOptions, NetworkOptions } from './ChatSettings';
 import { EngineOptions } from './EngineSettings';
 import { ModelOptions } from './ModelSettings';
 import { Toggle } from './Toggle';
+import { AppearanceSettings } from './AppearanceSettings';
+import { LayoutSettings } from './LayoutSettings';
+import { KeySettings } from './KeySettings';
 import { TrainingControls } from './TrainingControls';
 import { VoiceOptions } from './VoiceSettings';
 import '../../../panels.css';
 
 function CharacterArtSettings() {
   const loraEnabled = useBoundStore((s) => s.settings.loraEnabled);
+  const autoStudio = useBoundStore((s) => s.settings.autoStudio);
   return (
     <section className="card">
       <h3>Character art</h3>
@@ -25,6 +29,12 @@ function CharacterArtSettings() {
         Only for companions from the Random banner. Off: they are drawn from their reference images. On: each one also gets
         hours of training on the GPU, and is drawn from the result once it is done. Pausing, turning this off and closing the app all keep the progress.
       </p>
+      <Toggle
+        label="Create characters automatically"
+        hint="New characters are approved as soon as they are drawn: no design review, no image review. Off, you look at each one first. You can still redo any of them afterwards in the Studio tab."
+        checked={autoStudio}
+        onChange={(checked) => changeSettings({ autoStudio: checked })}
+      />
       <TrainingControls />
     </section>
   );
@@ -96,10 +106,11 @@ function ResetProgress() {
   );
 }
 
-const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Models', 'Engines', 'App'] as const;
+const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Models', 'Engines', 'Appearance', 'Layout', 'Keys', 'App'] as const;
 
 export function SettingsPanel() {
-  const [section, setSection] = useState<(typeof SECTIONS)[number]>('Study');
+  const section = useBoundStore((s) => s.settingsSection) as (typeof SECTIONS)[number];
+  const setSection = useBoundStore((s) => s.setSettingsSection);
   return (
     <div className="panel panel--narrow">
       <h2>Settings</h2>
@@ -118,6 +129,9 @@ export function SettingsPanel() {
       {section === 'Companions' && <CharacterArtSettings />}
       {section === 'Models' && <ModelOptions />}
       {section === 'Engines' && <EngineOptions />}
+      {section === 'Appearance' && <AppearanceSettings />}
+      {section === 'Layout' && <LayoutSettings />}
+      {section === 'Keys' && <KeySettings />}
       {section === 'App' && (
         <>
           <GeneralSettings />
