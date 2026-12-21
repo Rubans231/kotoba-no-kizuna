@@ -21,11 +21,34 @@ import type { GenerationTask, Producer } from './queue';
  *   frames:<id>:<expression>:<mouth>  each frame; neutral:closed is the sprite itself
  */
 
-export type Mouth = 'closed' | 'open';
+/** Closed, parted for the in-between of speech, and wide open. */
+export type Mouth = 'closed' | 'half' | 'open';
+export const MOUTHS: readonly Mouth[] = ['closed', 'half', 'open'];
 
-export const frameKey = (characterId: string, expression: Expression, mouth: Mouth) => `frames:${characterId}:${expression}:${mouth}`;
+/**
+ * Poses: only the default one is drawn. A drawn pose (arms up, a hand on her
+ * cheek) would be keyed `frames:<id>:<pose>:<expression>:<mouth>` and drawn
+ * from its own base; the sprite shows whichever it is told to (CharacterSprite `pose`).
+ */
+export type Pose = 'default' | (string & {});
+
+export const frameKey = (characterId: string, expression: Expression, mouth: Mouth, pose: Pose = 'default') =>
+  pose === 'default' ? `frames:${characterId}:${expression}:${mouth}` : `frames:${characterId}:${pose}:${expression}:${mouth}`;
 const baseKey = (characterId: string) => `frames:${characterId}:base`;
-const faceKey = (characterId: string) => `frames:${characterId}:face`;
+const faceKey = (characterId: string, expression?: Expression) =>
+  expression ? `frames:${characterId}:face:${expression}` : `frames:${characterId}:face`;
+
+/** The image the Studio drew of her with this emotion, in a pose of its own. */
+function posedImage(characterId: string, expression: Expression): string | null {
+  const set = useBoundStore.getState().studioStates[characterId]?.trainingSetPaths;
+  return set?.find((image) => image.expression === expression)?.path ?? null;
+}
+
+/** Where the face is in the picture of this emotion: her own, when she has one. */
+function faceOf(characterId: string, expression: Expression): unknown {
+  const own = asset(faceKey(characterId, expression));
+  return JSON.parse(own ?? asset(faceKey(characterId)) ?? 'null');
+}
 
 interface Sprite {
   characterId: string;
@@ -90,19 +113,32 @@ async function prepare(sprite: Sprite): Promise<void> {
   await recordAsset(baseKey(sprite.characterId), JSON.stringify({ source: sprite.source, path }));
 }
 
+const MOUTH_TAGS: Record<Mouth, string> = { closed: 'closed mouth', half: 'slightly open mouth, parted lips', open: 'open mouth, talking' };
+
+/** Her posed picture of this emotion becomes the frame itself: only her mouth is drawn over it. */
+async function adoptPosed(sprite: Sprite, expression: Expression, path: string): Promise<void> {
+  await waitToDraw();
+  const face = await invoke<unknown>('find_face', { spritePath: path });
+  await recordAsset(faceKey(sprite.characterId, expression), JSON.stringify(face));
+  // Mouths drawn over an older picture no longer fit.
+  await deleteGeneratedAssets(`frames:${sprite.characterId}:${expression}:`);
+  useBoundStore.getState().dropGeneratedAssets(`frames:${sprite.characterId}:${expression}:`);
+  await recordAsset(frameKey(sprite.characterId, expression, 'closed'), path);
+}
+
 async function draw(sprite: Sprite, expression: Expression, mouth: Mouth): Promise<void> {
   await waitToDraw();
-  const face = JSON.parse(asset(faceKey(sprite.characterId)) ?? 'null');
-  // The open mouth is drawn over the same face with the mouth closed.
-  const from = mouth === 'open' ? asset(frameKey(sprite.characterId, expression, 'closed')) : base(sprite.characterId)?.path;
-  if (!face || !from) throw new Error(`${sprite.name} has no ${mouth === 'open' ? `${expression} face` : 'sprite'} to draw from yet`);
+  const face = faceOf(sprite.characterId, expression);
+  // A mouth that is not closed is drawn over the same face with the mouth closed.
+  const from = mouth !== 'closed' ? asset(frameKey(sprite.characterId, expression, 'closed')) : base(sprite.characterId)?.path;
+  if (!face || !from) throw new Error(`${sprite.name} has no ${mouth !== 'closed' ? `${expression} face` : 'sprite'} to draw from yet`);
   const path = await invoke<string>('draw_expression_frame', {
     spritePath: from,
     face,
-    region: mouth === 'open' ? 'mouth' : 'face',
+    region: mouth !== 'closed' ? 'mouth' : 'face',
     // Low keeps her looks; the bigger changes of face need a little more.
-    denoise: mouth === 'open' ? 0.7 : expression === 'happy' ? 0.45 : 0.5,
-    positivePrompt: `${sprite.tags}, ${EXPRESSION_TAGS[expression]}, ${mouth === 'open' ? 'open mouth, talking' : 'closed mouth'}`,
+    denoise: mouth === 'open' ? 0.7 : mouth === 'half' ? 0.6 : expression === 'happy' ? 0.45 : 0.5,
+    positivePrompt: `${sprite.tags}, ${EXPRESSION_TAGS[expression]}, ${MOUTH_TAGS[mouth]}`,
     negativePrompt: `${BASE_NEGATIVE}, deformed face, extra eyes`,
     loraName: null,
     loraWeight: null,
@@ -118,10 +154,19 @@ function tasksFor(sprite: Sprite): GenerationTask[] {
   // No face was found: she keeps her one picture.
   else if (asset(faceKey(id)) === 'null') return [];
   for (const expression of sprite.expressions) {
-    for (const mouth of ['closed', 'open'] as const) {
+    const posed = sprite.characterId === HEADMASTER_VOICE ? null : posedImage(id, expression);
+    if (posed && expression !== 'neutral') {
+      if (asset(frameKey(id, expression, 'closed')) !== posed) {
+        tasks.push({ key: `${frameKey(id, expression, 'closed')}:${posed}`, label: `${sprite.name}: ${expression}, her own pose`, run: () => adoptPosed(sprite, expression, posed) });
+        continue;
+      }
+      if (asset(faceKey(id, expression)) === 'null') continue;
+    }
+    for (const mouth of MOUTHS) {
       if (expression === 'neutral' && mouth === 'closed') continue;
+      if (posed && expression !== 'neutral' && mouth === 'closed') continue;
       if (!fresh && asset(frameKey(id, expression, mouth))) continue;
-      tasks.push({ key: frameKey(id, expression, mouth), label: `${sprite.name}: ${expression}${mouth === 'open' ? ', talking' : ''}`, run: () => draw(sprite, expression, mouth) });
+      tasks.push({ key: frameKey(id, expression, mouth), label: `${sprite.name}: ${expression}${mouth === 'open' ? ', talking' : mouth === 'half' ? ', speaking' : ''}`, run: () => draw(sprite, expression, mouth) });
     }
   }
   return tasks;

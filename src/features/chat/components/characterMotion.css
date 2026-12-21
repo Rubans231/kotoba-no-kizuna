@@ -1,0 +1,96 @@
+/*
+ * The body of a sprite, moving. One pose per expression (src/lib/characterMotion.ts),
+ * a settle when the expression changes, a glance while idle, a bob while talking.
+ * --amp (0 to 1, from Settings > Appearance) scales every distance.
+ * The pose uses `transform`; the rest use `translate`, `scale` and `rotate`, so they add up.
+ */
+/*
+ * Each kind of movement is its own animation in the list below, so that one
+ * starting or ending never restarts another: the pose loops without a seam.
+ */
+.sprite {
+  transform-origin: 50% 100%;
+  --amp: 1;
+  --a-pose: none;
+  --a-settle: none;
+  --a-glance: none;
+  --a-talk: none;
+  animation: var(--a-pose), var(--a-settle), var(--a-glance), var(--a-talk);
+}
+
+.sprite--idle { --a-pose: pose-idle 4.8s ease-in-out infinite; }
+.sprite--perk { --a-pose: pose-perk 1.6s ease-in-out infinite; }
+.sprite--slump { --a-pose: pose-slump 5.5s ease-in-out infinite; }
+.sprite--recoil { --a-pose: pose-recoil 3.2s ease-out infinite; }
+.sprite--lean { --a-pose: pose-lean 4s ease-in-out infinite; }
+.sprite--shy { --a-pose: pose-shy 3.4s ease-in-out infinite; }
+.sprite--huff { --a-pose: pose-huff 2.6s ease-in-out infinite; }
+
+/* A new expression arrives with a small pop (on scale and translate, beside the pose's transform). */
+.sprite--settling { --a-settle: pose-settle 0.5s ease-out 1; }
+/* A turn of the head now and then, and back. */
+.sprite--glance { --a-glance: glance 1.1s ease-in-out 1; }
+.sprite--speaking { --a-talk: talk-bob 0.32s ease-in-out infinite; }
+.sprite--replied { --a-talk: talk-bounce 0.38s ease-in-out 4; }
+
+@keyframes pose-idle {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(calc(var(--amp) * -4px)) scale(calc(1 + var(--amp) * 0.006), calc(1 + var(--amp) * 0.012)); }
+}
+/* Happy: light on her feet. */
+@keyframes pose-perk {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(calc(var(--amp) * -9px)) rotate(calc(var(--amp) * -1deg)); }
+  75% { transform: translateY(calc(var(--amp) * -9px)) rotate(calc(var(--amp) * 1deg)); }
+  50% { transform: translateY(0) rotate(0deg); }
+}
+/* Sad: sinks, and breathes slowly. */
+@keyframes pose-slump {
+  0%, 100% { transform: translateY(calc(var(--amp) * 6px)) scale(calc(1 - var(--amp) * 0.02)) rotate(calc(var(--amp) * -0.8deg)); }
+  50% { transform: translateY(calc(var(--amp) * 9px)) scale(calc(1 - var(--amp) * 0.025)) rotate(calc(var(--amp) * -0.8deg)); }
+}
+/* Surprised: jolts back, then holds still, tense. */
+@keyframes pose-recoil {
+  0% { transform: translateY(0) scale(1); }
+  8% { transform: translateY(calc(var(--amp) * -16px)) scale(calc(1 + var(--amp) * 0.035)); }
+  25%, 100% { transform: translateY(calc(var(--amp) * -3px)) scale(calc(1 + var(--amp) * 0.012)); }
+}
+/* Thinking: tilts her head and leans to one side. */
+@keyframes pose-lean {
+  0%, 100% { transform: translateX(calc(var(--amp) * -8px)) rotate(calc(var(--amp) * -2.2deg)); }
+  50% { transform: translateX(calc(var(--amp) * -11px)) rotate(calc(var(--amp) * -3deg)) translateY(calc(var(--amp) * -2px)); }
+}
+/* Embarrassed: shrinks back and fidgets. */
+@keyframes pose-shy {
+  0%, 100% { transform: translateX(calc(var(--amp) * 4px)) scale(calc(1 - var(--amp) * 0.025)) rotate(calc(var(--amp) * 1.5deg)); }
+  50% { transform: translateX(calc(var(--amp) * -4px)) scale(calc(1 - var(--amp) * 0.025)) rotate(calc(var(--amp) * -1deg)); }
+}
+/* Annoyed: leans in, with a small shake. */
+@keyframes pose-huff {
+  0%, 100% { transform: scale(calc(1 + var(--amp) * 0.02)) translateX(0); }
+  20% { transform: scale(calc(1 + var(--amp) * 0.025)) translateX(calc(var(--amp) * -3px)); }
+  40% { transform: scale(calc(1 + var(--amp) * 0.025)) translateX(calc(var(--amp) * 3px)); }
+  60% { transform: scale(calc(1 + var(--amp) * 0.02)) translateX(0); }
+}
+@keyframes pose-settle {
+  0% { scale: calc(1 - var(--amp) * 0.03); translate: 0 calc(var(--amp) * 8px); }
+  60% { scale: calc(1 + var(--amp) * 0.02); translate: 0 calc(var(--amp) * -6px); }
+  100% { scale: 1; translate: 0 0; }
+}
+@keyframes glance {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  35%, 65% { rotate: calc(var(--amp) * 1.6deg); translate: calc(var(--amp) * -5px) 0; }
+}
+@keyframes talk-bob {
+  0%, 100% { translate: 0 0; scale: 1; }
+  50% { translate: 0 calc(var(--amp) * -3px); scale: calc(1 + var(--amp) * 0.004); }
+}
+@keyframes talk-bounce {
+  0%, 100% { translate: 0 0; scale: 1 1; }
+  50% { translate: 0 calc(var(--amp) * -12px); scale: calc(1 + var(--amp) * 0.01) calc(1 + var(--amp) * 0.02); }
+}
+
+html.reduce-motion .sprite,
+html[data-character-motion='off'] .sprite {
+  animation: none;
+}
