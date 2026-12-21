@@ -44,6 +44,19 @@ export async function deleteSubject(id: string): Promise<void> {
   await db.execute('DELETE FROM subjects WHERE id = ?', [id]);
 }
 
+/** One chat, by its exact id, with its explanations. */
+export async function deleteConversation(id: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM annotations WHERE message_id IN (SELECT id FROM chat_messages WHERE conversation_id = ?)', [id]);
+  await db.execute('DELETE FROM chat_messages WHERE conversation_id = ?', [id]);
+}
+
+/** Moves a whole chat to another id, e.g. to another companion. */
+export async function moveConversation(from: string, to: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('UPDATE chat_messages SET conversation_id = ? WHERE conversation_id = ?', [to, from]);
+}
+
 export async function loadMaterials(): Promise<Material[]> {
   const db = await getDb();
   const rows = await db.select<any[]>('SELECT * FROM subject_materials ORDER BY created_at', []);

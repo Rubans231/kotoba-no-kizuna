@@ -1,10 +1,10 @@
 import { useBoundStore } from '../store/useBoundStore';
 import { currentFindings, findingsForPrompt } from './learner/known';
-import { HEADMASTER_CONVERSATION } from '../core/types/chat';
 import type { ChatMessage, Proposal, Source } from '../core/types/chat';
 import { LANGUAGE_NAMES } from '../core/types/subject';
 import type { Subject } from '../core/types/subject';
 import { putMessage, textForModel } from './chatMessages';
+import { earlierTalk, isHeadmasterChat } from './headmasterChats';
 import { charsFor, newestThatFit, estimateTokens } from './harness/budget';
 import { runLoop, toolSchema } from './harness/loop';
 import type { ModelMessage, Tool } from './harness/loop';
@@ -32,6 +32,7 @@ export const HEADMASTER_NAME = 'Headmaster Kuze';
 const ANSWER_TOKENS = 700;
 const MAX_HISTORY_SHARE = 0.3;
 const NOTES_SHARE = 0.12;
+const EARLIER_SHARE = 0.06;
 
 function findSubject(name: unknown): Subject {
   const { subjects } = useBoundStore.getState();
@@ -59,7 +60,7 @@ export function reviewAnswer(answer: string, used: string[]): string | null {
   return null;
 }
 
-function systemPrompt(notes: string): string {
+function systemPrompt(notes: string, earlier: string): string {
   const { subjects, settings, profile } = useBoundStore.getState();
   const list = subjects.map((s) => {
     const { learned, total } = deckProgress(cardsOf(s));
@@ -75,11 +76,11 @@ ${list.join('\n')}
 A NEW SUBJECT: first talk it over, one or two questions at a time: why they want it, what they know already, which parts matter and which don't, which material to stick to. Suggest things; don't interrogate. Once they have answered, or say to go ahead, call propose_subject: it shows the plan with a button to accept it. Never write the plan out yourself.
 QUESTIONS ABOUT THE PAST: answer from the notes below and from search_learned or progress_report (which knows the hardest cards); never invent what was learned. Quote what you find.
 FACTS: if you are not sure or it may have changed, look it up when the internet is allowed, else say so.
-Answer briefly, in plain text without markdown. Don't introduce yourself.${findingsForPrompt(currentFindings())}${notes && `\n\nNOTES that may have to do with the last message, from the learner's cards and chats:\n${notes}`}`;
+Answer briefly, in plain text without markdown. Don't introduce yourself.${findingsForPrompt(currentFindings())}${earlier && `\n\nEARLIER CHATS with this learner, which are over. Go by them for what they want and how they like to learn; do not carry on their topics unless asked:\n${earlier}`}${notes && `\n\nNOTES that may have to do with the last message, from the learner's cards and chats:\n${notes}`}`;
 }
 
 /** The tools he has, for one answer. What he proposes and reads is collected. */
-function headmasterTools(message: ChatMessage, proposals: Proposal[], sources: Source[]): Tool[] {
+function headmasterTools(conversation: string, message: ChatMessage, proposals: Proposal[], sources: Source[]): Tool[] {
   const { settings, conversations } = useBoundStore.getState();
   const pages = new Map<string, Page>();
   const propose = (proposal: Proposal) => {
@@ -95,7 +96,7 @@ function headmasterTools(message: ChatMessage, proposals: Proposal[], sources: S
       description: 'Search flashcards and all past chats with the companions.',
       parameters: { query: { type: 'string', description: 'words to look for; Japanese too' } },
       status: (args) => `Looking through your notes for "${args.query}"`,
-      run: async (args, { maxChars }) => searchLearned(String(args.query), maxChars) || 'Nothing about that in the cards or chats.',
+      run: async (args, { maxChars }) => searchLearned(String(args.query), maxChars, conversation) || 'Nothing about that in the cards or chats.',
     },
     {
       name: 'progress_report',
@@ -174,7 +175,7 @@ function headmasterTools(message: ChatMessage, proposals: Proposal[], sources: S
     });
   }
 
-  const playerText = (conversations[HEADMASTER_CONVERSATION] ?? []).filter((m) => m.sender === 'player').slice(-6).map((m) => m.text).join('\n');
+  const playerText = (conversations[conversation] ?? []).filter((m) => m.sender === 'player').slice(-6).map((m) => m.text).join('\n');
   const web = webTools({ network: settings.network, question: message.text, language: '', playerText, sources, onPage: (page) => pages.set(page.url, page) });
   if (web.length > 0) {
     tools.push(...web, {
@@ -193,9 +194,10 @@ function headmasterTools(message: ChatMessage, proposals: Proposal[], sources: S
   return tools;
 }
 
-function searchLearned(query: string, maxChars: number): string {
+function searchLearned(query: string, maxChars: number, now: string): string {
   const { cards, decks, conversations, companions, proceduralCharacters, subjects } = useBoundStore.getState();
   const nameOf = (conversation: string) => {
+    if (isHeadmasterChat(conversation)) return 'the headmaster';
     const [subjectId, instanceId] = conversation.split(':');
     const persona = resolvePersona(companions[instanceId]?.characterId ?? '', proceduralCharacters);
     return `${persona?.displayName ?? 'a companion'}, ${subjects.find((s) => s.id === subjectId)?.name ?? 'an old subject'}`;
@@ -210,7 +212,8 @@ function searchLearned(query: string, maxChars: number): string {
   });
   const foundChats = rankPassages(
     Object.entries(conversations)
-      .filter(([id]) => id !== HEADMASTER_CONVERSATION)
+      // What is said in this chat is in front of him already.
+      .filter(([id]) => id !== now)
       .flatMap(([, messages]) => messages)
       .map((source) => ({ source, text: [source.text, source.translation, ...(source.details.vocab ?? []).map((v) => `${v.word} ${v.meaning}`)].join(' ') })),
     query,
@@ -248,16 +251,18 @@ function numbersFor(question: string): string {
   return (named.length > 0 ? named : current ? [current] : []).slice(0, 2).map(progressReport).join('\n\n');
 }
 
-export async function askHeadmaster(onStatus: (status: string | null) => void): Promise<void> {
-  const messages = useBoundStore.getState().conversations[HEADMASTER_CONVERSATION] ?? [];
+export async function askHeadmaster(conversation: string, onStatus: (status: string | null) => void): Promise<void> {
+  const { conversations, settings } = useBoundStore.getState();
+  const messages = conversations[conversation] ?? [];
   const last = messages[messages.length - 1];
   const proposals: Proposal[] = [];
   const sources: Source[] = [];
-  const tools = headmasterTools(last, proposals, sources);
+  const tools = headmasterTools(conversation, last, proposals, sources);
   const tokens = await contextTokens();
 
-  const notes = [numbersFor(last.text), searchLearned(last.text, charsFor(tokens * NOTES_SHARE))].filter(Boolean).join('\n\n');
-  const system: ModelMessage = { role: 'system', content: systemPrompt(notes) };
+  const notes = [numbersFor(last.text), searchLearned(last.text, charsFor(tokens * NOTES_SHARE), conversation)].filter(Boolean).join('\n\n');
+  const earlier = earlierTalk(conversations, settings.headmaster.names, conversation, charsFor(tokens * EARLIER_SHARE));
+  const system: ModelMessage = { role: 'system', content: systemPrompt(notes, earlier) };
   const fixed = estimateTokens(system.content ?? '') + estimateTokens(JSON.stringify(tools.map(toolSchema))) + ANSWER_TOKENS;
   // Leaves room for what the tools find.
   const history = newestThatFit(messages, textForModel, Math.max(200, Math.min(tokens * MAX_HISTORY_SHARE, tokens - fixed)));
@@ -272,7 +277,7 @@ export async function askHeadmaster(onStatus: (status: string | null) => void): 
   });
   putMessage({
     id: crypto.randomUUID(),
-    conversationId: HEADMASTER_CONVERSATION,
+    conversationId: conversation,
     sender: 'companion',
     text: plainMath(text),
     translation: '',

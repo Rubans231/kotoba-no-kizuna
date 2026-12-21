@@ -2,7 +2,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
 import type { CompanionReply } from '../core/types/companion';
-import { HEADMASTER_CONVERSATION, conversationId } from '../core/types/chat';
+import { conversationId } from '../core/types/chat';
+import { isHeadmasterChat } from './headmasterChats';
+import { currentHeadmasterChat, openHeadmasterChat } from './headmasterActions';
 import type { ChatMessage, Source } from '../core/types/chat';
 import type { Subject } from '../core/types/subject';
 import { ABILITY_DEFINITIONS } from '../data/abilities';
@@ -74,7 +76,7 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
   const { setActivity } = useBoundStore.getState();
   setActivity(conversation, { busy: true, status: null, error: null });
   try {
-    if (conversation === HEADMASTER_CONVERSATION) await askHeadmaster((status) => setActivity(conversation, { status }));
+    if (isHeadmasterChat(conversation)) await askHeadmaster(conversation, (status) => setActivity(conversation, { status }));
     else await askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status }));
     setActivity(conversation, { busy: false, status: null });
     const answer = useBoundStore.getState().conversations[conversation]?.at(-1);
@@ -90,7 +92,7 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
 /** Whether the player is looking at this chat. */
 function isOpen(conversation: string): boolean {
   const { activeTab, activeCompanionId } = useBoundStore.getState();
-  if (conversation === HEADMASTER_CONVERSATION) return activeTab === 'headmaster';
+  if (isHeadmasterChat(conversation)) return activeTab === 'headmaster' && conversation === currentHeadmasterChat();
   return activeTab === 'chat' && activeCompanionId !== null && activeConversation(activeCompanionId) === conversation;
 }
 
@@ -98,7 +100,7 @@ function announceReply(conversation: string): void {
   const { conversations, companions, proceduralCharacters, setActiveTab, setActiveCompanion } = useBoundStore.getState();
   const text = conversations[conversation]?.at(-1)?.text;
   const [subjectId, instanceId] = conversation.split(':');
-  const headmaster = conversation === HEADMASTER_CONVERSATION;
+  const headmaster = isHeadmasterChat(conversation);
   const name = headmaster ? HEADMASTER_NAME : resolvePersona(companions[instanceId]?.characterId ?? '', proceduralCharacters)?.displayName;
   if (!text || !name) return;
   notify({
@@ -113,6 +115,7 @@ function announceReply(conversation: string): void {
           setActiveCompanion(instanceId);
           if (subjectId !== activeSubject()?.id) chooseSubject(subjectId);
         }
+        if (headmaster) openHeadmasterChat(conversation);
         setActiveTab(headmaster ? 'headmaster' : 'chat');
       },
     },

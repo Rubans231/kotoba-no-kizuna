@@ -479,6 +479,63 @@ rt {
 .selection-menu button:hover {
   background: var(--surface-2);
 }
+
+/* The headmaster's chats */
+.hm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.hm-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, 88vw);
+}
+.hm-chats ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hm-chats li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+.hm-chats__current {
+  border-color: var(--accent);
+}
+.hm-chats__open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.hm-chats__open strong {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Shared pictures, sound and files ---------- */
 .composer--drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .composer__files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
 .composer__file { display: flex; align-items: center; gap: 6px; max-width: 200px; padding: 3px 6px 3px 3px; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-2); font-size: 12px; }

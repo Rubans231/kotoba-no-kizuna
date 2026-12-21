@@ -83,3 +83,10 @@ for, and returns the results until there is an answer.
 
 To add a tool, write a `Tool` with a description, parameters and a `run` function. Tools that
 change something return a proposal instead.
+
+## Chats with the headmaster
+
+**New chat** (header of the Headmaster page, or `Alt+N`) starts over with nothing said so far, e.g. for a new subject. It does nothing if the open chat is empty. The old chat is kept: **Chats** lists them all (the latest first), to open one and carry on with everything said in it, rename it or delete it for good.
+
+In a new chat he also goes by what you told him in the latest four earlier ones (a few of your own messages from each, about 6% of the model's context) for what you want and how you like to learn, and `search_learned` looks through them. He is told not to carry on their topics unless asked. Chats are conversations `headmaster` (the first) and `headmaster:<id>` (`src/lib/headmasterChats.ts`); the open one and the names are in the `headmaster` setting.
+

@@ -19,6 +19,8 @@ export interface ChatSlice {
   /** Adds the message, or replaces it. */
   putMessage: (message: ChatMessage) => void;
   removeConversations: (prefix: string) => void;
+  /** One conversation, by its exact id. */
+  removeConversation: (id: string) => void;
   annotations: Annotation[];
   setAnnotations: (annotations: Annotation[]) => void;
   addAnnotation: (annotation: Annotation) => void;
@@ -53,6 +55,7 @@ export const createChatSlice: StateCreator<ChatSlice> = (set) => ({
     }),
   removeConversations: (prefix) =>
     set((s) => ({ conversations: Object.fromEntries(Object.entries(s.conversations).filter(([id]) => !id.startsWith(prefix))) })),
+  removeConversation: (id) => set((s) => ({ conversations: Object.fromEntries(Object.entries(s.conversations).filter(([key]) => key !== id)) })),
   annotations: [],
   setAnnotations: (annotations) => set({ annotations }),
   addAnnotation: (annotation) => set((s) => ({ annotations: [...s.annotations, annotation] })),

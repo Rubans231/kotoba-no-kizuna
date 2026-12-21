@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import { followEvent } from '../backendEvents';
-import { HEADMASTER_CONVERSATION } from '../../core/types/chat';
+import { isHeadmasterChat } from '../headmasterChats';
 import type { HearingEvent, ListenMode } from '../../core/types/hearing';
 import { sendDraft } from '../chat';
 import { notify } from '../notify';
@@ -18,7 +18,7 @@ export function followHearing(): Promise<void> {
 export async function startListening(conversationId: string, mode: ListenMode): Promise<void> {
   const { setListening, settings, subjects } = useBoundStore.getState();
   // What the player speaks besides English: the language of the lesson.
-  const subjectId = conversationId === HEADMASTER_CONVERSATION ? null : conversationId.split(':')[0];
+  const subjectId = isHeadmasterChat(conversationId) ? null : conversationId.split(':')[0];
   const lessonLanguage = subjects.find((s) => s.id === subjectId)?.language ?? '';
   // The microphone would hear it.
   stopSpeaking();

@@ -1,6 +1,7 @@
 import { useBoundStore } from '../../store/useBoundStore';
 import { IDLE } from '../../store/slices/createChatSlice';
-import { HEADMASTER_CONVERSATION } from '../../core/types/chat';
+import { useState } from 'react';
+import { History, MessageSquarePlus } from 'lucide-react';
 import { HEADMASTER_ART } from '../../data/companionArt';
 import { HEADMASTER_NAME } from '../../lib/headmaster';
 import { sendDraft } from '../../lib/chat';
@@ -9,6 +10,8 @@ import { CharacterSprite } from '../chat/components/CharacterSprite';
 import { Conversation } from '../chat/components/Conversation';
 import { ChatSwitches } from '../chat/components/ChatSwitches';
 import { useReadingAids } from '../chat/useReadingAids';
+import { newHeadmasterChat } from '../../lib/headmasterActions';
+import { HeadmasterChats } from './HeadmasterChats';
 import '../chat/components/chat.css';
 
 const OPENERS = [
@@ -19,10 +22,11 @@ const OPENERS = [
 
 /** One place to plan subjects and to ask about everything learned so far. */
 export function HeadmasterPage() {
-  const busy = useBoundStore((s) => (s.activity[HEADMASTER_CONVERSATION] ?? IDLE).busy);
-  const speaking = useBoundStore(
-    (s) => s.speaking?.state === 'playing' && Boolean(s.conversations[HEADMASTER_CONVERSATION]?.some((m) => m.id === s.speaking?.id)),
-  );
+  const chat = useBoundStore((s) => s.settings.headmaster.current);
+  const [listing, setListing] = useState(false);
+  const started = useBoundStore((s) => (s.conversations[s.settings.headmaster.current] ?? []).length > 0);
+  const busy = useBoundStore((s) => (s.activity[chat] ?? IDLE).busy);
+  const speaking = useBoundStore((s) => s.speaking?.state === 'playing' && Boolean(s.conversations[chat]?.some((m) => m.id === s.speaking?.id)));
   const setDraft = useBoundStore((s) => s.setDraft);
   const setActiveTab = useBoundStore((s) => s.setActiveTab);
   const internet = useBoundStore((s) => s.settings.network.enabled);
@@ -37,10 +41,10 @@ export function HeadmasterPage() {
       <CharacterSprite
         characterId={HEADMASTER_VOICE}
         fallback={HEADMASTER_ART.sprite}
-        expression="neutral"
+        expression={busy ? 'thinking' : 'neutral'}
         speaking={speaking}
         justReplied={false}
-        className={`chat-stage__sprite ${busy ? 'chat-stage__sprite--thinking' : ''}`}
+        className="chat-stage__sprite"
         alt={HEADMASTER_NAME}
       />
       <div className="chat-stage__column chat-stage__column--with-art">
@@ -57,10 +61,19 @@ export function HeadmasterPage() {
               )}
             </small>
           </div>
-          {subject && <ChatSwitches subject={subject} />}
+          <div className="hm-actions">
+            <button className="btn btn--small" disabled={!started} onClick={newHeadmasterChat} title="Start over without what was said so far. The old chat is kept.">
+              <MessageSquarePlus size={14} /> New chat
+            </button>
+            <button className="btn btn--small" onClick={() => setListing(true)} title="Old chats, to carry on with">
+              <History size={14} /> Chats
+            </button>
+            {subject && <ChatSwitches subject={subject} />}
+          </div>
         </header>
         <Conversation
-          id={HEADMASTER_CONVERSATION}
+          key={chat}
+          id={chat}
           name={HEADMASTER_NAME}
           subject={subject}
           persona={null}
@@ -74,8 +87,8 @@ export function HeadmasterPage() {
                   key={text}
                   className="choice"
                   onClick={() => {
-                    setDraft(HEADMASTER_CONVERSATION, text);
-                    void sendDraft(HEADMASTER_CONVERSATION, { lookUp: false });
+                    setDraft(chat, text);
+                    void sendDraft(chat, { lookUp: false });
                   }}
                 >
                   {text}
@@ -85,6 +98,7 @@ export function HeadmasterPage() {
           }
         />
       </div>
+      {listing && <HeadmasterChats onClose={() => setListing(false)} />}
     </div>
   );
 }

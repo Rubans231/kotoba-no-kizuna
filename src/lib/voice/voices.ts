@@ -1,5 +1,5 @@
 import { useBoundStore } from '../../store/useBoundStore';
-import { HEADMASTER_CONVERSATION } from '../../core/types/chat';
+import { isHeadmasterChat } from '../headmasterChats';
 import type { ChatMessage } from '../../core/types/chat';
 import type { ProceduralCharacterPersona } from '../../core/types/proceduralCharacter';
 import type { StudyCard } from '../../core/types/study';
@@ -50,7 +50,7 @@ export function readsReplies(): boolean {
 export function speakMessage(message: ChatMessage): void {
   const { settings, companions, subjects, proceduralCharacters } = useBoundStore.getState();
   const [subjectId, instanceId] = message.conversationId.split(':');
-  const headmaster = message.conversationId === HEADMASTER_CONVERSATION;
+  const headmaster = isHeadmasterChat(message.conversationId);
   const characterId = headmaster ? HEADMASTER_VOICE : companions[instanceId]?.characterId;
   if (!characterId) return;
   void speak({
