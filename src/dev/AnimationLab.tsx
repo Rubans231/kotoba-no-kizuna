@@ -10,6 +10,7 @@ import { BoardLab } from './BoardLab';
 import { SceneLab } from './SceneLab';
 import { BarScene } from '../features/randomBanner/components/BarScene';
 import { COMPANIONS } from '../data/companions';
+import { StoryPlayer } from '../features/story/StoryPlayer';
 import { SellScene } from '../features/collection/SellScene';
 import { StorageSettings } from '../features/settings/components/StorageSettings';
 import { MissingArtDialog } from '../features/shell/MissingArtDialog';
@@ -66,6 +67,27 @@ const CASES: Case[] = [
       }));
       void import('../lib/generation').then((m) => m.startGeneration());
       return <MissingArtDialog />;
+    },
+  },
+  {
+    id: 'story',
+    label: 'Story (Aoi & Rin)',
+    make: () => {
+      const story = {
+        id: 'lab1', kind: 'story', subjectId: null, title: 'The Blob That Ate Lunch', lesson: 'Amoebas move and eat with pseudopods.',
+        cast: ['aoi_grammar', 'rin_slang'], createdAt: '2026-12-24', status: 'ready', seen: false,
+        places: [{ id: 'lab', look: 'a lab', image: '/characters/aoi_grammar/scene.webp' }],
+        props: [{ id: 'amoeba', name: 'Amoeba proteus', real: true, look: '', image: '/characters/rin_slang/avatar.webp', credit: 'Photo: Someone, CC BY-SA 4.0, Wikimedia Commons' }],
+        scenes: [{ place: 'lab', beats: [
+          { kind: 'line', who: 'narrator', say: 'After school, the science club has a visitor under the microscope.', mood: 'neutral' },
+          { kind: 'line', who: 'aoi_grammar', say: 'Rin, look! This little blob is chasing a crumb.', mood: 'happy', show: 'amoeba' },
+          { kind: 'line', who: 'rin_slang', say: "It's got no legs, though. How is it even moving?", mood: 'surprised' },
+          { kind: 'quiz', question: 'How does an amoeba move?', choices: ['Tiny legs', 'Pseudopods: it flows into "false feet"', 'It swims with a tail'], answer: 1, why: 'It pushes its cytoplasm out into pseudopods and flows after them.' },
+        ] }],
+        takeaways: [{ front: 'Pseudopod', back: 'A "false foot": how an amoeba moves and eats' }],
+      };
+      useBoundStore.setState((s) => ({ generatedAssets: { ...s.generatedAssets, 'story:lab1': JSON.stringify(story) }, playingStory: 'story:lab1' }));
+      return <StoryPlayer />;
     },
   },
   { id: 'board', label: 'Board (scripted)', make: () => <BoardLab /> },
