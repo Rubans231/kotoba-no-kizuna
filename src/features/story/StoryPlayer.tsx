@@ -68,6 +68,7 @@ export function StoryPlayer() {
   const [kept, setKept] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
   const moods = useRef<Record<string, Expression>>({});
+  const [skipped, setSkipped] = useState(false);
   const sound = useBoundStore((s) => s.settings.storySound);
   const close = () => {
     stopSpeaking();
@@ -106,10 +107,12 @@ export function StoryPlayer() {
     } else finish();
   };
 
-  const finish = () => {
+  /** The end. Gems for watching it through, not for skipping to it. */
+  const finish = (skipping = false) => {
     if (!story || ended) return;
     setEnded(true);
-    if (!story.seen) {
+    setSkipped(skipping);
+    if (!story.seen && !skipping) {
       void saveStory({ ...story, seen: true });
       if (story.kind === 'story') giveGems(STORY_GEMS + right * QUIZ_GEMS);
     }
@@ -263,7 +266,7 @@ export function StoryPlayer() {
               ))}
             </p>
           )}
-          {!story.seen && <p className="story__reward">+{STORY_GEMS + right * QUIZ_GEMS} gems</p>}
+          {!story.seen && !skipped && <p className="story__reward">+{STORY_GEMS + right * QUIZ_GEMS} gems</p>}
           <div className="row" style={{ justifyContent: 'center' }}>
             {story.takeaways.length > 0 && story.subjectId && (
               <button className="btn" disabled={kept} onClick={keep}>
@@ -298,7 +301,7 @@ export function StoryPlayer() {
         <button className="btn btn--small" onClick={() => setAuto((a) => !a)} aria-pressed={auto} title="Go on by itself after each line">
           {auto ? <Pause size={13} /> : <Play size={13} />} Auto
         </button>
-        <button className="btn btn--small" onClick={finish} title="To the end">
+        <button className="btn btn--small" onClick={() => finish(true)} title="To the end (no gems for skipping)">
           <FastForward size={13} /> Skip
         </button>
         <button className="btn btn--small" onClick={close} title="Close (Esc)">

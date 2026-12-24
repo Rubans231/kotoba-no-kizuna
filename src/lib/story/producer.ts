@@ -194,9 +194,13 @@ async function writeOneStory(): Promise<void> {
     hostLife: diaryOf(host.characterId).at(-1)?.arc,
     languageName: LANGUAGE_NAMES[subject.language],
   };
-  const draft = await write(storyPrompt(brief));
-  const story = normalizeStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString() });
-  if (!story) throw new Error('The model wrote a story with nothing to play');
+  // A story that comes back unplayable (no working question, nothing to show) is written again.
+  let story: Story | null = null;
+  for (let attempt = 0; attempt < 2 && !story; attempt++) {
+    const draft = await write(storyPrompt(brief));
+    story = normalizeStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString() });
+  }
+  if (!story) throw new Error('The model wrote a story without a question that works, twice');
   story.host = host.characterId;
   story.mode = mode;
   if (grounding) story.sources = grounding.sources;

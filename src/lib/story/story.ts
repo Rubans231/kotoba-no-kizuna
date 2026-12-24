@@ -124,6 +124,32 @@ const slug = (value: string) =>
     .replace(/^_|_$/g, '')
     .slice(0, 24);
 
+/**
+ * Which choice is right, however the model wrote it: its index, its
+ * number counted from 1, a letter, or the choice itself. -1 if it can't
+ * be told. Pure.
+ */
+export function answerIndex(raw: unknown, choices: string[]): number {
+  if (typeof raw === 'number' && Number.isInteger(raw)) {
+    if (raw >= 0 && raw < choices.length) return raw;
+    // Counted from 1: the last one.
+    return raw === choices.length ? raw - 1 : -1;
+  }
+  if (typeof raw !== 'string') return -1;
+  const said = raw.trim();
+  if (/^\d+$/.test(said)) return answerIndex(Number(said), choices);
+  const letter = /^\(?([a-d])[).]?$/i.exec(said);
+  if (letter) {
+    const i = letter[1].toLowerCase().charCodeAt(0) - 97;
+    return i < choices.length ? i : -1;
+  }
+  const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const exact = choices.findIndex((c) => plain(c) === plain(said));
+  if (exact >= 0) return exact;
+  const partial = choices.map((c, i) => [i, plain(c)] as const).filter(([, c]) => c && (plain(said).includes(c) || c.includes(plain(said))));
+  return partial.length === 1 ? partial[0][0] : -1;
+}
+
 export const LIMITS = { places: 3, props: 4, beats: 28, quizzes: 2, takeaways: 5, say: 240 } as const;
 
 /**
@@ -165,9 +191,9 @@ export function normalizeStory(draft: Draft, cast: { id: string; name: string }[
       const beat = b as Record<string, unknown>;
       const question = text(beat?.quiz ?? beat?.question, 200);
       const choices = list(beat?.choices).map((c) => text(c, 80)).filter(Boolean).slice(0, 4);
-      const answer = Number(beat?.answer);
+      const answer = answerIndex(beat?.answer ?? beat?.correct ?? beat?.answer_index ?? beat?.right, choices);
       if (question && choices.length >= 2) {
-        if (quizzesLeft > 0 && Number.isInteger(answer) && answer >= 0 && answer < choices.length) {
+        if (quizzesLeft > 0 && answer >= 0) {
           beats.push({ kind: 'quiz', question, choices, answer, why: text(beat?.why, 240) });
           quizzesLeft--;
           beatsLeft--;
@@ -184,6 +210,8 @@ export function normalizeStory(draft: Draft, cast: { id: string; name: string }[
   }
   const lines = scenes.flatMap((s) => s.beats).filter((b) => b.kind === 'line');
   if (lines.length < 2 || (meta.kind === 'story' && places.length === 0)) return null;
+  // A story asks the reader at least once; without a question that works, it is written again.
+  if (meta.kind === 'story' && !scenes.some((s) => s.beats.some((b) => b.kind === 'quiz'))) return null;
   const takeaways = list(draft.takeaways)
     .map((t) => t as Record<string, unknown>)
     .map((t) => ({ front: text(t?.front, 160), back: text(t?.back, 300) }))

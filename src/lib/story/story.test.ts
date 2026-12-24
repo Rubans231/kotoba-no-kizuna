@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NARRATOR, guessSound, madeShare, nextToMake, normalizeStory, stageOf, storyPrompt } from './story';
+import { NARRATOR, answerIndex, guessSound, madeShare, nextToMake, normalizeStory, stageOf, storyPrompt } from './story';
 
 const cast = [
   { id: 'aoi_grammar', name: 'Aoi' },
@@ -122,5 +122,21 @@ describe('what a story is told from', () => {
     expect(personal).toContain("Rin's own");
     expect(personal).toContain('Hunting for a vintage camera.');
     expect(personal).not.toContain('SOURCE');
+  });
+});
+
+describe('a question in a story', () => {
+  const choices = ['Legs', 'Pseudopods', 'Wings'];
+  it('knows the right answer however the model wrote it', () => {
+    expect([answerIndex(1, choices), answerIndex('1', choices), answerIndex('B', choices), answerIndex('(b)', choices), answerIndex('Pseudopods', choices), answerIndex('pseudopods.', choices), answerIndex(3, choices)]).toEqual([1, 1, 1, 1, 1, 1, 2]);
+    expect([answerIndex(7, choices), answerIndex('Fins', choices), answerIndex(null, choices), answerIndex('E', choices)]).toEqual([-1, -1, -1, -1]);
+  });
+  it('is kept when the answer is written as the choice, and a story without one is written again', () => {
+    const withText = { ...draft, scenes: [{ place: 'science lab', beats: [{ who: 'Aoi', say: 'Quiz time!' }, { who: 'Rin', say: 'Go on.' }, { quiz: 'How does it move?', choices, answer: 'Pseudopods', why: 'False feet.' }] }] };
+    expect(normalizeStory(withText, cast, meta)?.scenes[0].beats.at(-1)).toMatchObject({ kind: 'quiz', answer: 1 });
+    const broken = { ...withText, scenes: [{ place: 'science lab', beats: [{ who: 'Aoi', say: 'Quiz time!' }, { who: 'Rin', say: 'Go on.' }, { quiz: 'How?', choices, answer: 'Fins' }] }] };
+    expect(normalizeStory(broken, cast, meta)).toBeNull();
+    // A moment has no questions.
+    expect(normalizeStory({ scenes: [{ place: 'room', beats: [{ who: 'Aoi', say: 'Hi!' }, { who: 'Aoi', say: 'Bye!' }] }] }, cast, { ...meta, kind: 'moment' })).not.toBeNull();
   });
 });
