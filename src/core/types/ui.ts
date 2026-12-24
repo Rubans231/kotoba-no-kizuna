@@ -47,6 +47,8 @@ export interface UiSettings {
   barPos: { x: number; y: number } | null;
   /** The same, for the card that shows what the Studio is drawing. */
   studioBarPos: { x: number; y: number } | null;
+  /** Where the player dragged the notifications to; null: top right. */
+  toastPos: { x: number; y: number } | null;
   /** The background progress cards: shown, shrunk to a pill, or not at all. */
   floatingCards: 'shown' | 'minimized' | 'hidden';
   sidebar: SidebarMode;
@@ -73,6 +75,7 @@ export const DEFAULT_UI: UiSettings = {
   effects3d: 'auto',
   barPos: null,
   studioBarPos: null,
+  toastPos: null,
   floatingCards: 'shown',
   sidebar: 'auto',
   sidebarHidden: false,
