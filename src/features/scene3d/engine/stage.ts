@@ -73,7 +73,7 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
   else renderer.setClearColor(clearColor, 1);
   if (quality.shadows) {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
   }
   const canvas = renderer.domElement;
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';

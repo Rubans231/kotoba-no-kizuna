@@ -20,6 +20,9 @@ import { RandomBannerScreen } from '../../randomBanner/components/RandomBannerSc
 import { SplashArt } from '../../art/components/SplashArt';
 import { BoardView } from '../../summon/BoardView';
 import { ChibiPawn } from './ChibiPawn';
+import { Board3D } from './Board3D';
+import type { BoardFx } from './Board3D';
+import { use3d } from '../../scene3d/use3d';
 import { featuredNow, walkPose } from '../../../lib/chibi';
 import type { ChibiPose } from '../../../lib/chibi';
 import { playSfx } from '../../../lib/summon/sfx';
@@ -82,6 +85,10 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
   const [pose, setPose] = useState<ChibiPose>('idle');
   const [hop, setHop] = useState(0);
   const [note, setNote] = useState<{ id: number; text: string; kind: 'modified' | 'landing' } | null>(null);
+  const wanted3d = use3d();
+  const [flat, setFlat] = useState(false);
+  const q3d = flat ? null : wanted3d;
+  const [fx, setFx] = useState<BoardFx>({ roll: null, landing: null, modified: 0 });
   const board: BoardState | null = usable(summon.board) ? summon.board : null;
 
   // The board is kept: made once, then only changed by rolling.
@@ -126,10 +133,12 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
       claimed.catch(() => { if (!free) addGems(ROLL_COST); });
       claims.push(claimed);
       playSfx('dice');
+      setFx((f) => ({ ...f, roll: { id: Date.now(), die: rolled.die, fast: n > 1 } }));
       setPose('idle');
       await wait(n === 1 ? 700 : 250);
       await walk(rolled.tiles, current.position, rolled.die, current.generous, n > 1);
       playSfx('land');
+      setFx((f) => ({ ...f, landing: { id: Date.now(), rarity: rewardRarity(rolled.reward) } }));
       const good = rolled.reward.kind === 'companion' || rolled.reward.kind === 'item';
       setPose(good ? 'jump' : 'idle');
       flash(`${rewardGlyph(rolled.reward)} ${rewardLabel(rolled.reward)}`, 'landing');
@@ -143,6 +152,7 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
         // The board is rebuilt: after a five-star, or when it turns kind.
         playSfx('whoosh');
         flash(next.generous ? 'BOARD MODIFICATION' : 'A NEW BOARD', 'modified');
+        setFx((f) => ({ ...f, modified: f.modified + 1 }));
         setView({ tiles: next.tiles, position: next.position, generous: next.generous });
         await wait(1300);
       }
@@ -165,7 +175,7 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
   const free = board.freeRolls;
   return (
     <div className="gacha__standard">
-      <div className="gacha__stage">
+      <div className={`gacha__stage ${q3d ? 'gacha__stage--3d' : ''}`}>
         <div className="gacha__hud" aria-label="Pity">
           <div className="gacha__hud-line">Guaranteed ★5, <b>{featured.displayName}</b>, within roll {HARD_PITY} <em>{Math.min(board.pity, HARD_PITY)}/{HARD_PITY}</em></div>
           <div className="gacha__hud-line">
@@ -173,6 +183,9 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
           </div>
           {free > 0 && <div className="gacha__hud-line">Free rolls <em>{free}</em></div>}
         </div>
+        {q3d ? (
+          <Board3D quality={q3d} tiles={shown.tiles} position={shown.position} generous={shown.generous} characterId={featured.characterId} displayName={featured.displayName} pose={pose} fx={fx} onFail={() => setFlat(true)} />
+        ) : (
         <BoardView
           tilt
           tiles={shown.tiles}
@@ -187,6 +200,7 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
             </div>
           }
         />
+        )}
         {note && <div key={note.id} className={note.kind === 'modified' ? 'gacha__modified' : 'gacha__landing'} aria-live="polite">{note.text}</div>}
         <div className="gacha__rolls">
           <button className="gacha__rollbtn" disabled={busy} onClick={() => void rollMany(1)}>
