@@ -365,6 +365,31 @@ async fn download_model(app: tauri::AppHandle, id: String) -> Result<std::path::
     Ok(dest)
 }
 
+/// Downloads the SAM2 weights that cut characters out of their background
+/// (~470 MB, checked against their SHA-256), reporting progress as
+/// `download-progress` events with the ID `sam2`. Files already there intact
+/// are kept.
+#[tauri::command]
+async fn download_sam2(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = ai::sam2::model_dir(&data_dir(&app)?);
+    let count = ai::sam2::DOWNLOADS.len() as u64;
+    for (index, (name, sha256)) in ai::sam2::DOWNLOADS.iter().enumerate() {
+        let url = format!("{}/{name}", ai::sam2::DOWNLOAD_BASE);
+        let dest = dir.join(name);
+        let last_percent = std::sync::atomic::AtomicU64::new(u64::MAX);
+        let file = net::download::File { id: "sam2", url: &url, sha256, size: 0, dest: &dest };
+        net::download::download(file, |done, total| {
+            // The files one after another, as one bar: each is a quarter of it.
+            let percent = (index as u64 * 100 + done * 100 / total.max(1)) / count;
+            if last_percent.swap(percent, std::sync::atomic::Ordering::Relaxed) != percent {
+                let _ = app.emit("download-progress", DownloadProgress { id: "sam2".into(), done: percent, total: 100 });
+            }
+        })
+        .await?;
+    }
+    ai::sam2::check_model(&dir)
+}
+
 #[tauri::command]
 fn cancel_download(id: String) {
     net::download::cancel(&id);
@@ -940,6 +965,7 @@ fn main() {
             model_catalog,
             find_models,
             download_model,
+            download_sam2,
             cancel_download,
             install_comfyui,
             cancel_comfyui_install,

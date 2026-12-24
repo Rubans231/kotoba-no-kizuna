@@ -78,6 +78,8 @@ export interface AppSettings {
   setupDone: boolean;
   /** The player stopped the background generation; it waits until they start it again. */
   generationPaused: boolean;
+  /** Fix known problems (a missing model, say) by itself, downloading what is needed. Off until the player ticks it (src/lib/recover.ts). */
+  autoFix: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -107,4 +109,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: { ui: 'en', model: 'en' },
   setupDone: false,
   generationPaused: false,
+  autoFix: false,
 };

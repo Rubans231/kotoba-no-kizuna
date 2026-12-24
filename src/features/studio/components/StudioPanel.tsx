@@ -15,6 +15,7 @@ import type { CompanionPersona } from '../../../core/types/companion';
 import { ImageEditor } from './ImageEditor';
 import { SetReview } from './SetReview';
 import { StartOverButtons } from './StartOverButtons';
+import { FixButton } from '../../shell/FixButton';
 import '../../../panels.css';
 import './studio.css';
 
@@ -51,6 +52,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
           <button className="btn" onClick={() => retryStudio(characterId)}>
             Try again
           </button>
+          <FixButton error={state.errorMessage} retry={() => retryStudio(characterId)} />
         </div>
       )}
 
