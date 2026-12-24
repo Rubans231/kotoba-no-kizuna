@@ -6,6 +6,13 @@ import type { ArtCheck } from '../../lib/artCheck';
 import { generatedAssetsLoaded } from '../../lib/generation';
 import { autoFixOn, setAutoFix } from '../../lib/recover';
 import { notify } from '../../lib/notify';
+import { findRestore } from '../../lib/restore';
+
+const openSettings = (section: string) => {
+  const { setSettingsSection, setActiveTab } = useBoundStore.getState();
+  setSettingsSection(section);
+  setActiveTab('settings');
+};
 import { Modal } from './Modal';
 
 /** Once a run, even when React runs startup twice. */
@@ -25,6 +32,20 @@ export function MissingArtDialog() {
     if (checked) return;
     checked = true;
     void (async () => {
+      // A model of the chosen setup gone from disk: say so, with the way back.
+      void generatedAssetsLoaded
+        .then(findRestore)
+        .then((plan) => {
+          if (plan.models.length === 0 && plan.unknown.length === 0) return;
+          const names = [...plan.models.map((m) => m.model.name), ...plan.unknown.map((u) => u.path)];
+          notify({
+            kind: 'error',
+            title: 'Models are missing',
+            text: `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} no longer on disk.`,
+            action: { label: 'Restore', run: () => openSettings('Models') },
+          });
+        })
+        .catch(() => {});
       await generatedAssetsLoaded;
       const found = await checkArt().catch(() => null);
       if (!found || found.files === 0) return;

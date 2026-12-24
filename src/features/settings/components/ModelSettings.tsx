@@ -1,3 +1,4 @@
+import { RestoreModels } from './RestoreModels';
 import { useEffect, useState } from 'react';
 import { Download, FolderPlus, RefreshCw, X } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
@@ -169,6 +170,7 @@ export function ModelOptions() {
   }, []);
   return (
     <>
+      <RestoreModels />
       <ChosenModels />
       <ModelFolders />
       <MoreModels />

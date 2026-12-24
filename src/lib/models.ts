@@ -5,6 +5,7 @@ import type { EngineName } from '../core/types/engine';
 import type { Catalog, CatalogModel, FoundModel, Preset, Scan, SetupInfo } from '../core/types/models';
 import { changeEngineSettings, stopEngine } from './engines';
 import { notify } from './notify';
+import { changeSettings } from './settings';
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -72,6 +73,8 @@ export function cancelDownload(id: string): void {
 /** Downloads the models of a preset, one after the other, and uses each once it is there. */
 export async function applyPreset(preset: Preset, art: { install: boolean; gpu: string }): Promise<void> {
   void changeEngineSettings({ context: preset.context });
+  // Remembered, so that Restore can get it all back.
+  changeSettings({ setupChoice: { tier: preset.tier, art: art.install, gpu: art.gpu } });
   const wanted: [EngineName, string][] = [
     ['llm', preset.llm],
     ['voice', preset.voice],
