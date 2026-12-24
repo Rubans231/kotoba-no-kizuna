@@ -6,7 +6,13 @@ import { confetti, RARITY_EFFECTS, slidesFor } from '../../lib/summon/slides';
 import type { BoardMove, Slide, SummonKind, SummonOutcome } from '../../lib/summon/slides';
 import type { Reward } from '../../lib/summon/rewards';
 import { BoardView } from './BoardView';
+import { Scene3D } from '../scene3d/Scene3D';
+import { use3d } from '../scene3d/use3d';
+import type { QualityProfile } from '../../lib/scene3d/quality';
+import { ITEM_REVEAL_S, REVEAL_TIMING } from '../../lib/scene3d/timelines';
 import './summon.css';
+
+const loadReveal = () => import('../scene3d/scenes/reveal').then((m) => m.revealScene);
 
 interface Props {
   kind: SummonKind;
@@ -63,6 +69,9 @@ function Reveal({ rarity }: { rarity: 3 | 4 | 5 }) {
  */
 export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) {
   const reduceMotion = useBoundStore((s) => s.settings.ui.reduceMotion);
+  const wanted3d = use3d();
+  const [flat, setFlat] = useState(false);
+  const q3d: QualityProfile | null = flat ? null : wanted3d;
   const slides = useMemo(() => slidesFor(kind, outcome, board?.move), [kind, outcome, board]);
   const [index, setIndex] = useState(reduceMotion ? slides.length : 0);
   const [phase, setPhase] = useState<'slides' | 'waiting' | 'reveal' | 'card'>(reduceMotion ? 'waiting' : 'slides');
@@ -74,6 +83,12 @@ export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) 
     finished.current = true;
     done.current();
   };
+
+  // The reveal's scene loads while the slides play, so it starts without a hitch.
+  useEffect(() => {
+    if (q3d) void loadReveal().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // One slide after another.
   useEffect(() => {
@@ -104,9 +119,16 @@ export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) 
   useEffect(() => {
     if (phase !== 'reveal' || !outcome.rarity) return;
     const fx = RARITY_EFFECTS[outcome.rarity];
-    playSfx(fx.sfx);
-    const timer = window.setTimeout(finish, fx.ms);
-    return () => window.clearTimeout(timer);
+    if (!q3d) {
+      playSfx(fx.sfx);
+      const timer = window.setTimeout(finish, fx.ms);
+      return () => window.clearTimeout(timer);
+    }
+    // In 3D the crystal charges first: its sound when it bursts.
+    const timing = REVEAL_TIMING[outcome.rarity];
+    playSfx('whoosh');
+    const timers = [window.setTimeout(() => playSfx(fx.sfx), timing.charge * 1000), window.setTimeout(finish, timing.total * 1000)];
+    return () => timers.forEach((t) => window.clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -114,7 +136,7 @@ export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) 
   useEffect(() => {
     if (phase !== 'card') return;
     playSfx('win');
-    const timer = window.setTimeout(finish, 1800);
+    const timer = window.setTimeout(finish, q3d ? ITEM_REVEAL_S * 1000 : 1800);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -139,10 +161,13 @@ export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) 
   const slide: Slide = slides[Math.min(index, slides.length - 1)] ?? { id: 'none', glyph: '', caption: '', ms: 0 };
   return (
     <div className={`summon summon--${kind}`} role="dialog" aria-modal="true" aria-label="Summoning" onClick={skip}>
+      {q3d && (phase === 'reveal' || phase === 'card') && (
+        <Scene3D key={phase} quality={q3d} load={loadReveal} params={{ rarity: phase === 'reveal' ? outcome.rarity : null }} onFail={() => setFlat(true)} />
+      )}
       {phase === 'reveal' && outcome.rarity ? (
-        <Reveal rarity={outcome.rarity} />
+        q3d ? <div className="summon__reveal3d" aria-label={RARITY_EFFECTS[outcome.rarity].label} /> : <Reveal rarity={outcome.rarity} />
       ) : phase === 'card' ? (
-        <div className="summon__stage">
+        <div className={`summon__stage ${q3d ? 'summon__stage--over3d' : ''}`}>
           <div className="summon__glyph" aria-hidden>{outcome.glyph ?? '🎁'}</div>
           <p className="summon__caption">{outcome.message}</p>
         </div>
