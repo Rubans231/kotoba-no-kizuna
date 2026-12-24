@@ -49,7 +49,8 @@ export async function speak({ id, text, voice, language, delivery = '' }: Speech
     await first;
     if (turn !== mine) return;
     setSpeaking({ id, state: 'playing' });
-    await invoke('speak_lines', { lines, volume: useBoundStore.getState().settings.voice.volume });
+    const { volume, speed } = useBoundStore.getState().settings.voice;
+    await invoke('speak_lines', { lines, volume, speed: speed ?? 1 });
     if (turn !== mine) return;
     setSpeaking(null);
   } catch (err) {

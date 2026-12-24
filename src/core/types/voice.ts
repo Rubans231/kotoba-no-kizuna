@@ -12,6 +12,8 @@ export interface VoiceSettings {
   autoReadSwitch: boolean;
   /** 0 to 1. */
   volume: number;
+  /** How fast voices speak, 0.75 to 1.5: stretched in time, the pitch kept (src-tauri/src/audio.rs). */
+  speed: number;
   /** The player's choices, by character ID. */
   voices: Record<string, Voice>;
   /** What the player speaks into the microphone, like "ja". Empty: recognized each time. */

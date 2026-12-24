@@ -1,6 +1,8 @@
 /** For a learner: slower than in a normal conversation, so that every word can be heard. */
 export const LESSON_PACE = 'A little slower than usual, with every word clear, for someone learning the language.';
 export const NATURAL_PACE = 'At a natural, conversational pace.';
+/** Without it the voice can change its pitch or mood in the middle of a sentence. */
+export const STEADY_VOICE = 'One steady, natural voice from start to end: the same pitch and mood throughout, like a real person talking.';
 
 /** Without the parts of a direction that slow the speech down. */
 function withoutSlowness(delivery: string): string {
@@ -17,7 +19,7 @@ function withoutSlowness(delivery: string): string {
  */
 export function directions(style: string, delivery: string, lessonLanguage: string): string {
   const moment = lessonLanguage ? delivery.trim() : withoutSlowness(delivery);
-  return [style.trim(), moment, lessonLanguage ? LESSON_PACE : NATURAL_PACE].filter(Boolean).join(' ');
+  return [style.trim(), moment, lessonLanguage ? LESSON_PACE : NATURAL_PACE, STEADY_VOICE].filter(Boolean).join(' ');
 }
 
 /** What the model can be told to speak. */

@@ -80,7 +80,7 @@ function VoiceRow({ characterId, name }: { characterId: string; name: string }) 
 }
 
 export function VoiceOptions() {
-  const { autoRead, autoReadSwitch, volume, inputLanguage, headphones } = useBoundStore((s) => s.settings.voice);
+  const { autoRead, autoReadSwitch, volume, speed, inputLanguage, headphones } = useBoundStore((s) => s.settings.voice);
   const companions = useBoundStore((s) => s.companions);
   const generated = useBoundStore((s) => s.proceduralCharacters);
   const problem = useBoundStore((s) => s.engines.voice?.problem);
@@ -105,6 +105,13 @@ export function VoiceOptions() {
       <label className="setting">
         <span>Volume</span>
         <input type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => changeVoiceSettings({ volume: Number(e.target.value) })} />
+      </label>
+      <label className="setting">
+        <span>
+          Speed
+          <small>{(speed ?? 1).toFixed(2)}x. Faster or slower without the voice getting higher or lower. Also in stories.</small>
+        </span>
+        <input type="range" min={0.75} max={1.5} step={0.05} value={speed ?? 1} aria-label="Voice speed" onChange={(e) => changeVoiceSettings({ speed: Number(e.target.value) })} />
       </label>
       <Toggle
         label="I use headphones"

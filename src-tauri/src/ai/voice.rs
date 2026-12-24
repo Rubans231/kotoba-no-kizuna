@@ -91,10 +91,18 @@ async fn synthesize(url: &str, line: &Line, seed: u32) -> Result<Spoken, String>
     if !line.delivery.trim().is_empty() {
         body["instructions"] = json!(line.delivery);
     }
+    // Steadier than the model's own sampling: its tone and pitch drift less within a line.
+    for (option, value) in STEADY {
+        body[option] = json!(value);
+    }
     let mut answer = post(url, &body).await?;
-    // Smaller models, such as Qwen3-TTS 0.6B, refuse directions for the delivery.
-    if answer.status == reqwest::StatusCode::BAD_REQUEST && body.get("instructions").is_some() && mentions(&answer.body, "instructions") {
-        body.as_object_mut().map(|fields| fields.remove("instructions"));
+    // A model refuses options it doesn't take (Qwen3-TTS 0.6B the directions, say): without them.
+    while answer.status == reqwest::StatusCode::BAD_REQUEST {
+        let refused: Vec<&str> = OPTIONAL.iter().copied().filter(|option| body.get(*option).is_some() && mentions(&answer.body, option)).collect();
+        if refused.is_empty() {
+            break;
+        }
+        body.as_object_mut().map(|fields| refused.iter().for_each(|option| drop(fields.remove(*option))));
         answer = post(url, &body).await?;
     }
     if !answer.status.is_success() {
@@ -102,6 +110,12 @@ async fn synthesize(url: &str, line: &Line, seed: u32) -> Result<Spoken, String>
     }
     Ok(Spoken { cut_short: answer.stop.as_deref() == Some("max_seconds"), audio: answer.body })
 }
+
+/// Sampling that keeps a voice steady (the model's own defaults are livelier,
+/// and drift within a line): a little less random in what it says and how.
+const STEADY: [(&str, f64); 3] = [("temperature", 0.7), ("top_p", 0.9), ("code_predictor_temperature", 0.7)];
+/// Options a model may refuse; the request goes again without them.
+const OPTIONAL: [&str; 4] = ["instructions", "temperature", "top_p", "code_predictor_temperature"];
 
 fn mentions(answer: &[u8], word: &str) -> bool {
     String::from_utf8_lossy(answer).contains(word)
@@ -288,6 +302,7 @@ mod tests {
         let expected = json!({
             "input": "おはよう", "voice": "ono_anna", "language": "ja", "seed": 7,
             "response_format": "wav", "instructions": "Speak softly.", "max_seconds": 1.5 + 4.0 * 0.35,
+            "temperature": 0.7, "top_p": 0.9, "code_predictor_temperature": 0.7,
         });
         assert_eq!(body, expected);
 

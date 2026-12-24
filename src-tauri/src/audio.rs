@@ -138,6 +138,72 @@ pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64, on_level: &dyn F
     Ok(())
 }
 
+/// Speech played faster or slower without changing its pitch (WSOLA: the sound
+/// cut into overlapping windows, each laid where it joins the last most
+/// smoothly, spaced further apart or closer together). `samples` are
+/// interleaved; each channel is stretched alike. `speed` 1 returns them as they are.
+pub fn time_stretch(samples: &[f32], channels: usize, rate: u32, speed: f32) -> Vec<f32> {
+    let channels = channels.max(1);
+    if (speed - 1.0).abs() < 0.01 || samples.len() < channels * 64 {
+        return samples.to_vec();
+    }
+    let frames = samples.len() / channels;
+    // Mono to find where the windows join best; every channel follows the same cuts.
+    let mono: Vec<f32> = (0..frames).map(|f| samples[f * channels..(f + 1) * channels].iter().sum::<f32>() / channels as f32).collect();
+    let window = (rate as usize * 30 / 1000).max(32);
+    let hop_out = window / 2;
+    let hop_in = (hop_out as f32 * speed).max(1.0);
+    let search = (rate as usize * 8 / 1000).max(4);
+    let fade: Vec<f32> = (0..window).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / window as f32).cos()).collect();
+    let out_frames = (frames as f32 / speed) as usize + window;
+    let mut out = vec![0.0f32; out_frames * channels];
+    let mut weight = vec![0.0f32; out_frames];
+    let mut previous: Option<usize> = None;
+    let mut k = 0usize;
+    loop {
+        let nominal = (k as f32 * hop_in) as usize;
+        let at_out = k * hop_out;
+        if nominal + window >= frames || at_out + window >= out_frames {
+            break;
+        }
+        // Where the window continues the last one most smoothly, near where it should start.
+        let start = match previous {
+            None => nominal,
+            Some(prev) => {
+                let natural = prev + hop_out;
+                let lo = nominal.saturating_sub(search);
+                let hi = (nominal + search).min(frames - window - 1);
+                let overlap = window - hop_out;
+                (lo..=hi)
+                    .max_by(|&a, &b| {
+                        let score = |c: usize| -> f32 { (0..overlap).step_by(2).map(|i| mono.get(natural + i).copied().unwrap_or(0.0) * mono[c + i]).sum() };
+                        score(a).partial_cmp(&score(b)).unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .unwrap_or(nominal)
+            }
+        };
+        for i in 0..window {
+            let w = fade[i];
+            for c in 0..channels {
+                out[(at_out + i) * channels + c] += samples[(start + i) * channels + c] * w;
+            }
+            weight[at_out + i] += w;
+        }
+        previous = Some(start);
+        k += 1;
+    }
+    let used = (k * hop_out + window / 2).min(out_frames);
+    for f in 0..used {
+        if weight[f] > 1e-3 {
+            for c in 0..channels {
+                out[f * channels + c] /= weight[f];
+            }
+        }
+    }
+    out.truncate(used * channels);
+    out
+}
+
 /// Quieter than this (of full scale) is silence, at the ends of a spoken part.
 const SILENCE: f32 = 0.012;
 /// Kept of a part's silence at each end, so a word's breath isn't clipped.
@@ -158,19 +224,20 @@ pub fn trim_silence(samples: &[f32], channels: usize, rate: u32, threshold: f32,
 }
 
 /// One spoken part, decoded and without the silence the voice model pads it with.
-fn trimmed(wav: Vec<u8>) -> Result<rodio::buffer::SamplesBuffer, String> {
+fn trimmed(wav: Vec<u8>, speed: f32) -> Result<rodio::buffer::SamplesBuffer, String> {
     let sound = Decoder::new_wav(Cursor::new(wav)).map_err(|e| format!("The voice server sent sound that can't be read: {e}"))?;
     let (channels, rate) = (sound.channels(), sound.sample_rate());
     let samples: Vec<rodio::Sample> = sound.collect();
     let keep = trim_silence(&samples, channels.get() as usize, rate.get(), SILENCE, KEEP_MS);
-    Ok(rodio::buffer::SamplesBuffer::new(channels, rate, samples[keep].to_vec()))
+    let spoken = time_stretch(&samples[keep], channels.get() as usize, rate.get(), speed);
+    Ok(rodio::buffer::SamplesBuffer::new(channels, rate, spoken))
 }
 
 /// Plays the parts of one text as they arrive, one after another on one
 /// device, with only a breath between them: no device opened and closed, no
 /// padding, between parts. Ends when `parts` is closed and all is played, or
 /// on a stop. Blocks. Levels as `play_voice`.
-pub fn play_voice_parts(parts: std::sync::mpsc::Receiver<Vec<u8>>, volume: f32, stops_before: u64, on_level: &dyn Fn(f32)) -> Result<(), String> {
+pub fn play_voice_parts(parts: std::sync::mpsc::Receiver<Vec<u8>>, volume: f32, speed: f32, stops_before: u64, on_level: &dyn Fn(f32)) -> Result<(), String> {
     use std::sync::mpsc::TryRecvError;
     // Nothing is opened until the first part is there: the wait for it is silent anyway.
     let first = match parts.recv() {
@@ -193,7 +260,7 @@ pub fn play_voice_parts(parts: std::sync::mpsc::Receiver<Vec<u8>>, volume: f32, 
     let level = Arc::new(AtomicU32::new(0));
     let mut appended = 0usize;
     let mut append = |wav: Vec<u8>| -> Result<(), String> {
-        let part = trimmed(wav)?;
+        let part = trimmed(wav, speed)?;
         if appended > 0 {
             let (channels, rate) = (part.channels(), part.sample_rate());
             let gap = vec![0.0; (rate.get() as usize * BETWEEN_MS as usize / 1000) * channels.get() as usize];
@@ -282,6 +349,29 @@ pub fn chime() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How often a signal crosses zero upwards, per second: its pitch, for a sine.
+    fn pitch(samples: &[f32], rate: u32) -> f32 {
+        let ups = samples.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        ups as f32 * rate as f32 / samples.len() as f32
+    }
+
+    #[test]
+    fn stretches_speech_in_time_and_keeps_its_pitch() {
+        let rate = 24_000;
+        let tone: Vec<f32> = (0..rate * 2).map(|i| (i as f32 * 220.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5).collect();
+        for speed in [0.75f32, 1.25, 1.5] {
+            let out = time_stretch(&tone, 1, rate as u32, speed);
+            let expected = tone.len() as f32 / speed;
+            assert!((out.len() as f32 - expected).abs() / expected < 0.05, "{speed}: {} vs {expected}", out.len());
+            let middle = &out[out.len() / 4..out.len() * 3 / 4];
+            assert!((pitch(middle, rate as u32) - 220.0).abs() < 6.0, "{speed}: pitch {}", pitch(middle, rate as u32));
+            // No clicks at the joins: neighbouring samples of a smooth tone stay close.
+            let jump = middle.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+            assert!(jump < 0.1, "{speed}: a jump of {jump}");
+        }
+        assert_eq!(time_stretch(&tone, 1, rate as u32, 1.0).len(), tone.len());
+    }
 
     #[test]
     fn trims_the_silence_round_a_spoken_part() {

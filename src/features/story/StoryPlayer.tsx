@@ -113,7 +113,7 @@ export function StoryPlayer() {
     const timer = window.setInterval(() => setTyped((n) => (n >= beat.say.length ? n : n + 2)), 22);
     const { settings, setSpeaking } = useBoundStore.getState();
     const ends: Promise<void> = beat.audio
-      ? (setSpeaking({ id: VOICE_ID, state: 'playing' }), invoke<void>('play_voice_file', { path: beat.audio, volume: settings.voice.volume }).catch(() => {}).finally(() => live && setSpeaking(null)))
+      ? (setSpeaking({ id: VOICE_ID, state: 'playing' }), invoke<void>('play_voice_file', { path: beat.audio, volume: settings.voice.volume, speed: settings.voice.speed ?? 1 }).catch(() => {}).finally(() => live && setSpeaking(null)))
       : new Promise((resolve) => window.setTimeout(resolve, 1200 + beat.say.length * 45));
     void ends.then(() => {
       if (live && autoRef.current) window.setTimeout(() => live && autoRef.current && nextRef.current(), 650);

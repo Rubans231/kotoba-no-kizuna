@@ -158,7 +158,8 @@ fn play_sfx(name: String, volume: f32) -> Result<(), String> {
 /// while the one before plays, and all play on one device, trimmed of the
 /// silence the voice model pads them with. Returns when done or stopped.
 #[tauri::command]
-async fn speak_lines(app: tauri::AppHandle, lines: Vec<ai::voice::Line>, volume: f32) -> Result<(), String> {
+async fn speak_lines(app: tauri::AppHandle, lines: Vec<ai::voice::Line>, volume: f32, speed: Option<f32>) -> Result<(), String> {
+    let speed = speed.unwrap_or(1.0).clamp(0.5, 2.0);
     let stops = audio::stop_count();
     let (parts, arriving) = std::sync::mpsc::channel::<Vec<u8>>();
     let making = tauri::async_runtime::spawn(async move {
@@ -173,7 +174,7 @@ async fn speak_lines(app: tauri::AppHandle, lines: Vec<ai::voice::Line>, volume:
         }
         Ok::<(), String>(())
     });
-    let played = run_blocking(move || audio::play_voice_parts(arriving, volume, stops, &|level| drop(app.emit("voice-level", level)))).await;
+    let played = run_blocking(move || audio::play_voice_parts(arriving, volume, speed, stops, &|level| drop(app.emit("voice-level", level)))).await;
     let made = making.await.map_err(|e| e.to_string())?;
     played.and(made)
 }
@@ -181,7 +182,8 @@ async fn speak_lines(app: tauri::AppHandle, lines: Vec<ai::voice::Line>, volume:
 /// Plays a voice made ahead (a story's line, from render_speech_file), with
 /// `voice-level` events for the lips. Only files in the app's generated_images.
 #[tauri::command]
-async fn play_voice_file(app: tauri::AppHandle, path: String, volume: f32) -> Result<(), String> {
+async fn play_voice_file(app: tauri::AppHandle, path: String, volume: f32, speed: Option<f32>) -> Result<(), String> {
+    let speed = speed.unwrap_or(1.0).clamp(0.5, 2.0);
     let root = data_dir(&app)?.join("generated_images").canonicalize().map_err(|e| e.to_string())?;
     let file = std::path::Path::new(&path).canonicalize().map_err(|e| format!("There is no voice at {path}: {e}"))?;
     if !file.starts_with(&root) {
@@ -189,7 +191,11 @@ async fn play_voice_file(app: tauri::AppHandle, path: String, volume: f32) -> Re
     }
     let sound = std::fs::read(&file).map_err(|e| e.to_string())?;
     let stops = audio::stop_count();
-    run_blocking(move || audio::play_voice(sound, volume, stops, &|level| drop(app.emit("voice-level", level)))).await
+    // One part, played as a text's parts are: trimmed, at the player's speed.
+    let (part, arriving) = std::sync::mpsc::channel();
+    let _ = part.send(sound);
+    drop(part);
+    run_blocking(move || audio::play_voice_parts(arriving, volume, speed, stops, &|level| drop(app.emit("voice-level", level)))).await
 }
 
 #[tauri::command]
