@@ -11,6 +11,7 @@ import { Toggle } from './Toggle';
 import { AppearanceSettings } from './AppearanceSettings';
 import { LayoutSettings } from './LayoutSettings';
 import { KeySettings } from './KeySettings';
+import { StorageSettings } from './StorageSettings';
 import { TrainingControls } from './TrainingControls';
 import { VideoOptions } from './VideoSettings';
 import { LanguageSettings } from './LanguageSettings';
@@ -111,7 +112,7 @@ function ResetProgress() {
   );
 }
 
-const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Models', 'Engines', 'Language', 'Appearance', 'Layout', 'Keys', 'App'] as const;
+const SECTIONS = ['Study', 'Timer', 'Chat', 'Voices', 'Network', 'Companions', 'Models', 'Engines', 'Language', 'Appearance', 'Layout', 'Keys', 'Storage', 'App'] as const;
 
 export function SettingsPanel() {
   const section = useBoundStore((s) => s.settingsSection) as (typeof SECTIONS)[number];
@@ -144,6 +145,7 @@ export function SettingsPanel() {
       {section === 'Appearance' && <AppearanceSettings />}
       {section === 'Layout' && <LayoutSettings />}
       {section === 'Keys' && <KeySettings />}
+      {section === 'Storage' && <StorageSettings />}
       {section === 'App' && (
         <>
           <GeneralSettings />

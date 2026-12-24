@@ -8,6 +8,7 @@ mod models;
 mod net;
 mod nlp;
 mod profile;
+mod storage;
 
 use nlp::analyzer::{NlpAnalyzer, TokenResult};
 use serde::{Deserialize, Serialize};
@@ -388,6 +389,50 @@ async fn download_sam2(app: tauri::AppHandle) -> Result<(), String> {
         .await?;
     }
     ai::sam2::check_model(&dir)
+}
+
+/// ComfyUI's output and input folders: COMFYUI_OUTPUT_DIR (and the input beside
+/// it) if set, else those of the ComfyUI the app runs.
+fn comfy_dirs() -> (std::path::PathBuf, std::path::PathBuf) {
+    match std::env::var("COMFYUI_OUTPUT_DIR").ok().filter(|v| !v.is_empty()) {
+        Some(output) => {
+            let output = std::path::PathBuf::from(output);
+            let input = output.parent().map(|p| p.join("input")).unwrap_or_else(|| output.join("..").join("input"));
+            (output, input)
+        }
+        None => {
+            let root = ai::comfyui::default_comfyui_root();
+            (root.join("output"), root.join("input"))
+        }
+    }
+}
+
+/// The app's pictures and videos on disk, and its files in ComfyUI's folders (Settings > Storage).
+#[tauri::command]
+async fn scan_media(app: tauri::AppHandle) -> Result<storage::MediaScan, String> {
+    let images_dir = data_dir(&app)?.join("generated_images");
+    run_blocking_value(move || {
+        let (output, input) = comfy_dirs();
+        storage::MediaScan {
+            images: storage::files_under(&images_dir),
+            comfy: storage::comfy_files(&output, &input),
+            comfy_dir: output.is_dir().then(|| output.to_string_lossy().into_owned()),
+        }
+    })
+    .await
+}
+
+/// Deletes media the player chose to remove. Only inside generated_images and
+/// ComfyUI's output/kotoba_app, and the app's own uploads in ComfyUI's input;
+/// any other path is skipped.
+#[tauri::command]
+async fn delete_media(app: tauri::AppHandle, paths: Vec<String>) -> Result<storage::Freed, String> {
+    let images_dir = data_dir(&app)?.join("generated_images");
+    run_blocking_value(move || {
+        let (output, input) = comfy_dirs();
+        storage::delete(&paths, &[images_dir, output.join("kotoba_app")], Some(&input))
+    })
+    .await
 }
 
 /// Of these paths, the ones with no file: pictures deleted by hand, say,
@@ -974,6 +1019,8 @@ fn main() {
             download_model,
             download_sam2,
             missing_files,
+            scan_media,
+            delete_media,
             cancel_download,
             install_comfyui,
             cancel_comfyui_install,

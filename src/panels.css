@@ -291,3 +291,12 @@ textarea.field {
     grid-template-columns: minmax(0, 1fr) 130px;
   }
 }
+
+/* Settings > Storage */
+.storage h3 { display: flex; align-items: center; gap: 8px; margin-top: 0; }
+.storage__part { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; cursor: pointer; }
+.storage__part input { margin-top: 4px; }
+.storage__part span { display: flex; flex-direction: column; gap: 2px; }
+.storage__part small { color: var(--muted); }
+.storage .row { margin-top: 12px; }
+.storage__freed { color: var(--success, #6cd98a); margin: 10px 0 0; }
