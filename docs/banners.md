@@ -124,7 +124,8 @@ The wait is at least 2.5 seconds either way so that it doesn't tell how it went.
 ## Summon animations
 
 Each banner plays its own scene before its result, with sound effects, then a reveal that
-depends on the best rarity. Click, Space or Escape skips ahead. A prize that is not a companion
+depends on the best rarity. Click, Space or Escape skips ahead (in the reveal: once to her splash
+art, again to the end). A prize that is not a companion
 (gems, an item) is shown as a card.
 
 They are 3D scenes (three.js), with the 2D versions kept as the fallback:
@@ -134,7 +135,7 @@ They are 3D scenes (three.js), with the 2D versions kept as the fallback:
 | Standard | The board is a lacquered table: a thrown die that lands on the number rolled, the chibi pawn hopping tile to tile, a pillar of light where she lands, tiles flipping over when the board is made again | A tilted CSS board |
 | Seasonal | Red light, green light as a first-person run up a night festival street, in the event's colours, with a great lantern over the shrine gate that turns green or red | A runner on a track |
 | Random | The [drinking duel](#random-banner) in front of a 3D bar that reacts to each round and sways as you get drunk | A gradient |
-| Reveal (all) | A crystal charges on a magic circle, a four- or five-star first looking like a three-star and turning at the last moment, and bursts into a pillar of light and its stars: 2.7 s for ★3, 3.6 s for ★4, 5 s for ★5 | Shimmer, rays, confetti |
+| Reveal (all) | Silhouettes of the cast go by on a reel over a magic circle, in time with the reel's sound, slowing, the glow turning from a three-star's blue to the rarity's colour; it stops on hers with a burst of light, she fills in, and her splash art takes the screen. The featured five-star speaks while it spins | The same reel over a glow |
 
 Selling a companion has its own scene: a rainy street at night
 ([Companions](companions.md#collection-selling-and-copies)).
@@ -151,6 +152,11 @@ with the language model and ComfyUI:
 - If frames come slower than about 38 per second, a High scene drops to Low by itself
 - The board on the page draws at 24 frames per second while nothing moves, and not at all when
   scrolled away or hidden
+
+The silhouettes are each companion's splash art cut out of its background with SAM2, made in
+the background (group "Summon silhouettes"); until hers is made, her sprite stands in. The
+reveal's timeline and the reel's order are in `src/lib/summon/reveal.ts`; the tick times in
+`src/lib/summon/reel.ts` come from `scripts/make-sfx.py` with the sound.
 
 The code: the engine in `src/features/scene3d/engine/` (stage, effects), the scenes in
 `src/features/scene3d/scenes/`, tiers in `src/lib/scene3d/quality.ts`, timings in
