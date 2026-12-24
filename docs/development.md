@@ -75,6 +75,7 @@ For settings, copy `src-tauri/.env.example` to `src-tauri/.env`. See
 |---|---|
 | `pnpm tauri dev` | Run the full app |
 | `pnpm dev` | Run the frontend in a browser; backend calls fail |
+| `pnpm dev`, then `/animation-lab.html` | Play the summon and farewell scenes; see [Animation lab](#animation-lab) |
 | `pnpm lint` | Lint with oxlint |
 | `pnpm test` | Run the frontend tests |
 | `pnpm build` | Typecheck and build the frontend |
@@ -127,6 +128,21 @@ SAM2_MODEL_DIR=~/.local/share/com.rubans231.kotobanokizuna/models/sam2 \
 SAM2_TEST_IN=/path/to/images SAM2_TEST_OUT=/path/to/output \
 cargo test --release real_images -- --ignored --nocapture
 ```
+
+## Animation lab
+
+With `pnpm dev` running, http://localhost:5173/animation-lab.html plays every summon and
+farewell scene in the browser, without the backend, a profile or spending anything
+(`src/dev/`; not part of `pnpm build`). The select sets Summon effects.
+
+- `?play=<case>` starts one (`reveal3`, `reveal4`, `reveal5`, `item`, `lights`, `bar`, `sell`,
+  `gacha` for the whole Summon page, and `board`, `lightsScene`, `barScene`, `sellScene`
+  for scripted ones), `?q=high|low|off` sets the tier, `?hold=1` keeps it up at the end
+- The scripted ones are driven from the console: `boardLab.roll(4)`, `boardLab.step()`,
+  `boardLab.landAs(5)`, `boardLab.modify()`; `sceneLab.set({ step: 3 })`
+- `window.__scene3dTime = 2.5` holds every scene at that second (for screenshots; `delete` it
+  to let time run), and `window.__scene3dStages` lists the live renderers: each one's
+  `info.memory` should be gone once its scene closes
 
 ## Add a database migration
 

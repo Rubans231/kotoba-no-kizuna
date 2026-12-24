@@ -60,8 +60,9 @@ different characters (`COLLECTION_LIMIT` in `src/lib/collection.ts`).
   they are added to her prompt. Selling copies takes the latest skills back.
 - **Selling.** Select any number of characters and sell them for shards. A spare copy pays
   more the more copies there are (up to double); the last copy pays the base: ★3 40, ★4 120,
-  ★5 400. The sale is a widescreen farewell: a figure in a long coat takes her, she walks
-  away, and stops to look back once.
+  ★5 400. The sale is a widescreen farewell on a rainy street at night: a figure in a long
+  coat pays and takes her, she walks away, and under the last lamp she stops to look back once
+  (3D, or a 2D slideshow with Summon effects off; see [Banners](banners.md#summon-animations)).
 - **Her chats** when she is sold: *stash* them (they are still there if she returns), *give*
   them to another companion, or *delete* them.
 - **Auto-sell.** Tick *Sell automatically when pulled* on a card and every future copy of her

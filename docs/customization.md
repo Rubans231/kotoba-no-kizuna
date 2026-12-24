@@ -12,6 +12,9 @@ Companions move in code on top of their generated frames (`src/lib/characterMoti
 
 Settings > Appearance > Character motion sets full, subtle or still. "Reduce motion" turns every animation off.
 
+Settings > Appearance > Summon effects sets the summon and farewell scenes to 3D (Auto, High,
+Low) or 2D (Off); see [Banners](banners.md#summon-animations).
+
 Drawn poses (arms up, a hand on the cheek) are not generated yet. `frameKey` and `CharacterSprite` already take a `pose`; a producer would draw `frames:<id>:<pose>:<expression>:<mouth>` from its own base.
 
 ## Layout

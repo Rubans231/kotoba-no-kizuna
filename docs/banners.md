@@ -119,18 +119,40 @@ The wait is at least 2.5 seconds either way so that it doesn't tell how it went.
 
 ## Summon animations
 
-Each banner plays a slideshow before its result, with sound effects, then a reveal that
-depends on the best rarity: ★3 a blue shimmer, ★4 purple rays and confetti, ★5 a golden flash,
-rays, shake and a lot of confetti. Click, Space or Escape skips ahead. A prize that is not a companion (gems, an item) is shown as a card after the slides.
+Each banner plays its own scene before its result, with sound effects, then a reveal that
+depends on the best rarity. Click, Space or Escape skips ahead. A prize that is not a companion
+(gems, an item) is shown as a card.
 
-| Banner | Animation |
-|---|---|
-| Standard | On the board itself: the chibi pawn hops the real tiles, and what it lands on is shown; the ★ reveal follows for a companion |
-| Seasonal | Red light, green light: run on green, freeze on red |
-| Random | The [drinking duel](#random-banner), then the ★ reveal if you won her |
+They are 3D scenes (three.js), with the 2D versions kept as the fallback:
 
-The slides are in `src/lib/summon/slides.ts`, drawn by `src/features/summon/`. They are
-placeholders for real animations: replace what a slide draws and keep its data.
+| Banner | 3D | 2D fallback |
+|---|---|---|
+| Standard | The board is a lacquered table: a thrown die that lands on the number rolled, the chibi pawn hopping tile to tile, a pillar of light where she lands, tiles flipping over when the board is made again | A tilted CSS board |
+| Seasonal | Red light, green light as a first-person run up a night festival street, in the event's colours, with a great lantern over the shrine gate that turns green or red | A runner on a track |
+| Random | The [drinking duel](#random-banner) in front of a 3D bar that reacts to each round and sways as you get drunk | A gradient |
+| Reveal (all) | A crystal charges on a magic circle, a four- or five-star first looking like a three-star and turning at the last moment, and bursts into a pillar of light and its stars: 2.7 s for ★3, 3.6 s for ★4, 5 s for ★5 | Shimmer, rays, confetti |
+
+Selling a companion has its own scene: a rainy street at night
+([Companions](companions.md#collection-selling-and-copies)).
+
+**Settings > Appearance > Summon effects**: *Auto* picks *Low* on integrated and software
+graphics and *High* elsewhere; *Off* uses the 2D versions, as do Reduce motion (the app's or
+the system's) and a computer without WebGL2. The scenes are made to share the graphics card
+with the language model and ComfyUI:
+
+- three.js loads only when a scene plays, and a closed scene frees everything it put on the GPU
+- High: bloom at half resolution, soft shadows, up to 3.7 megapixels (about 120 MB of video
+  memory at 1440p); Low: no post-processing or shadows, fewer particles, up to 1.3 megapixels
+  (under 30 MB)
+- If frames come slower than about 38 per second, a High scene drops to Low by itself
+- The board on the page draws at 24 frames per second while nothing moves, and not at all when
+  scrolled away or hidden
+
+The code: the engine in `src/features/scene3d/engine/` (stage, effects), the scenes in
+`src/features/scene3d/scenes/`, tiers in `src/lib/scene3d/quality.ts`, timings in
+`src/lib/scene3d/timelines.ts`. The slides' data stays in `src/lib/summon/slides.ts`: a scene
+draws a slide's data, so the pacing is the same in 2D and 3D. To try them without spending
+anything, see the [animation lab](development.md#animation-lab).
 
 The sounds are made by `python3 -I scripts/make-sfx.py` from sine waves and noise, so they
 have no license; they are in `src-tauri/sounds/` and played by the backend. Turn them off in
