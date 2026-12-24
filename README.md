@@ -88,3 +88,7 @@ by the Electronic Dictionary Research and Development Group, under CC BY-SA 4.0.
 - Seasonal events and outfits
 - Companion expressions and animation
 - Desktop overlay with OCR and clipboard translation
+
+## License
+
+[MIT](LICENSE). Models you download separately have their own licenses.

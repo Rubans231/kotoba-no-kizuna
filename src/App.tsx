@@ -100,7 +100,7 @@ function App() {
         if (!profile) {
           profile = {
             id: DEV_USER_ID,
-            username: 'Robin_Learner',
+            username: 'Learner',
             accountLevel: 1,
             experiencePoints: 0,
             unlockedAbilities: [],

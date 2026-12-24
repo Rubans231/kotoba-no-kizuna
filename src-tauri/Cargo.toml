@@ -3,6 +3,7 @@ name = "kotoba-no-kizuna"
 version = "2026.1.0"
 description = "Kotoba no Kizuna - AI Companion Language Learning"
 edition = "2021"
+license = "MIT"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
