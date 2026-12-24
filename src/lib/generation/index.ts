@@ -12,6 +12,7 @@ import { stories } from '../story/producer';
 import { diaries } from '../life';
 import { videoClips } from './videoClips';
 import { barVoices } from '../barScript';
+import { barStage } from '../barStage';
 
 let started = false;
 let loaded: () => void = () => {};
@@ -24,6 +25,8 @@ export async function startGeneration(): Promise<void> {
   loaded();
   if (!started) {
     started = true;
+    // A pull that is waiting for the bar to be ready: nothing goes before it.
+    addProducer(barStage);
     // Companions first: a pull waits for them, while pictures are decoration.
     addProducer(companionPool);
     // Then who sits across the bar in the duel: she has to be seen.

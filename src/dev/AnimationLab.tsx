@@ -9,6 +9,7 @@ import { GachaScreen } from '../features/gacha/components/GachaScreen';
 import { BoardLab } from './BoardLab';
 import { SceneLab } from './SceneLab';
 import { BarScene } from '../features/randomBanner/components/BarScene';
+import { BarStaging } from '../features/randomBanner/components/BarStaging';
 import { COMPANIONS } from '../data/companions';
 import { StoryPlayer } from '../features/story/StoryPlayer';
 import { StoriesPage } from '../features/story/StoriesPage';
@@ -43,6 +44,7 @@ const CASES: Case[] = [
     label: 'Seasonal scene (scripted)',
     make: () => <SceneLab load={() => import('../features/scene3d/scenes/lights').then((m) => m.lightsScene)} initial={{ slide: { id: 'line', light: 'red' as const, progress: 0 }, colors: ['#f4a6c0', '#3b2745'] as [string, string], waiting: false }} />,
   },
+  { id: 'barStaging', label: 'Random: getting the bar ready', make: (done) => <BarStaging persona={COMPANIONS.rin_slang} onReady={() => done()} onLeave={() => done()} /> },
   { id: 'bar', label: 'Random: duel (win)', make: (done) => <BarScene fate="you" opponent={{ characterId: 'rin_slang', name: 'Rin', persona: COMPANIONS.rin_slang }} stakes="Outdrink her and she comes home with you." onDone={() => done()} /> },
   {
     id: 'barScene',
@@ -103,6 +105,8 @@ const CASES: Case[] = [
 ];
 
 const params = new URLSearchParams(location.search);
+// For driving the lab from tests.
+(window as unknown as { __store: typeof useBoundStore }).__store = useBoundStore;
 // Someone to pay with, without a database.
 useBoundStore.setState({
   profile: { id: 'lab', username: 'Lab', accountLevel: 1, experiencePoints: 0, unlockedAbilities: [], enabledAbilities: [], gems: 999_999, shards: 999_999, pityCounter: 0, createdAt: new Date().toISOString() },

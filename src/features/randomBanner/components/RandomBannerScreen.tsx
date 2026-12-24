@@ -13,7 +13,10 @@ import { deleteCompanion, saveProfile } from '../../../lib/db';
 import { SplashArt } from '../../art/components/SplashArt';
 import { SummonAnimation } from '../../summon/SummonAnimation';
 import { BarScene } from './BarScene';
-import { lookInPool } from '../../../lib/generation/companionPool';
+import { lookInPool, peekPool } from '../../../lib/generation/companionPool';
+import { seatAtBar } from '../../../lib/barStage';
+import { BarStaging } from './BarStaging';
+import { notify } from '../../../lib/notify';
 import { pickConsolation, CONSOLATION_GEMS } from '../../../lib/summon/consolation';
 import { changeProfile } from '../../../lib/profileActions';
 import type { Side } from '../../../lib/barGame';
@@ -36,7 +39,8 @@ export function RandomBannerScreen() {
   const [lastResult, setLastResult] = useState<
     { hit: false; prize: string } | { hit: true; characterId: string; displayName: string; rarity: number } | null
   >(null);
-  const [duel, setDuel] = useState<{ fate: Side; opponent: { characterId: string | null; name: string; persona?: CompanionPersona | null }; stakes: string; done: (winner: Side) => void } | null>(null);
+  const [duel, setDuel] = useState<{ fate: Side; opponent: { characterId: string | null; name: string; persona?: CompanionPersona | null }; stakes: string; done: (winner: Side | 'left') => void } | null>(null);
+  const [staging, setStaging] = useState<{ persona: CompanionPersona | null; done: (how: 'ready' | 'left') => void } | null>(null);
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState<{ outcome: SummonOutcome; ready: Promise<unknown>; pulled?: Promise<string | null>; done: () => void } | null>(null);
@@ -94,32 +98,58 @@ export function RandomBannerScreen() {
    * is arranged). `onFail` undoes what the attempt took.
    */
   const roll = async (outcome: RouletteOutcome, onFail: () => Promise<void> | void) => {
-    setFinding(true);
-    const made = outcome.hit ? addNewRandomCompanion(outcome.rarity) : Promise.resolve(null);
-    made.catch(() => {});
-    let persona: Awaited<typeof made> = null;
-    try {
-      // The same wait whatever came out, so that the wait tells nothing.
-      [persona] = await Promise.all([made, new Promise((resolve) => window.setTimeout(resolve, 2500))]);
-    } catch (err) {
+    // Who sits across the bar is known now: on a hit, the one waiting of that
+    // rarity, who is the prize; on a miss, anyone waiting, or the house.
+    let persona: CompanionPersona | null = outcome.hit ? peekPool(outcome.rarity) : lookInPool();
+    let joined = false;
+    if (outcome.hit && !persona) {
+      // Nobody of that rarity is waiting yet: she is written now.
+      setFinding(true);
+      try {
+        persona = await addNewRandomCompanion(outcome.rarity);
+        joined = true;
+      } catch (err) {
+        setFinding(false);
+        setError(err instanceof Error ? err.message : String(err));
+        await onFail();
+        return;
+      }
       setFinding(false);
-      setError(err instanceof Error ? err.message : String(err));
-      await onFail();
-      return;
     }
-    setFinding(false);
-    const seat = persona ?? lookInPool();
-    // Whoever sits there is someone you could take home, won or not: her picture, her face, her voice.
-    const opponent = { characterId: seat?.characterId ?? null, name: seat?.displayName ?? HOUSE[Math.floor(Math.random() * HOUSE.length)], persona: seat };
-    await new Promise<Side>((resolve) => setDuel({ fate: outcome.hit ? 'you' : 'her', opponent, stakes: 'Outdrink her and she comes home with you. Lose, and the bar still pays.', done: resolve }));
-    setDuel(null);
-    if (outcome.hit && persona) {
-      // The big reveal of what was won.
-      await new Promise<void>((resolve) => setPlaying({ outcome: { rarity: outcome.rarity }, ready: Promise.resolve(), pulled: Promise.resolve(persona.characterId), done: resolve }));
-      setPlaying(null);
-      setLastResult({ hit: true, characterId: persona.characterId, displayName: persona.displayName, rarity: outcome.rarity });
+    // Her things go before all other background work, and the duel waits for all of them.
+    seatAtBar(persona);
+    const opponent = { characterId: persona?.characterId ?? null, name: persona?.displayName ?? HOUSE[Math.floor(Math.random() * HOUSE.length)], persona };
+    let how: 'ready' | 'left' = await new Promise((resolve) => setStaging({ persona, done: resolve }));
+    setStaging(null);
+    if (how === 'ready') {
+      const end = await new Promise<Side | 'left'>((resolve) => setDuel({ fate: outcome.hit ? 'you' : 'her', opponent, stakes: 'Outdrink her and she comes home with you. Lose, and the bar still pays.', done: resolve }));
+      setDuel(null);
+      if (end === 'left') how = 'left';
+    }
+    seatAtBar(null);
+    // Walked out or played to the end, the prize is the banner's roll.
+    if (outcome.hit) {
+      let winner: CompanionPersona | null = persona;
+      if (!joined) {
+        try {
+          winner = await adoptGeneratedCompanion(outcome.rarity, 'random_banner', undefined, persona?.characterId);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+          await onFail();
+          return;
+        }
+      }
+      if (!winner) return;
+      if (how === 'ready') {
+        // The big reveal of what was won.
+        await new Promise<void>((resolve) => setPlaying({ outcome: { rarity: outcome.rarity }, ready: Promise.resolve(), pulled: Promise.resolve(winner.characterId), done: resolve }));
+        setPlaying(null);
+      } else notify({ kind: 'done', title: `${winner.displayName} came home with you`, text: 'You left the bar early: the roll decided, and it was a win.' });
+      setLastResult({ hit: true, characterId: winner.characterId, displayName: winner.displayName, rarity: outcome.rarity });
     } else {
-      setLastResult({ hit: false, prize: consolation() });
+      const prize = consolation();
+      setLastResult({ hit: false, prize });
+      if (how === 'left') notify({ kind: 'done', title: 'You left the bar', text: `The roll decided: not this time. The bar gives you ${prize}.` });
       const updatedProfile = useBoundStore.getState().profile;
       if (updatedProfile) await saveProfile(updatedProfile);
     }
@@ -176,7 +206,8 @@ export function RandomBannerScreen() {
       </div>
 
       {finding && <div className="bar__finding" role="status">Someone is pulling up a stool...</div>}
-      {duel && <BarScene fate={duel.fate} opponent={duel.opponent} stakes={duel.stakes} onDone={duel.done} />}
+      {staging && <BarStaging persona={staging.persona} onReady={() => staging.done('ready')} onLeave={() => staging.done('left')} />}
+      {duel && <BarScene fate={duel.fate} opponent={duel.opponent} stakes={duel.stakes} onDone={duel.done} onLeave={() => duel.done('left')} />}
       {playing && <SummonAnimation kind="reveal" outcome={playing.outcome} ready={playing.ready} pulled={playing.pulled} onDone={playing.done} />}
 
       {error && <div style={{ color: 'var(--danger)', marginBottom: 16, fontSize: 13 }}>{error}</div>}

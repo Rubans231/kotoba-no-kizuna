@@ -66,9 +66,15 @@ export function lookInPool(random: () => number = Math.random): ProceduralCharac
   return waiting.length ? waiting[Math.floor(random() * waiting.length)][1] : null;
 }
 
-/** A companion of this rarity from the pool, removed from it; null if none is waiting. */
-export async function takeFromPool(rarity: RandomBannerRarity): Promise<ProceduralCharacterPersona | null> {
-  const [first] = pooled(rarity);
+/** Who of this rarity would come from the pool now, left in it. */
+export function peekPool(rarity: RandomBannerRarity): ProceduralCharacterPersona | null {
+  return pooled(rarity)[0]?.[1] ?? null;
+}
+
+/** A companion of this rarity from the pool (this one, if she's there), removed from it; null if none is waiting. */
+export async function takeFromPool(rarity: RandomBannerRarity, characterId?: string): Promise<ProceduralCharacterPersona | null> {
+  const all = pooled(rarity);
+  const first = all.find(([, persona]) => persona.characterId === characterId) ?? all[0];
   if (!first) return null;
   const [key, persona] = first;
   useBoundStore.getState().dropGeneratedAssets(key);

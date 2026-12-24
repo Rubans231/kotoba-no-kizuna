@@ -8,6 +8,7 @@ import { parseModelJson } from './modelJson';
 import { recordAsset } from './generation/assets';
 import type { GenerationTask, Producer } from './generation/queue';
 import { waitForQuiet } from './generation/quiet';
+import { canDraw, waitToDraw } from './generation/assets';
 import { deleteGeneratedAssets } from './db';
 import { pooledPersonas } from './generation/companionPool';
 import { spokenLines } from './voice/player';
@@ -43,6 +44,64 @@ const TIER_STYLE: Record<Tier, string> = {
   sober: 'sober: sly, teasing, in control',
   tipsy: 'tipsy: giggly, bubbly, happier and more playful, a little too loud, laughs at everything ("hehe", "ahaha")',
   drunk: 'very drunk: hyper and delighted, slurring, stretched words ("sooo", "heeey"), a "hic" in the middle, laughing, affectionate, maybe humming',
+};
+
+/**
+ * How she is, for how she moves and looks when she drinks: an energetic one
+ * cheers and hops, a shy one hides behind her glass, an elegant one sways
+ * and winks, a chaotic one stumbles and spins, a cool one leans and smirks.
+ */
+export type Temperament = 'energetic' | 'shy' | 'elegant' | 'chaotic' | 'cool';
+
+/** Her temperament, from her personality and kind. Pure. */
+export function temperamentOf(persona: Pick<CompanionPersona, 'personality' | 'archetype'>): Temperament {
+  const text = persona.personality.toLowerCase();
+  const score: Record<Temperament, number> = {
+    energetic: (text.match(/energetic|cheer|bubbly|loud|sunny|enthusias|lively|sporty|excit|upbeat|bright/g) ?? []).length + (persona.archetype === 'idol' ? 2 : 0),
+    shy: (text.match(/shy|timid|quiet|gentle|soft-spoken|nervous|bashful|reserved|meek|introvert/g) ?? []).length,
+    elegant: (text.match(/elegan|refined|graceful|calm|poised|sophisticat|noble|mature|polite|composed/g) ?? []).length + (persona.archetype === 'historian' ? 1 : 0),
+    chaotic: (text.match(/chaotic|mischiev|prank|wild|reckless|clumsy|silly|hyper|goofy|gremlin/g) ?? []).length + (persona.archetype === 'big_sister' ? 1 : 0),
+    cool: (text.match(/cool|aloof|stoic|sharp|sarcas|blunt|deadpan|confident|dry|serious|analytic/g) ?? []).length + (persona.archetype === 'detective' || persona.archetype === 'professor' ? 1 : 0),
+  };
+  return (Object.keys(score) as Temperament[]).reduce((best, t) => (score[t] > score[best] ? t : best), 'energetic');
+}
+
+/** Pictures of her drinking: a pose for each level she gets to, and passed out. */
+export type PoseLevel = 'tipsy' | 'drunk' | 'out';
+export const POSE_LEVELS: PoseLevel[] = ['tipsy', 'drunk', 'out'];
+
+/** What each pose looks like, for the painter, by temperament. */
+export const POSE_ART: Record<Temperament, Record<Exclude<PoseLevel, 'out'>, string>> = {
+  energetic: {
+    tipsy: 'raising a glass high in a toast, big open-mouthed grin, light blush on cheeks, leaning forward excitedly',
+    drunk: 'both arms thrown up in celebration, holding a glass, laughing with eyes squeezed shut, heavy blush, messy hair, drunk',
+  },
+  shy: {
+    tipsy: 'holding a glass with both hands in front of her mouth, shy smile, blushing, eyes looking away',
+    drunk: 'giggling behind her hand, very red face, dizzy swirly eyes, hugging a glass to her chest, swaying, drunk',
+  },
+  elegant: {
+    tipsy: 'holding a wine glass elegantly by the stem, sly half smile, light blush, one eyebrow raised',
+    drunk: 'hand on hip, playful wink, flushed cheeks, hair slightly undone, loosened collar, glass tilted, tipsy and drunk',
+  },
+  chaotic: {
+    tipsy: 'peace sign with one hand, tongue out, glass in the other hand, blush, mischievous grin',
+    drunk: 'leaning sideways off balance, dizzy swirly eyes, hiccup, laughing, very flushed, glass sloshing, drunk',
+  },
+  cool: {
+    tipsy: 'arms crossed holding a glass, confident smirk, faint blush',
+    drunk: 'chin resting on her hand, half-lidded eyes, lopsided smile, flushed cheeks, relaxed and drunk',
+  },
+};
+export const OUT_POSE = 'asleep, eyes closed, head tilted to the side and resting on her arms, slumped, flushed cheeks, peaceful, passed out drunk';
+
+/** How she moves at each level (bar.css bar__body--<name>): her own ways, more of them and faster the drunker. */
+export const MOTIONS: Record<Temperament, Record<Exclude<Tier, 'sober'>, string[]>> = {
+  energetic: { tipsy: ['bounce', 'toast', 'giggle'], drunk: ['hop', 'bounce', 'cheer-sway', 'toast', 'spin'] },
+  shy: { tipsy: ['fidget', 'sway-small', 'peek'], drunk: ['fidget', 'hide', 'wobble-small', 'giggle', 'peek'] },
+  elegant: { tipsy: ['glide', 'lean', 'toast'], drunk: ['glide', 'twirl', 'lean', 'toast', 'sway-wide'] },
+  chaotic: { tipsy: ['giggle', 'zigzag', 'bounce'], drunk: ['stumble', 'wobble', 'spin', 'zigzag', 'sing'] },
+  cool: { tipsy: ['lean', 'nod', 'toast'], drunk: ['slump', 'lean', 'slow-sway', 'nod', 'sing'] },
 };
 
 export type Moment =
@@ -135,6 +194,26 @@ interface Voiced {
 
 const scriptKey = (characterId: string) => `barscript:${characterId}`;
 const voiceKey = (characterId: string, slot: string) => `barvoice:${characterId}:${slot}`;
+const poseKey = (characterId: string, level: PoseLevel) => `barpose:${characterId}:${level}`;
+
+/** A picture of her at this level, if drawn. */
+export function barPose(characterId: string | null, level: PoseLevel): string | null {
+  return characterId ? (useBoundStore.getState().generatedAssets[poseKey(characterId, level)] ?? null) : null;
+}
+
+/** Draws her at a level, in a pose of her temperament. */
+export async function drawPose(persona: CompanionPersona, level: PoseLevel): Promise<void> {
+  const { generateBarPose } = await import('./characterArt');
+  const description = level === 'out' ? OUT_POSE : POSE_ART[temperamentOf(persona)][level];
+  const path = await generateBarPose(persona, description);
+  await recordAsset(poseKey(persona.characterId, level), path);
+}
+
+/** Who is about to sit across the bar, whose things are never tidied away. */
+let seated: string | null = null;
+export const setSeated = (characterId: string | null) => {
+  seated = characterId;
+};
 
 function readJson<T>(value: string | undefined): T | null {
   if (!value) return null;
@@ -226,7 +305,7 @@ export function cleanScript(draft: unknown): Record<string, string> {
   return script;
 }
 
-async function writeScript(persona: CompanionPersona): Promise<void> {
+export async function writeScript(persona: CompanionPersona): Promise<void> {
   await waitForQuiet();
   const reply = await askModel([{ role: 'system', content: scriptPrompt(persona) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], 3000);
   const script = cleanScript(parseModelJson(reply.content ?? ''));
@@ -254,7 +333,7 @@ export function voiceLine(persona: CompanionPersona, slot: string): Promise<void
   return job;
 }
 
-const canWrite = () => {
+export const canWrite = () => {
   const llm = useBoundStore.getState().engines.llm;
   return Boolean(llm && (!llm.problem || llm.state === 'external'));
 };
@@ -263,23 +342,37 @@ export const canVoice = () => {
   return Boolean(voice && (!voice.problem || voice.state === 'external'));
 };
 
+/** Her drinking pictures still to draw: once her sprite is, since they are drawn from it. */
+export function poseTasks(persona: CompanionPersona, quietly: boolean): GenerationTask[] {
+  const { characterArt } = useBoundStore.getState();
+  if (!canDraw() || !characterArt[persona.characterId]?.spriteImagePath) return [];
+  return POSE_LEVELS.filter((level) => !barPose(persona.characterId, level)).map((level) => ({
+    key: poseKey(persona.characterId, level),
+    label: `${persona.displayName}, ${level === 'out' ? 'passed out' : level}`,
+    run: async () => {
+      if (quietly) await waitToDraw();
+      await drawPose(persona, level);
+    },
+  }));
+}
+
 export const barVoices: Producer = {
   group: 'Lines at the bar',
-  available: () => canWrite() || canVoice(),
+  available: () => canWrite() || canVoice() || canDraw(),
   missing: () => {
     const { generatedAssets } = useBoundStore.getState();
     const waiting = pooledPersonas();
     const tasks: GenerationTask[] = [];
     // Who left the pool (she joined) doesn't sit at the bar again: her lines go.
-    const seated = new Set(waiting.map((p) => p.characterId));
-    const gone = [...new Set(Object.keys(generatedAssets).filter((key) => /^bar(script|voice):/.test(key)).map((key) => key.split(':')[1]))].filter((id) => !seated.has(id));
+    const keep = new Set([...waiting.map((p) => p.characterId), ...(seated ? [seated] : [])]);
+    const gone = [...new Set(Object.keys(generatedAssets).filter((key) => /^bar(script|voice|pose):/.test(key)).map((key) => key.split(':')[1]))].filter((id) => !keep.has(id));
     if (gone.length) {
       tasks.push({
         key: `barlines:forget:${gone.join(',')}`,
         label: 'Tidying the bar',
         run: async () => {
           const { dropGeneratedAssets } = useBoundStore.getState();
-          for (const prefix of gone.flatMap((id) => [scriptKey(id), `barvoice:${id}:`])) {
+          for (const prefix of gone.flatMap((id) => [scriptKey(id), `barvoice:${id}:`, `barpose:${id}:`])) {
             dropGeneratedAssets(prefix);
             await deleteGeneratedAssets(prefix);
           }
@@ -287,6 +380,7 @@ export const barVoices: Producer = {
       });
     }
     for (const persona of waiting) {
+      tasks.push(...poseTasks(persona, true));
       if (!scriptOf(persona.characterId) && canWrite()) {
         // Her voice waits for her own words (without a language model, she says the generic ones).
         tasks.push({ key: scriptKey(persona.characterId), label: `${persona.displayName}'s lines at the bar`, run: () => writeScript(persona) });

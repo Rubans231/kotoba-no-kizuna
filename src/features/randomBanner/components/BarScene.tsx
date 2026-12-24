@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Eye, Shield, Shuffle, SkipForward } from 'lucide-react';
+import { DoorOpen, Eye, Shield, Shuffle, SkipForward } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { canUse, cardsLocked, isStrong, newGame, peek, playRound, PASS_OUT } from '../../../lib/barGame';
 import type { Card, Game, Side } from '../../../lib/barGame';
 import { bendText } from '../../../lib/barLines';
 import { TIERS, TIER_VOICE, allSlots, barLine, bendMoment, canVoice, reactionMoment, slotFor, tierOf, tierOfSlot, voiceLine } from '../../../lib/barScript';
-import type { Moment, Tier } from '../../../lib/barScript';
+import type { Moment, PoseLevel, Tier } from '../../../lib/barScript';
+import { MOTIONS, barPose, temperamentOf } from '../../../lib/barScript';
+import { artSrc } from '../../../lib/artUrl';
 import type { Expression } from '../../../core/types/expression';
 import { useCompanionArt } from '../../../lib/useCompanionArt';
 import { playSfx } from '../../../lib/summon/sfx';
@@ -34,12 +36,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(r
 /** Without a voice, a line stays up as long as it takes to read. */
 const readingMs = (text: string) => Math.min(4200, 900 + text.length * 45);
 
-/** Her poses while nothing happens: the drunker, the more of them, and the more often she changes. */
-const POSES: Record<Tier, { poses: string[]; every: number }> = {
-  sober: { poses: ['stand'], every: 0 },
-  tipsy: { poses: ['lean', 'giggle', 'toast', 'bounce'], every: 4200 },
-  drunk: { poses: ['wobble', 'sing', 'giggle', 'slump', 'toast', 'bounce'], every: 2400 },
-};
+/** How often she changes how she moves, at each level: the drunker, the more restless. */
+const RESTLESS: Record<Tier, number> = { sober: 0, tipsy: 4200, drunk: 2400 };
 
 /**
  * Her lines, one after another: each plays whole (her own voice, made ahead,
@@ -116,12 +114,14 @@ function Meter({ label, value, side }: { label: string; value: number; side: Sid
  * The duel of the Random banner, with `fate` already decided (see src/lib/barGame.ts):
  * `fate` is who wins. Calls `onDone` with the winner when the loser has passed out.
  */
-export function BarScene({ fate, opponent, stakes, onDone }: {
+export function BarScene({ fate, opponent, stakes, onDone, onLeave }: {
   fate: Side;
   /** The one across the bar; without a characterId, the house. `persona` gives her voice. */
   opponent: { characterId: string | null; name: string; persona?: CompanionPersona | null };
   stakes: string;
   onDone: (winner: Side) => void;
+  /** The player walks out: the banner's roll decides instead. */
+  onLeave?: () => void;
 }) {
   const reduceMotion = useBoundStore((s) => s.settings.ui.reduceMotion);
   const art = useCompanionArt(opponent.characterId ?? '');
@@ -240,20 +240,22 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Tipsy and drunk, she can't keep still: a new pose every few seconds, faster the drunker.
+  // Tipsy and drunk, she can't keep still, in her own way: a new motion every few seconds, faster the drunker.
+  const temperament = opponent.persona ? temperamentOf(opponent.persona) : 'energetic';
   useEffect(() => {
-    const { poses, every } = POSES[tier];
-    if (reduceMotion || game.loser || !every) {
-      setPose(poses[0]);
+    const every = RESTLESS[tier];
+    if (reduceMotion || game.loser || !every || tier === 'sober') {
+      setPose('stand');
       return;
     }
-    setPose(poses[0]);
+    const motions = MOTIONS[temperament][tier];
+    setPose(motions[0]);
     const timer = window.setInterval(() => setPose((now) => {
-      const others = poses.filter((p) => p !== now);
+      const others = motions.filter((p) => p !== now);
       return others[Math.floor(Math.random() * others.length)];
     }), every);
     return () => window.clearInterval(timer);
-  }, [tier, reduceMotion, game.loser]);
+  }, [tier, reduceMotion, game.loser, temperament]);
 
   // The drunker she is, the more she hiccups.
   useEffect(() => {
@@ -283,6 +285,11 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     onDone(game.loser === 'her' ? 'you' : 'her');
   };
 
+  // Her picture for how drunk she is (drawn ahead and loaded): tipsy, drunk, passed out.
+  const level: PoseLevel | null = act.kind === 'out' ? 'out' : tier === 'sober' ? null : tier;
+  const poses = (['tipsy', 'drunk', 'out'] as PoseLevel[]).map((l) => [l, artSrc(barPose(opponent.characterId, l))] as const).filter(([, src]) => src);
+  const posed = Boolean(level && poses.some(([l]) => l === level));
+
   const seen = game.peeked;
   const barParams = useMemo<BarParams>(() => ({ drunk: game.drunk, pulse }), [game.drunk, pulse]);
   return (
@@ -292,16 +299,28 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
         <strong>{opponent.name}</strong>
         <span>{stakes}</span>
       </header>
+      {onLeave && phase !== 'over' && (
+        <button className="btn btn--small bar__leave" onClick={onLeave} title="Back to the app: the banner's roll decides your prize instead">
+          <DoorOpen size={13} /> Leave
+        </button>
+      )}
 
-      <div className={`bar__her bar__her--${talk.mood} bar__her--${act.kind} bar__her--${tier}`} style={{ '--drunk': Math.min(1, game.drunk.her / 100) } as CSSProperties}>
+      <div className={`bar__her bar__her--${talk.mood} bar__her--${act.kind} bar__her--${tier} ${posed ? 'bar__her--posed' : ''}`} style={{ '--drunk': Math.min(1, game.drunk.her / 100) } as CSSProperties}>
         <div className={`bar__body ${act.kind === 'idle' ? `bar__body--${pose}` : ''}`} key={`body-${act.kind === 'idle' ? 'idle' : act.id}`}>
           {opponent.characterId && (art.sprite ?? art.splash) ? (
-            <CharacterSprite characterId={opponent.characterId} fallback={art.sprite ?? art.splash} expression={act.kind === 'out' ? 'sad' : talk.mood} speaking={speaking} justReplied={false} className="bar__sprite" alt={opponent.name} />
+            <div className="bar__stack">
+              <div className={`bar__layer ${posed ? '' : 'bar__layer--on'}`}>
+                <CharacterSprite characterId={opponent.characterId} fallback={art.sprite ?? art.splash} expression={act.kind === 'out' ? 'sad' : talk.mood} speaking={speaking && !posed} justReplied={false} className="bar__sprite" alt={posed ? '' : opponent.name} />
+              </div>
+              {poses.map(([l, src]) => (
+                <img key={l} src={src!} alt={l === level ? opponent.name : ''} draggable={false} className={`bar__sprite bar__layer bar__posed ${l === level ? 'bar__layer--on' : ''} ${l === level && speaking ? 'bar__posed--talking' : ''}`} />
+              ))}
+            </div>
           ) : (
             <div className="bar__house" aria-hidden>🍷<span>{opponent.name}</span></div>
           )}
         </div>
-        {act.kind === 'idle' && pose === 'toast' && (
+        {act.kind === 'idle' && pose === 'toast' && !posed && (
           <span className="bar__held bar__held--toast" aria-hidden>
             <i />
           </span>

@@ -21,8 +21,10 @@ export async function adoptGeneratedCompanion(
   source: ProceduralCharacterPersona['source'],
   /** Made for an event: always invented now, since the ones made ahead are not in its theme. */
   theme?: CharacterTheme,
+  /** The one who sat across the bar, if she is still waiting. */
+  characterId?: string,
 ): Promise<ProceduralCharacterPersona> {
-  const waiting = theme ? null : await takeFromPool(rarity);
+  const waiting = theme ? null : await takeFromPool(rarity, characterId);
   const persona = waiting ? { ...waiting, source, generatedAt: new Date().toISOString() } : await generateProceduralCharacter(rarity, source, takenSpecialties(), theme);
   // Another to take her place.
   requestGeneration();

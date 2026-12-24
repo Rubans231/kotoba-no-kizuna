@@ -192,6 +192,40 @@ export async function generateSprite(persona: CompanionPersona): Promise<void> {
   }
 }
 
+/**
+ * Her in a pose of the drinking duel (tipsy, drunk, passed out), drawn from
+ * her references (or her sprite) so she stays herself, with the pose free to
+ * change. Cut out like her sprite.
+ */
+export async function generateBarPose(persona: CompanionPersona, pose: string): Promise<string> {
+  const identity = identityOf(persona);
+  const sprite = useBoundStore.getState().characterArt[persona.characterId]?.spriteImagePath;
+  const references = identity.referenceImagePaths.length ? identity.referenceImagePaths : sprite ? [sprite] : [];
+  const kind = identity.lora || references.length === 0 ? 't2i_base' : referenceWorkflow(references);
+  const MAX_ATTEMPTS = 3;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await renderImage({
+        characterId: persona.characterId,
+        purpose: 'sprite',
+        background: true,
+        kind,
+        prompt: `${identity.subject}, upper body, ${pose}, ${SPRITE_BACKGROUND_PROMPT}`,
+        negative: SPRITE_NEGATIVE,
+        references: kind === 't2i_base' ? [] : references,
+        lora: identity.lora,
+        size: SPRITE_SIZE,
+        cutout: true,
+        // Her look from the references, her pose from the prompt.
+        referenceStrength: 0.55,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (!message.startsWith(CUTOUT_FAILED) || attempt === MAX_ATTEMPTS) throw err;
+    }
+  }
+}
+
 /** The gacha reveal art. */
 export async function generateSplash(persona: CompanionPersona): Promise<void> {
   const identity = identityOf(persona);
