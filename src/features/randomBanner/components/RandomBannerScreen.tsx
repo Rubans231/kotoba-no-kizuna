@@ -38,7 +38,7 @@ export function RandomBannerScreen() {
   const [duel, setDuel] = useState<{ fate: Side; opponent: { characterId: string | null; name: string }; stakes: string; done: (winner: Side) => void } | null>(null);
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [playing, setPlaying] = useState<{ outcome: SummonOutcome; ready: Promise<unknown>; done: () => void } | null>(null);
+  const [playing, setPlaying] = useState<{ outcome: SummonOutcome; ready: Promise<unknown>; pulled?: Promise<string | null>; done: () => void } | null>(null);
 
   const randomInstances = Object.values(companions).filter((c) => proceduralCharacters[c.characterId]);
   const rosterCount = countRandomCompanions(companions, proceduralCharacters);
@@ -113,7 +113,7 @@ export function RandomBannerScreen() {
     setDuel(null);
     if (outcome.hit && persona) {
       // The big reveal of what was won.
-      await new Promise<void>((resolve) => setPlaying({ outcome: { rarity: outcome.rarity }, ready: Promise.resolve(), done: resolve }));
+      await new Promise<void>((resolve) => setPlaying({ outcome: { rarity: outcome.rarity }, ready: Promise.resolve(), pulled: Promise.resolve(persona.characterId), done: resolve }));
       setPlaying(null);
       setLastResult({ hit: true, characterId: persona.characterId, displayName: persona.displayName, rarity: outcome.rarity });
     } else {
@@ -175,7 +175,7 @@ export function RandomBannerScreen() {
 
       {finding && <div className="bar__finding" role="status">Someone is pulling up a stool...</div>}
       {duel && <BarScene fate={duel.fate} opponent={duel.opponent} stakes={duel.stakes} onDone={duel.done} />}
-      {playing && <SummonAnimation kind="reveal" outcome={playing.outcome} ready={playing.ready} onDone={playing.done} />}
+      {playing && <SummonAnimation kind="reveal" outcome={playing.outcome} ready={playing.ready} pulled={playing.pulled} onDone={playing.done} />}
 
       {error && <div style={{ color: 'var(--danger)', marginBottom: 16, fontSize: 13 }}>{error}</div>}
 

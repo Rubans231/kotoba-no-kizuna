@@ -391,6 +391,29 @@ async fn download_sam2(app: tauri::AppHandle) -> Result<(), String> {
     ai::sam2::check_model(&dir)
 }
 
+/// Cuts the character out of a picture (her splash art, say) with SAM2, for
+/// the summon reel's silhouettes. Writes a transparent PNG under
+/// generated_images/cutouts and returns its path; the picture is only read.
+#[tauri::command]
+async fn cut_out_image(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    let data = data_dir(&app)?;
+    let sam2_dir = ai::sam2::model_dir(&data);
+    ai::sam2::check_model(&sam2_dir)?;
+    let dir = data.join("generated_images").join("cutouts");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+    let source = std::path::PathBuf::from(&path);
+    if !source.is_file() {
+        return Err(format!("There is no picture at {path}"));
+    }
+    let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "image".into());
+    let dest = dir.join(format!("{stem}_{}_silhouette.png", &uuid::Uuid::new_v4().simple().to_string()[..8]));
+    let out = dest.clone();
+    tokio::task::spawn_blocking(move || ai::cutout::cut_out_character(&source, &out, &sam2_dir))
+        .await
+        .map_err(|e| format!("The cutout stopped: {e}"))??;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
 /// ComfyUI's output and input folders: COMFYUI_OUTPUT_DIR (and the input beside
 /// it) if set, else those of the ComfyUI the app runs.
 fn comfy_dirs() -> (std::path::PathBuf, std::path::PathBuf) {
@@ -1019,6 +1042,7 @@ fn main() {
             download_model,
             download_sam2,
             missing_files,
+            cut_out_image,
             scan_media,
             delete_media,
             cancel_download,

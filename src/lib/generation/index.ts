@@ -7,6 +7,7 @@ import { expressionFrames } from './expressionFrames';
 import { canDraw } from './assets';
 import { addProducer, requestGeneration } from './queue';
 import { shopPictures } from './shopPictures';
+import { splashCutouts } from './splashCutouts';
 import { videoClips } from './videoClips';
 
 let started = false;
@@ -25,6 +26,8 @@ export async function startGeneration(): Promise<void> {
     addProducer(shopPictures);
     addProducer(bannerArt);
     addProducer(chibiFrames);
+    // Quick, and without ComfyUI: SAM2 on the CPU.
+    addProducer(splashCutouts);
     addProducer(expressionFrames);
     // Last: a video holds the card for minutes.
     addProducer(videoClips);

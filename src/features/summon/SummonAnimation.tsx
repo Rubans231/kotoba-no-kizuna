@@ -2,18 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SkipForward } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { playSfx } from '../../lib/summon/sfx';
-import { confetti, RARITY_EFFECTS, slidesFor } from '../../lib/summon/slides';
+import { slidesFor } from '../../lib/summon/slides';
 import type { BoardMove, Slide, SummonKind, SummonOutcome } from '../../lib/summon/slides';
 import type { Reward } from '../../lib/summon/rewards';
 import { BoardView } from './BoardView';
 import { Scene3D } from '../scene3d/Scene3D';
 import { use3d } from '../scene3d/use3d';
 import type { QualityProfile } from '../../lib/scene3d/quality';
-import { ITEM_REVEAL_S, REVEAL_TIMING } from '../../lib/scene3d/timelines';
+import { ITEM_REVEAL_S } from '../../lib/scene3d/timelines';
+import { Reveal } from './Reveal';
 import './summon.css';
 
 const loadReveal = () => import('../scene3d/scenes/reveal').then((m) => m.revealScene);
 const loadLights = () => import('../scene3d/scenes/lights').then((m) => m.lightsScene);
+
+/** Gems or an item: the stage bursts at once, small. */
+const ITEM_SPARKLE = { rarity: null, tick: -1, locked: true } as const;
 
 /** Without an event: a summer festival's lanterns. */
 const FESTIVAL: [string, string] = ['#ff8a5c', '#2a1840'];
@@ -27,6 +31,8 @@ interface Props {
   board?: { tiles: Reward[]; move: BoardMove; generous: boolean };
   /** The colours of the seasonal event, for its scene. */
   colors?: [string, string];
+  /** Who was pulled, once known: the reel stops on her. */
+  pulled?: Promise<string | null | undefined>;
   onDone: () => void;
 }
 
@@ -52,28 +58,11 @@ function Chamber({ slide }: { slide: Slide }) {
   );
 }
 
-/** The reveal of what was pulled: bigger and longer the rarer it is. */
-function Reveal({ rarity }: { rarity: 3 | 4 | 5 }) {
-  const fx = RARITY_EFFECTS[rarity];
-  const pieces = useMemo(() => confetti(fx.particles), [fx.particles]);
-  return (
-    <div className={`summon__reveal summon__reveal--${rarity} ${fx.shake ? 'summon__shake' : ''}`} style={{ '--fx': fx.color } as React.CSSProperties}>
-      {fx.rays && <div className="summon__rays" />}
-      {fx.flash && <div className="summon__flash" />}
-      <div className="summon__stars">{fx.label}</div>
-      <div className="summon__burst" />
-      {pieces.map((p, i) => (
-        <span key={i} className="summon__confetti" style={{ left: `${p.left}%`, animationDelay: `${p.delay}s`, animationDuration: `${p.seconds}s`, width: p.size, height: p.size, background: `hsl(${rarity === 5 ? 40 + (p.hue % 30) : p.hue}, 90%, 65%)` }} />
-      ))}
-    </div>
-  );
-}
-
 /**
  * A summon, before its result: slides, each with its sound, then the reveal.
  * Click or Escape skips ahead. The result is shown by the page when this ends.
  */
-export function SummonAnimation({ kind, outcome, ready, board, colors, onDone }: Props) {
+export function SummonAnimation({ kind, outcome, ready, board, colors, pulled, onDone }: Props) {
   const reduceMotion = useBoundStore((s) => s.settings.ui.reduceMotion);
   const wanted3d = use3d();
   const [flat, setFlat] = useState(false);
@@ -84,6 +73,8 @@ export function SummonAnimation({ kind, outcome, ready, board, colors, onDone }:
   const done = useRef(onDone);
   done.current = onDone;
   const finished = useRef(false);
+  const [pulledId, setPulledId] = useState<string | null>(null);
+  const [skips, setSkips] = useState(0);
   const finish = () => {
     if (finished.current) return;
     finished.current = true;
@@ -111,30 +102,19 @@ export function SummonAnimation({ kind, outcome, ready, board, colors, onDone }:
     if (phase !== 'waiting') return;
     let current = true;
     // If it can't be made there is nothing to reveal: the page tells why.
-    void Promise.resolve(ready).then(
-      () => current && (outcome.rarity ? setPhase('reveal') : outcome.message ? setPhase('card') : void window.setTimeout(finish, 700)),
+    void Promise.all([ready, Promise.resolve(pulled).catch(() => null)]).then(
+      ([, who]) => {
+        if (!current) return;
+        setPulledId(who ?? null);
+        if (outcome.rarity) setPhase('reveal');
+        else if (outcome.message) setPhase('card');
+        else window.setTimeout(finish, 700);
+      },
       () => current && finish(),
     );
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
-
-  // The reveal stays for as long as its rarity deserves.
-  useEffect(() => {
-    if (phase !== 'reveal' || !outcome.rarity) return;
-    const fx = RARITY_EFFECTS[outcome.rarity];
-    if (!q3d) {
-      playSfx(fx.sfx);
-      const timer = window.setTimeout(finish, fx.ms);
-      return () => window.clearTimeout(timer);
-    }
-    // In 3D the crystal charges first: its sound when it bursts.
-    const timing = REVEAL_TIMING[outcome.rarity];
-    playSfx('whoosh');
-    const timers = [window.setTimeout(() => playSfx(fx.sfx), timing.charge * 1000), window.setTimeout(finish, timing.total * 1000)];
-    return () => timers.forEach((t) => window.clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -149,7 +129,8 @@ export function SummonAnimation({ kind, outcome, ready, board, colors, onDone }:
 
   const skip = () => {
     if (phase === 'slides') setPhase('waiting');
-    else if (phase === 'reveal' || phase === 'card') finish();
+    else if (phase === 'reveal') setSkips((n) => n + 1);
+    else if (phase === 'card') finish();
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -171,11 +152,9 @@ export function SummonAnimation({ kind, outcome, ready, board, colors, onDone }:
   );
   return (
     <div className={`summon summon--${kind}`} role="dialog" aria-modal="true" aria-label="Summoning" onClick={skip}>
-      {q3d && (phase === 'reveal' || phase === 'card') && (
-        <Scene3D key={phase} quality={q3d} load={loadReveal} params={{ rarity: phase === 'reveal' ? outcome.rarity : null }} onFail={() => setFlat(true)} />
-      )}
+      {q3d && phase === 'card' && <Scene3D quality={q3d} load={loadReveal} params={ITEM_SPARKLE} onFail={() => setFlat(true)} />}
       {phase === 'reveal' && outcome.rarity ? (
-        q3d ? <div className="summon__reveal3d" aria-label={RARITY_EFFECTS[outcome.rarity].label} /> : <Reveal rarity={outcome.rarity} />
+        <Reveal rarity={outcome.rarity} characterId={pulledId} quality={q3d} skips={skips} onFail={() => setFlat(true)} onDone={finish} />
       ) : phase === 'card' ? (
         <div className={`summon__stage ${q3d ? 'summon__stage--over3d' : ''}`}>
           <div className="summon__glyph" aria-hidden>{outcome.glyph ?? '🎁'}</div>

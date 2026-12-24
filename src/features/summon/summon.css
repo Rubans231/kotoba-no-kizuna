@@ -37,28 +37,13 @@
 .summon__round { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: #0c0c10; }
 .summon__round--loaded { background: #e8b84a; box-shadow: 0 0 10px #e8b84a; }
 
-/* Reveal: bigger the rarer */
-.summon__reveal { position: relative; display: grid; place-items: center; width: 100%; height: 100%; animation: summon-in 0.3s ease-out; }
-.summon__stars { z-index: 2; color: var(--fx); font-size: 64px; letter-spacing: 0.15em; text-shadow: 0 0 24px var(--fx); animation: summon-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1); }
-.summon__reveal--5 .summon__stars { font-size: 96px; }
-.summon__burst { position: absolute; width: 20px; height: 20px; border-radius: 50%; background: var(--fx); opacity: 0; animation: summon-burst 1s ease-out; }
-.summon__rays { position: absolute; width: 160vmax; height: 160vmax; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--fx) 40%, transparent) 0 6deg, transparent 6deg 18deg); mask-image: radial-gradient(circle, #000 0%, transparent 55%); animation: summon-spin 12s linear infinite; }
-.summon__flash { position: absolute; inset: 0; background: #fff; animation: summon-flash 1.1s ease-out forwards; pointer-events: none; }
-.summon__confetti { position: absolute; top: -20px; border-radius: 2px; animation-name: summon-fall; animation-timing-function: ease-in; animation-fill-mode: both; }
-.summon__shake { animation: summon-shake 0.6s ease-in-out 0.1s 2; }
 
 @keyframes summon-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes summon-bob { to { transform: translateY(-12px) rotate(4deg); } }
 @keyframes summon-pop { from { transform: scale(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes summon-burst { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(60); } }
-@keyframes summon-spin { to { transform: rotate(360deg); } }
-@keyframes summon-flash { from { opacity: 1; } to { opacity: 0; } }
-@keyframes summon-fall { from { transform: translateY(0) rotate(0); opacity: 1; } to { transform: translateY(110vh) rotate(720deg); opacity: 0.9; } }
-@keyframes summon-shake { 0%, 100% { transform: translate(0); } 20% { transform: translate(-8px, 4px); } 40% { transform: translate(7px, -5px); } 60% { transform: translate(-5px, -3px); } 80% { transform: translate(4px, 5px); } }
 
 /* 3D: the canvas fills the overlay; what is on top of it stays DOM. */
 .summon > [aria-hidden] canvas { pointer-events: none; }
-.summon__reveal3d { position: absolute; inset: 0; }
 .summon__stage--over3d { position: relative; z-index: 2; padding: 26px 40px; border-radius: 18px; background: rgba(8, 10, 22, 0.55); border: 1px solid rgba(127, 224, 200, 0.45); box-shadow: 0 0 40px rgba(127, 224, 200, 0.25); backdrop-filter: blur(6px); animation: summon-pop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 0.25s both; }
 .summon__skip { z-index: 3; }
 
@@ -67,5 +52,33 @@
 .summon__hud3d .summon__caption { padding: 6px 26px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); font-size: 30px; letter-spacing: 0.04em; animation: summon-pop 0.35s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .summon__caption--green { color: #b9ffd2; text-shadow: 0 0 18px rgba(61, 255, 138, 0.8), 0 2px 6px #000; }
 .summon__caption--red { color: #ffc2c7; text-shadow: 0 0 18px rgba(255, 43, 58, 0.85), 0 2px 6px #000; }
+
+/* The reveal: silhouettes on a reel, then her splash art. */
+.reveal { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.reveal__flat { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--fx) 28%, #0b0b26) 0%, #05050f 70%); }
+.reveal__stage { position: absolute; inset: 6vh 0 10vh; display: grid; place-items: center; pointer-events: none; }
+.reveal__silhouette {
+  max-height: 78vh; max-width: 70vw; object-fit: contain;
+  /* Black, with the rarity's light round its edge. */
+  filter: brightness(0) drop-shadow(0 0 2px var(--fx)) drop-shadow(0 0 18px color-mix(in srgb, var(--fx) 70%, transparent));
+  animation: reveal-tick 0.16s ease-out;
+}
+.reveal__silhouette--slow { animation: reveal-tick-slow 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.reveal__silhouette--locked { animation: reveal-lock 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); filter: brightness(0) drop-shadow(0 0 3px #fff) drop-shadow(0 0 30px var(--fx)) drop-shadow(0 0 60px var(--fx)); }
+.reveal__silhouette--filled { filter: brightness(1) drop-shadow(0 0 14px var(--fx)); transition: filter 0.45s ease-out; }
+.reveal__splash { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; animation: reveal-splash 0.6s cubic-bezier(0.2, 0.9, 0.3, 1); }
+/* Her splash, filling the screen: blurred behind, whole in front. */
+.reveal__splash-bg { position: absolute; inset: -4%; width: 108%; height: 108%; object-fit: cover; filter: blur(28px) brightness(0.5) saturate(1.2); }
+.reveal__splash-art { position: relative; height: 100%; max-width: 100%; object-fit: contain; box-shadow: 0 0 80px rgba(0, 0, 0, 0.6); animation: reveal-art 4s ease-out forwards; }
+.reveal__splash-art--figure { height: 70%; filter: brightness(0) drop-shadow(0 0 20px var(--fx)); }
+.reveal__card { position: absolute; left: 0; right: 0; bottom: 8vh; display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: 0 2px 12px #000; }
+.reveal__stars { color: var(--fx); font-size: 54px; letter-spacing: 0.12em; filter: drop-shadow(0 0 14px var(--fx)); animation: summon-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 0.25s both; }
+.reveal__name { padding: 4px 26px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); border: 1px solid color-mix(in srgb, var(--fx) 60%, transparent); font-size: 30px; font-weight: 700; letter-spacing: 0.05em; animation: summon-in 0.5s ease-out 0.45s both; }
+.reveal__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes reveal-tick { from { transform: scale(1.05); opacity: 0.55; } to { transform: none; opacity: 1; } }
+@keyframes reveal-tick-slow { from { transform: scale(0.92) translateY(8px); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes reveal-lock { 0% { transform: scale(1.18); } 100% { transform: none; } }
+@keyframes reveal-splash { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
+@keyframes reveal-art { from { transform: scale(1.0); } to { transform: scale(1.04); } }
 
 @media (prefers-reduced-motion: reduce) { .summon *, .summon { animation: none !important; transition: none !important; } }

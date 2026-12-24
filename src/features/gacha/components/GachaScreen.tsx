@@ -40,6 +40,7 @@ interface Playing {
   ready: Promise<unknown>;
   board?: { tiles: Reward[]; move: BoardMove; generous: boolean };
   colors?: [string, string];
+  pulled?: Promise<string | null | undefined>;
   done: () => void;
 }
 
@@ -163,7 +164,9 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
     const tops = landed.filter((c) => c.rarity).map((c) => c.rarity as number);
     if (tops.length > 0) {
       setPose('cheer');
-      await play({ kind: 'reveal', outcome: { rarity: bestRarity(tops) }, ready: Promise.all(claims.map((c) => c.catch(() => null))) });
+      // The reel stops on the rarest pulled.
+      const best = [...landed].filter((c) => c.rarity && c.characterId).sort((a, b) => (b.rarity ?? 0) - (a.rarity ?? 0))[0];
+      await play({ kind: 'reveal', outcome: { rarity: bestRarity(tops) }, ready: Promise.all(claims.map((c) => c.catch(() => null))), pulled: Promise.resolve(best?.characterId) });
     } else if (n === 1 && landed[0]) {
       await play({ kind: 'reveal', outcome: outcomeOf(landed[0].reward), ready: Promise.resolve() });
     }
@@ -244,7 +247,7 @@ function SeasonalPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
     const claimed = claimReward(reward, current);
     claimed.catch(() => {});
     setResult(null);
-    await play({ kind: 'lights', outcome: outcomeOf(reward), ready: claimed, colors: current.colors });
+    await play({ kind: 'lights', outcome: outcomeOf(reward), ready: claimed, colors: current.colors, pulled: claimed.then((c) => c.characterId) });
     try {
       setResult(await claimed);
       changeSettings({ summon: { ...useBoundStore.getState().settings.summon, seasonalPity: nextPity } });
@@ -348,7 +351,7 @@ export function GachaScreen() {
       {tab === 'random' && <RandomBannerScreen />}
       {results.length > 0 && tab !== 'random' && (results.length === 1 ? <ResultCard result={results[0]} /> : <div className="gacha__results">{results.map((r, i) => <ResultCard key={i} result={r} />)}</div>)}
 
-      {playing && <SummonAnimation kind={playing.kind} outcome={playing.outcome} ready={playing.ready} board={playing.board} colors={playing.colors} onDone={playing.done} />}
+      {playing && <SummonAnimation kind={playing.kind} outcome={playing.outcome} ready={playing.ready} board={playing.board} colors={playing.colors} pulled={playing.pulled} onDone={playing.done} />}
     </div>
   );
 }
