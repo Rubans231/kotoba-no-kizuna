@@ -6,9 +6,10 @@ import { usePersona } from '../../lib/personaResolver';
 import { useCompanionArt } from '../../lib/useCompanionArt';
 import { SellDialog } from './SellDialog';
 import { SkillTree } from './SkillTree';
+import { CharacterSheet } from './CharacterSheet';
 import './collection.css';
 
-function Card({ characterId, picked, onPick, onSkills }: { characterId: string; picked: boolean; onPick: () => void; onSkills: () => void }) {
+function Card({ characterId, picked, onPick, onSkills, onOpen }: { characterId: string; picked: boolean; onPick: () => void; onSkills: () => void; onOpen: () => void }) {
   const persona = usePersona(characterId);
   const { sprite, avatar } = useCompanionArt(characterId);
   const collection = useBoundStore((s) => s.settings.collection);
@@ -21,11 +22,13 @@ function Card({ characterId, picked, onPick, onSkills }: { characterId: string; 
     <div className={`ccard ${picked ? 'ccard--picked' : ''}`}>
       <input className="ccard__pick" type="checkbox" checked={picked} onChange={onPick} aria-label={`Select ${persona.displayName}`} />
       {copies > 1 && <span className="ccard__copies">x{copies}</span>}
-      <div className="ccard__art">{image ? <img src={image} alt="" draggable={false} /> : <span>{persona.displayName.slice(0, 1)}</span>}</div>
-      <div className="ccard__meta">
-        <strong>{persona.displayName}</strong>
-        <span>{'★'.repeat(persona.rarity)}</span>
-      </div>
+      <button className="ccard__open" onClick={onOpen} aria-label={`About ${persona.displayName}`}>
+        <div className="ccard__art">{image ? <img src={image} alt="" draggable={false} /> : <span>{persona.displayName.slice(0, 1)}</span>}</div>
+        <div className="ccard__meta" style={{ width: '100%' }}>
+          <strong>{persona.displayName}</strong>
+          <span>{'★'.repeat(persona.rarity)}</span>
+        </div>
+      </button>
       <div className="ccard__meta muted">
         <span>Sells for {quote(characterId, 1)}</span>
         <span>{points > 0 ? `${points} skill point${points === 1 ? '' : 's'}` : ''}</span>
@@ -49,6 +52,7 @@ export function CollectionPage() {
   const [picked, setPicked] = useState<string[]>([]);
   const [selling, setSelling] = useState<string[] | null>(null);
   const [skills, setSkills] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const ids = [...new Set(Object.values(companions).map((c) => c.characterId))];
   const count = ownedCount();
   const toggle = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((p) => p !== id) : [...now, id]));
@@ -74,7 +78,7 @@ export function CollectionPage() {
       </p>
       <div className="collection__grid">
         {ids.map((id) => (
-          <Card key={id} characterId={id} picked={picked.includes(id)} onPick={() => toggle(id)} onSkills={() => setSkills(id)} />
+          <Card key={id} characterId={id} picked={picked.includes(id)} onPick={() => toggle(id)} onSkills={() => setSkills(id)} onOpen={() => setOpen(id)} />
         ))}
       </div>
       {selling && (
@@ -83,7 +87,17 @@ export function CollectionPage() {
           onClose={() => {
             setSelling(null);
             setPicked([]);
+            // Sold or not, back to the collection.
+            setOpen(null);
           }}
+        />
+      )}
+      {open && !skills && !selling && (
+        <CharacterSheet
+          characterId={open}
+          onClose={() => setOpen(null)}
+          onSkills={() => setSkills(open)}
+          onSell={() => setSelling([open])}
         />
       )}
       {skills && <SkillTree characterId={skills} onClose={() => setSkills(null)} />}
