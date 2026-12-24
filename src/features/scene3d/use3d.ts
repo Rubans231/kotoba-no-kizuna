@@ -29,7 +29,9 @@ export const markBroken = () => void (broken = true);
 export function use3d(): QualityProfile | null {
   const setting = useBoundStore((s) => s.settings.ui.effects3d);
   const reduceMotion = useBoundStore((s) => s.settings.ui.reduceMotion);
-  if (broken || setting === 'off' || reduceMotion) return null;
+  // The system's "reduce motion" counts too, as it does for the 2D animations' CSS.
+  const systemReduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (broken || setting === 'off' || reduceMotion || systemReduce) return null;
   const { webgl, gpu } = probe();
   return pickQuality(setting, reduceMotion, webgl, gpu);
 }
