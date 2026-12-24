@@ -39,6 +39,14 @@ export interface StudioState {
   updatedAt: string;
 }
 
+/**
+ * Her design has been approved: from then on she is drawn from it (sprite,
+ * splash, faces), at once, while the training images are still being made.
+ */
+export function designApproved(state: StudioState | undefined): boolean {
+  return state?.stage === 'training_set' || state?.stage === 'set_review' || state?.stage === 'ready';
+}
+
 export function needsReview(state: StudioState | undefined): boolean {
   return state?.stage === 'design_review' || state?.stage === 'set_review';
 }

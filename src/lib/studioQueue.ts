@@ -1,3 +1,4 @@
+import { queueMissingArt } from './artQueue';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { StudioState } from '../core/types/studio';
@@ -53,6 +54,7 @@ async function drawDesign(persona: CompanionPersona, state: StudioState): Promis
   if (useBoundStore.getState().settings.autoStudio) {
     log('info', `${persona.displayName}: design approved automatically`);
     patchStudioState(persona.characterId, { stage: 'training_set' });
+    queueMissingArt(persona.characterId, { urgent: true });
     return;
   }
   log('success', `${persona.displayName}: design ready - open the Studio tab to review it`);

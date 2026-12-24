@@ -2,6 +2,7 @@ import { useBoundStore } from '../store/useBoundStore';
 import { artSourceRank } from '../core/types/characterArt';
 import type { ArtSource } from '../core/types/characterArt';
 import { hasBuiltInArt } from '../data/companionArt';
+import { designApproved } from '../core/types/studio';
 import { resolvePersona } from './personaResolver';
 import { generateChatScene, generateSplash, generateSprite } from './characterArt';
 import { isTrainingActive, waitForTrainingIdle } from './gpuGate';
@@ -34,7 +35,8 @@ function log(level: 'info' | 'success' | 'error', message: string): void {
  * What a character still needs: anything missing, plus sprite/splash art
  * that was drawn before a better source existed (see resolveArtIdentity). The
  * scene has no character in it, so it's generated once and never upgraded; the
- * others wait until the player has approved her images in the Studio tab.
+ * others wait until the player has approved her design in the Studio tab,
+ * and are drawn from it at once.
  * Built-in companions come with their art.
  */
 function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
@@ -42,7 +44,7 @@ function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
   const { characterArt, studioStates, settings } = useBoundStore.getState();
   const art = characterArt[characterId];
   const studio = studioStates[characterId];
-  const approved = studio?.stage === 'ready';
+  const approved = designApproved(studio);
   const best: ArtSource = settings.loraEnabled && studio?.loraPath ? 'lora' : 'ipadapter';
   const needsRedraw = (path: string | null | undefined, source: ArtSource | undefined) =>
     approved && (!path || artSourceRank(source ?? 'none') < artSourceRank(best));
@@ -88,7 +90,7 @@ async function runJob(job: ArtJob): Promise<void> {
   const persona = resolvePersona(job.characterId, useBoundStore.getState().proceduralCharacters);
   if (!persona) return; // discarded while queued
   // Reopened or started over while queued: she is drawn once approved again.
-  if (job.kind !== 'scene' && useBoundStore.getState().studioStates[job.characterId]?.stage !== 'ready') return;
+  if (job.kind !== 'scene' && !designApproved(useBoundStore.getState().studioStates[job.characterId])) return;
   if (job.kind === 'scene') await generateChatScene(persona);
   else if (job.kind === 'sprite') await generateSprite(persona);
   else await generateSplash(persona);

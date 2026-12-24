@@ -117,6 +117,8 @@ export function editDesign(characterId: string, edit: ImageEdit): Promise<void> 
 
 export function approveDesign(characterId: string): void {
   patchStudioState(characterId, { stage: 'training_set', errorMessage: null });
+  // She can be used at once: her sprite and splash from the design, first in line.
+  queueMissingArt(characterId, { urgent: true });
   void processStudio();
 }
 
