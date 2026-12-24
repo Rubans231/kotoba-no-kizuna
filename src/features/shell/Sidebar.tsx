@@ -52,7 +52,14 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
   const [over, setOver] = useState<string | null>(null);
   const hasReward = useBoundStore((s) => claimable(s.commissions) > 0);
   const { byDeck, all } = useTodayCards();
-  const [moreOpen, setMoreOpen] = useState(false);
+  // Open or closed by the player; null: open while one of its pages is shown.
+  // Going to another page hands it back to that rule.
+  const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
+  const [openedOn, setOpenedOn] = useState(activeTab);
+  if (openedOn !== activeTab) {
+    setOpenedOn(activeTab);
+    if (moreOpen === false) setMoreOpen(null);
+  }
   const [filter, setFilter] = useState<string | null>(null);
   const [addingDeck, setAddingDeck] = useState(false);
 
@@ -64,7 +71,7 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
     studio: hasDesignToReview,
     [commissionsHere ? 'commissions' : 'chat']: hasReward,
   };
-  const showMore = moreOpen || more.some((tab) => tab === activeTab);
+  const showMore = moreOpen ?? more.some((tab) => tab === activeTab);
   const dueCount = countCards(all);
   const tricky = trickyCards(Object.values(cards), TRICKY_COUNT);
 
@@ -142,7 +149,7 @@ export function Sidebar({ narrow }: { narrow: boolean }) {
             aria-expanded={showMore}
             aria-label="More"
             title={narrow ? 'More' : undefined}
-            onClick={() => setMoreOpen((open) => !open)}
+            onClick={() => setMoreOpen(!showMore)}
           >
             <Ellipsis size={18} />
             {!narrow && <span>More</span>}
