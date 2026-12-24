@@ -217,5 +217,11 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
     if (busy && quality.tier === 'high' && budget.add(dt * 1000)) stepDown();
   };
   raf = requestAnimationFrame(loop);
+  // Development: what the stages hold on the GPU, to check that closing one frees it all.
+  if (import.meta.env.DEV) {
+    const w = window as { __scene3dStages?: Set<THREE.WebGLRenderer> };
+    (w.__scene3dStages ??= new Set()).add(renderer);
+    tracked.push({ dispose: () => w.__scene3dStages?.delete(renderer) });
+  }
   return stage;
 }
