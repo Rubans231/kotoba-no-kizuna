@@ -154,8 +154,8 @@ The code: the engine in `src/features/scene3d/engine/` (stage, effects), the sce
 draws a slide's data, so the pacing is the same in 2D and 3D. To try them without spending
 anything, see the [animation lab](development.md#animation-lab).
 
-The sounds are made by `python3 -I scripts/make-sfx.py` from sine waves and noise, so they
-have no license; they are in `src-tauri/sounds/` and played by the backend. Turn them off in
+The sounds are made by `python3 -I scripts/make-sfx.py` from plucked strings (Karplus-Strong
+synthesis, a guitar body and a small room, all in D major), so they have no license; they are in `src-tauri/sounds/` and played by the backend. Turn them off in
 Settings > Appearance.
 
 While these are tried out, a development run (`pnpm tauri dev`) starts with at least 999,999

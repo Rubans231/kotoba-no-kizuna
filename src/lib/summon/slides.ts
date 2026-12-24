@@ -7,7 +7,7 @@ import { BOARD_SIZE } from '../board';
  * (seasonal). Then the reveal, which depends on the rarity.
  */
 export type SummonKind = 'board' | 'roulette' | 'lights' | 'reveal';
-export type SfxName = 'dice' | 'step' | 'land' | 'spin' | 'click' | 'pop' | 'miss' | 'green' | 'red' | 'whistle' | 'caught' | 'whoosh' | 'reveal3' | 'reveal4' | 'reveal5' | 'win';
+export type SfxName = 'dice' | 'step' | 'land' | 'spin' | 'click' | 'pop' | 'miss' | 'green' | 'red' | 'whistle' | 'caught' | 'whoosh' | 'reveal3' | 'reveal4' | 'reveal5' | 'win' | 'reel';
 
 /**
  * What came out: a companion's rarity for the big reveal; null for anything

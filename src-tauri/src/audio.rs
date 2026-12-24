@@ -154,7 +154,7 @@ pub fn effect(name: &str) -> Option<&'static [u8]> {
     macro_rules! sounds {
         ($($name:literal),*) => { match name { $($name => Some(&include_bytes!(concat!("../sounds/", $name, ".wav"))[..]),)* _ => None } };
     }
-    sounds!("dice", "step", "land", "spin", "click", "pop", "miss", "green", "red", "whistle", "caught", "whoosh", "reveal3", "reveal4", "reveal5", "win")
+    sounds!("dice", "step", "land", "spin", "click", "pop", "miss", "green", "red", "whistle", "caught", "whoosh", "reveal3", "reveal4", "reveal5", "win", "reel")
 }
 
 /// Plays a short sound next to whatever else is playing: it never stops a voice.
