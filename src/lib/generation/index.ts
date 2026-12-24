@@ -11,6 +11,7 @@ import { splashCutouts } from './splashCutouts';
 import { stories } from '../story/producer';
 import { diaries } from '../life';
 import { videoClips } from './videoClips';
+import { barVoices } from '../barScript';
 
 let started = false;
 let loaded: () => void = () => {};
@@ -27,6 +28,8 @@ export async function startGeneration(): Promise<void> {
     addProducer(companionPool);
     // Then who sits across the bar in the duel: she has to be seen.
     addProducer(poolArt);
+    // And what she says there, in her own words and voice.
+    addProducer(barVoices);
     addProducer(shopPictures);
     addProducer(bannerArt);
     addProducer(chibiFrames);

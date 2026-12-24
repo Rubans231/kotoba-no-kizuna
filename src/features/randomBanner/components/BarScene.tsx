@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { Eye, Shield, Shuffle, SkipForward } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { canUse, cardsLocked, isStrong, newGame, peek, playRound, PASS_OUT } from '../../../lib/barGame';
 import type { Card, Game, Side } from '../../../lib/barGame';
-import { bendText, react, start } from '../../../lib/barLines';
+import { bendText } from '../../../lib/barLines';
+import { TIERS, TIER_VOICE, allSlots, barLine, bendMoment, canVoice, reactionMoment, slotFor, tierOf, tierOfSlot, voiceLine } from '../../../lib/barScript';
+import type { Moment, Tier } from '../../../lib/barScript';
 import type { Expression } from '../../../core/types/expression';
 import { useCompanionArt } from '../../../lib/useCompanionArt';
 import { playSfx } from '../../../lib/summon/sfx';
 import { CharacterSprite } from '../../chat/components/CharacterSprite';
-import { speak, stopSpeaking } from '../../../lib/voice/player';
-import { useCanSpeak, voiceForPersona } from '../../../lib/voice/voices';
 import type { CompanionPersona } from '../../../core/types/companion';
 import { Scene3D } from '../../scene3d/Scene3D';
 import { use3d } from '../../scene3d/use3d';
@@ -29,6 +30,77 @@ const CARDS: { id: Card; name: string; hint: string; icon: typeof Eye }[] = [
 const LINE_ID = 'bar-duel';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/** Without a voice, a line stays up as long as it takes to read. */
+const readingMs = (text: string) => Math.min(4200, 900 + text.length * 45);
+
+/** Her poses while nothing happens: the drunker, the more of them, and the more often she changes. */
+const POSES: Record<Tier, { poses: string[]; every: number }> = {
+  sober: { poses: ['stand'], every: 0 },
+  tipsy: { poses: ['lean', 'giggle', 'toast', 'bounce'], every: 4200 },
+  drunk: { poses: ['wobble', 'sing', 'giggle', 'slump', 'toast', 'bounce'], every: 2400 },
+};
+
+/**
+ * Her lines, one after another: each plays whole (her own voice, made ahead,
+ * at the pace of how drunk she is) and the next waits for it. `say` settles
+ * when the line is over, so the game can wait for her.
+ */
+function useBarVoice(opponent: { characterId: string | null; persona?: CompanionPersona | null }, reduceMotion: boolean) {
+  const [talk, setTalk] = useState<{ say: string; mood: Expression; slot: string | null }>({ say: '', mood: 'happy', slot: null });
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const alive = useRef(true);
+  const id = opponent.characterId;
+
+  // What isn't voiced yet is voiced now, in the order the duel gets to it.
+  useEffect(() => {
+    alive.current = true;
+    const persona = opponent.persona;
+    if (persona && canVoice()) {
+      const order = [...allSlots()].sort((a, b) => TIERS.indexOf(tierOfSlot(a)) - TIERS.indexOf(tierOfSlot(b)));
+      void (async () => {
+        for (const slot of order) {
+          if (!alive.current) return;
+          if (!barLine(persona.characterId, slot).path) await voiceLine(persona, slot).catch(() => {});
+        }
+      })();
+    }
+    return () => {
+      alive.current = false;
+      void invoke('stop_speech').catch(() => {});
+      useBoundStore.getState().setSpeaking(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const say = (slot: string, mood: Expression, waitForVoice = 0): Promise<void> => {
+    const run = async () => {
+      if (!alive.current) return;
+      let line = barLine(id, slot);
+      // The first line may be worth a short wait for her voice.
+      if (!line.path && waitForVoice && opponent.persona && canVoice()) {
+        await Promise.race([voiceLine(opponent.persona, slot).catch(() => {}), sleep(waitForVoice)]);
+        line = barLine(id, slot);
+      }
+      if (!alive.current || !line.text) return;
+      setTalk({ say: line.text, mood, slot });
+      const { settings, setSpeaking } = useBoundStore.getState();
+      if (line.path) {
+        setSpeaking({ id: LINE_ID, state: 'playing' });
+        const speed = Math.min(2, (settings.voice.speed ?? 1) * TIER_VOICE[tierOfSlot(slot)].pace);
+        await invoke('play_voice_file', { path: line.path, volume: settings.voice.volume, speed }).catch(() => sleep(readingMs(line.text)));
+        if (alive.current) setSpeaking(null);
+        await sleep(reduceMotion ? 80 : 220);
+      } else await sleep(reduceMotion ? 300 : readingMs(line.text));
+      // Between lines, once she's had a few, she can't stop smiling.
+      if (alive.current && tierOfSlot(slot) !== 'sober') setTalk((t) => (t.slot === slot ? { ...t, mood: 'happy' } : t));
+    };
+    const done = queue.current.then(run);
+    queue.current = done.catch(() => {});
+    return done;
+  };
+  return { talk, say };
+}
 
 function Meter({ label, value, side }: { label: string; value: number; side: Side }) {
   return (
@@ -59,7 +131,6 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
   const [armed, setArmed] = useState({ ward: false, swap: false });
   const [revealed, setRevealed] = useState<number[] | null>(null);
   const [marks, setMarks] = useState<{ you: number | null; her: number | null }>({ you: null, her: null });
-  const [talk, setTalk] = useState(() => start());
   const [flash, setFlash] = useState<string | null>(null);
   const [shuffling, setShuffling] = useState(false);
   const finished = useRef(false);
@@ -71,21 +142,24 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
   // What her body does: drinks, flinches at a strong one, cheers, passes out.
   const [act, setAct] = useState<{ kind: 'idle' | 'drink' | 'hit' | 'cheer' | 'out'; id: number }>({ kind: 'idle', id: 0 });
   const doing = (kind: 'idle' | 'drink' | 'hit' | 'cheer' | 'out') => setAct({ kind, id: Date.now() + Math.random() });
-  const canSpeak = useCanSpeak();
   const speaking = useBoundStore((s) => s.speaking?.id === LINE_ID && s.speaking.state === 'playing');
   const [hic, setHic] = useState(0);
   const wait = (ms: number) => sleep(reduceMotion ? Math.min(ms, 120) : ms);
+  const { talk, say: sayLine } = useBarVoice(opponent, reduceMotion);
+  const tier = tierOf(game.drunk.her);
+  /** Says what fits a moment at her level; settles when she's done. */
+  const say = (moment: Moment, mood: Expression, level: Tier = tier) => sayLine(slotFor(moment, level), mood);
+  const [pose, setPose] = useState('stand');
 
   const label = opponent.name.toUpperCase().slice(0, 9);
   const locked = cardsLocked(game);
-  const say = (say: string, mood: Expression) => setTalk({ say, mood });
 
   const lookInGlass = (glass: number) => {
     const seen = peek(game, glass, Math.random);
     setGame(seen.game);
     setPeeking(false);
     playSfx('pop');
-    say(isStrong(seen.dose) ? "You looked, didn't you... hee hee." : 'Peeking? How sneaky.', 'thinking');
+    void say('peek', isStrong(seen.dose) ? 'happy' : 'thinking');
   };
 
   const choose = async (glass: number) => {
@@ -94,13 +168,14 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     setPhase('resolving');
     playSfx('click');
     setMarks({ you: glass, her: null });
-    say('Mm... let me choose mine.', 'thinking');
+    // She picks hers while she says so; the glasses wait for her to finish.
+    const choosing = say('choose', tier === 'sober' ? 'thinking' : 'happy');
     const result = playRound(game, glass, armed, Math.random);
     await wait(650);
     const her = result.events.find((e) => e.kind === 'pick');
     setMarks({ you: glass, her: her && her.kind === 'pick' ? her.glass : null });
     playSfx('click');
-    await wait(550);
+    await Promise.all([choosing, wait(550)]);
     if (armed.swap) {
       playSfx('whoosh');
       react3d('swap');
@@ -111,47 +186,74 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     playSfx('pop');
     // Both drink: she lifts her glass.
     doing('drink');
-    await wait(700);
+    await wait(1000);
     const hitYou = result.yours >= 20;
     const hitHer = result.hers >= 20;
     playSfx(hitYou ? 'red' : hitHer ? 'green' : 'miss');
     react3d(hitYou ? 'hitYou' : hitHer ? 'hitHer' : 'miss');
-    doing(hitHer ? 'hit' : 'idle');
     setGame(result.game);
     setFlash(hitYou ? `You +${result.yours}` : hitHer ? `${opponent.name} +${result.hers}` : null);
-    const reaction = react(result.events);
-    say(reaction.say, reaction.mood);
-    for (const event of result.events) if (event.kind === 'bend') setFlash(bendText(event.bend));
-    await wait(1500);
+    const now = tierOf(result.game.drunk.her);
+    const reaction = reactionMoment(result.events, now);
+    const out = result.game.loser;
+    // Her body answers first, then her words, and the round waits for both.
+    doing(hitHer ? (now === 'drunk' ? 'cheer' : 'hit') : hitYou && now !== 'sober' ? 'cheer' : 'idle');
+    if (!out) await Promise.all([say(reaction.moment, reaction.mood, now), wait(1300)]);
+    for (const event of result.events) {
+      if (event.kind !== 'bend') continue;
+      setFlash(bendText(event.bend));
+      if (event.bend !== 'shuffle') await say(bendMoment(event.bend), 'happy', now);
+    }
     setFlash(null);
     setRevealed(null);
     setMarks({ you: null, her: null });
     setArmed({ ward: false, swap: false });
-    if (result.game.loser) {
+    if (out) {
       setPhase('over');
-      playSfx(result.game.loser === 'her' ? 'win' : 'caught');
-      react3d(result.game.loser === 'her' ? 'win' : 'lose');
-      doing(result.game.loser === 'her' ? 'out' : 'cheer');
+      playSfx(out === 'her' ? 'win' : 'caught');
+      react3d(out === 'her' ? 'win' : 'lose');
+      if (out === 'her') {
+        // A last mumble, then down she goes.
+        doing('idle');
+        await say(reaction.moment, reaction.mood, now);
+        doing('out');
+      } else {
+        doing('cheer');
+        await say(reaction.moment, reaction.mood, now);
+      }
       return;
     }
-    if (result.game.bends.includes('shuffle')) {
+    if (result.game.bends.includes('shuffle') && !game.bends.includes('shuffle')) {
       setShuffling(true);
       playSfx('spin');
       react3d('shuffle');
-      say(bendText('shuffle'), 'happy');
-      await wait(900);
+      await Promise.all([say('shuffle', 'happy', now), wait(900)]);
       setShuffling(false);
     }
+    doing('idle');
     setPhase('choose');
   };
 
-  // She says every line aloud, with her lips, when there is a voice to say it with.
+  // Her hello, once: worth a moment's wait for her voice.
   useEffect(() => {
-    if (!canSpeak || !talk.say) return;
-    void speak({ id: LINE_ID, text: talk.say, voice: voiceForPersona(opponent.persona), language: '', delivery: talk.mood === 'happy' ? 'Teasing and playful.' : talk.mood === 'annoyed' ? 'Flustered, a little slurred.' : '' });
+    void sayLine(slotFor('start', 'sober'), 'happy', 2500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [talk]);
-  useEffect(() => () => stopSpeaking(), []);
+  }, []);
+
+  // Tipsy and drunk, she can't keep still: a new pose every few seconds, faster the drunker.
+  useEffect(() => {
+    const { poses, every } = POSES[tier];
+    if (reduceMotion || game.loser || !every) {
+      setPose(poses[0]);
+      return;
+    }
+    setPose(poses[0]);
+    const timer = window.setInterval(() => setPose((now) => {
+      const others = poses.filter((p) => p !== now);
+      return others[Math.floor(Math.random() * others.length)];
+    }), every);
+    return () => window.clearInterval(timer);
+  }, [tier, reduceMotion, game.loser]);
 
   // The drunker she is, the more she hiccups.
   useEffect(() => {
@@ -191,14 +293,29 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
         <span>{stakes}</span>
       </header>
 
-      <div className={`bar__her bar__her--${talk.mood} bar__her--${act.kind}`} style={{ '--drunk': Math.min(1, game.drunk.her / 100) } as CSSProperties}>
-        <div className="bar__body" key={`body-${act.kind === 'idle' ? 'idle' : act.id}`}>
+      <div className={`bar__her bar__her--${talk.mood} bar__her--${act.kind} bar__her--${tier}`} style={{ '--drunk': Math.min(1, game.drunk.her / 100) } as CSSProperties}>
+        <div className={`bar__body ${act.kind === 'idle' ? `bar__body--${pose}` : ''}`} key={`body-${act.kind === 'idle' ? 'idle' : act.id}`}>
           {opponent.characterId && (art.sprite ?? art.splash) ? (
-            <CharacterSprite characterId={opponent.characterId} fallback={art.sprite ?? art.splash} expression={act.kind === 'out' ? 'sad' : talk.mood} speaking={speaking} justReplied={!canSpeak && phase === 'resolving'} className="bar__sprite" alt={opponent.name} />
+            <CharacterSprite characterId={opponent.characterId} fallback={art.sprite ?? art.splash} expression={act.kind === 'out' ? 'sad' : talk.mood} speaking={speaking} justReplied={false} className="bar__sprite" alt={opponent.name} />
           ) : (
             <div className="bar__house" aria-hidden>🍷<span>{opponent.name}</span></div>
           )}
         </div>
+        {act.kind === 'idle' && pose === 'toast' && (
+          <span className="bar__held bar__held--toast" aria-hidden>
+            <i />
+          </span>
+        )}
+        {act.kind === 'idle' && pose === 'sing' && (
+          <span className="bar__notes" aria-hidden>
+            <b>♪</b><b>♫</b><b>♪</b>
+          </span>
+        )}
+        {tier !== 'sober' && act.kind !== 'out' && (
+          <span className={`bar__sparks bar__sparks--${tier}`} aria-hidden>
+            <b>✦</b><b>♥</b><b>✧</b>{tier === 'drunk' && <><b>♥</b><b>✦</b></>}
+          </span>
+        )}
         {act.kind === 'drink' && (
           <span className="bar__held" key={`held-${act.id}`} aria-hidden>
             <i />
