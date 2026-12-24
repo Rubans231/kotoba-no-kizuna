@@ -21,7 +21,7 @@ import { currentFindings, findingsForPrompt } from './learner/known';
 import { observe } from './learner/observations';
 import type { Observation } from './learner/observations';
 import { charsFor, estimateTokens, newestThatFit } from './harness/budget';
-import { askModel, contextTokens } from './harness/model';
+import { askModel, contextTokens, fittingContext } from './harness/model';
 import { runLoop } from './harness/loop';
 import { webTools } from './harness/webTools';
 import { putMessage, rememberShared, sharedWith, textForModel } from './chatMessages';
@@ -93,8 +93,9 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
   const { setActivity } = useBoundStore.getState();
   setActivity(conversation, { busy: true, status: null, error: null });
   try {
-    if (isHeadmasterChat(conversation)) await askHeadmaster(conversation, (status) => setActivity(conversation, { status }));
-    else await askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status }));
+    // Too long for the server's context: learned, and asked again, shorter.
+    if (isHeadmasterChat(conversation)) await fittingContext(() => askHeadmaster(conversation, (status) => setActivity(conversation, { status })));
+    else await fittingContext(() => askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status })));
     setActivity(conversation, { busy: false, status: null });
     const answer = useBoundStore.getState().conversations[conversation]?.at(-1);
     if (!isOpen(conversation)) announceReply(conversation);

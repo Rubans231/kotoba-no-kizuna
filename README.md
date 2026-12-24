@@ -33,7 +33,7 @@ installed:
 
 ```bash
 # Terminal 1: model server
-llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 8192 --port 8080
+llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 16384 -np 1 --port 8080
 
 # Terminal 2: app
 pnpm install

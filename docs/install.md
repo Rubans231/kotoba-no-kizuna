@@ -109,8 +109,13 @@ Install llama.cpp:
 Start it. The first run downloads the model (about 5 GB):
 
 ```bash
-llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 8192 --port 8080
+llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 16384 -np 1 --port 8080
 ```
+
+`-np 1` gives the one conversation the whole context. Without it llama-server splits the
+context between several parallel slots (`-c 16384` with 4 slots is 4096 each), and long chats
+are refused as "exceeds the available context size". The app then learns the real limit and
+sends less, but the companion remembers less of the chat.
 
 To use a GGUF file you already have, replace `-hf ...` with `-m /path/to/model.gguf`.
 
@@ -121,7 +126,7 @@ All testing was done with Gemma 4 E4B (Q8) on llama-server with these flags:
 
 ```bash
 llama-server -m Gemma-4-E4B.gguf \
-  --jinja \
+  --jinja -c 16384 -np 1 \
   --temp 1.0 --top-p 0.95 --top-k 64 \
   --host 0.0.0.0 --port 8080
 ```

@@ -64,7 +64,7 @@ exception for the vendored crates so it gets committed.)
 ## 3. Run it
 
 ```bash
-llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 8192 --port 8080   # terminal 1
+llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 16384 -np 1 --port 8080   # terminal 1
 pnpm tauri dev                                                             # terminal 2
 ```
 
