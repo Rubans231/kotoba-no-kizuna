@@ -32,6 +32,19 @@ describe('summon slides', () => {
     expect(slides.some((s) => s.light === 'green')).toBe(true);
   });
 
+  it('catches you moving on red when only an item comes out, and sends you back', () => {
+    const slides = slidesFor('lights', { rarity: null, message: 'an item' });
+    const fails = slides.filter((s) => s.fail).map((s) => s.fail);
+    expect(fails).toEqual(['caught', 'portal', 'back']);
+    const caught = slides.find((s) => s.fail === 'caught')!;
+    // Seen on red, having moved since the last slide.
+    expect(caught.light).toBe('red');
+    expect(caught.progress).toBeGreaterThan(slides[slides.indexOf(caught) - 1].progress! - 0.2);
+    expect(slides.at(-1)?.progress).toBe(0);
+    // A companion still makes it to the gate.
+    expect(slidesFor('lights', { rarity: 3 }).some((s) => s.fail)).toBe(false);
+  });
+
   it('ends the roulette on a bang for a hit and on a click for a miss', () => {
     expect(slidesFor('roulette', { rarity: 3 }).at(-1)?.sfx).toBe('pop');
     expect(slidesFor('roulette', { rarity: null }).at(-1)?.sfx).toBe('miss');

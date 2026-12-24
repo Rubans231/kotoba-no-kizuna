@@ -147,8 +147,8 @@ export function SummonAnimation({ kind, outcome, ready, board, colors, pulled, o
 
   const slide: Slide = slides[Math.min(index, slides.length - 1)] ?? { id: 'none', glyph: '', caption: '', ms: 0 };
   const lightsParams = useMemo(
-    () => ({ slide: { id: slide.id, light: slide.light ?? ('red' as const), progress: slide.progress ?? 0 }, colors: colors ?? FESTIVAL, waiting: phase === 'waiting' }),
-    [slide.id, slide.light, slide.progress, colors, phase],
+    () => ({ slide: { id: slide.id, light: slide.light ?? ('red' as const), progress: slide.progress ?? 0, fail: slide.fail }, colors: colors ?? FESTIVAL, waiting: phase === 'waiting' }),
+    [slide.id, slide.light, slide.progress, slide.fail, colors, phase],
   );
   return (
     <div className={`summon summon--${kind}`} role="dialog" aria-modal="true" aria-label="Summoning" onClick={skip}>
@@ -163,6 +163,7 @@ export function SummonAnimation({ kind, outcome, ready, board, colors, pulled, o
       ) : kind === 'lights' && q3d ? (
         <>
           <Scene3D quality={q3d} load={loadLights} params={lightsParams} onFail={() => setFlat(true)} />
+          {slide.fail === 'caught' && phase === 'slides' && <div className="summon__stamp">CAUGHT</div>}
           <div className="summon__hud3d">
             <p className={`summon__caption summon__caption--${slide.light ?? 'red'}`} key={slide.id} aria-live="polite">{phase === 'waiting' ? (outcome.rarity || outcome.message ? 'Almost ready...' : 'Nothing this time.') : slide.caption}</p>
             <div className="summon__dots" aria-hidden>

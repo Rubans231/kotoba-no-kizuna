@@ -81,4 +81,8 @@
 @keyframes reveal-splash { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
 @keyframes reveal-art { from { transform: scale(1.0); } to { transform: scale(1.04); } }
 
+/* Red light, green light: seen moving. */
+.summon__stamp { position: absolute; left: 50%; top: 38%; z-index: 3; padding: 6px 34px; border: 5px solid #ff2b3a; border-radius: 10px; color: #ff2b3a; font: 900 64px/1 Poppins, system-ui, sans-serif; letter-spacing: 0.14em; text-shadow: 0 0 24px rgba(255, 43, 58, 0.8); background: rgba(20, 0, 4, 0.35); transform: translate(-50%, -50%) rotate(-8deg); animation: summon-stamp 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) 0.35s both; pointer-events: none; }
+@keyframes summon-stamp { from { opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(2.6); } to { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1); } }
+
 @media (prefers-reduced-motion: reduce) { .summon *, .summon { animation: none !important; transition: none !important; } }

@@ -133,7 +133,7 @@ They are 3D scenes (three.js), with the 2D versions kept as the fallback:
 | Banner | 3D | 2D fallback |
 |---|---|---|
 | Standard | The board is a lacquered table: a thrown die that lands on the number rolled, the chibi pawn hopping tile to tile, a pillar of light where she lands, tiles flipping over when the board is made again | A tilted CSS board |
-| Seasonal | Red light, green light as a first-person run up a night festival street, in the event's colours, with a great lantern over the shrine gate that turns green or red | A runner on a track |
+| Seasonal | Red light, green light as a first-person run up a night festival street, in the event's colours, with a great lantern over the shrine gate that turns green or red. A companion: you reach the gate. Only an item: you stumble on red, CAUGHT, the lantern's searchlight pins you, a portal opens under your feet and you wake up back at the start line | A runner on a track |
 | Random | The [drinking duel](#random-banner) in front of a 3D bar that reacts to each round and sways as you get drunk | A gradient |
 | Reveal (all) | Silhouettes of the cast go by on a reel over a magic circle, in time with the reel's sound, slowing, the glow turning from a three-star's blue to the rarity's colour; it stops on hers with a burst of light, she fills in, and her splash art takes the screen. The featured five-star speaks while it spins | The same reel over a glow |
 

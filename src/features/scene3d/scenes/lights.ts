@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clamp01, damp, easeInOutCubic, easeOutCubic, lerp, rng, shake } from '../../../lib/scene3d/easing';
+import { clamp01, damp, easeInOutCubic, easeInQuad, easeOutCubic, lerp, rng, shake } from '../../../lib/scene3d/easing';
 import { createBurst, createDrift, createGlows, createSky, glowSprite, glowTexture, sparkleTexture } from '../engine/fx';
 import type { SceneFactory } from '../Scene3D';
 
 export interface LightsParams {
   /** The slide: which light is on and how far along the street the player is (0..1). */
-  slide: { id: string; light: 'green' | 'red'; progress: number };
+  slide: { id: string; light: 'green' | 'red'; progress: number; fail?: 'caught' | 'portal' | 'back' };
   /** The event's two colours. */
   colors: [string, string];
   /** The slides are over and what was pulled is being made: stand at the gate. */
@@ -254,7 +254,94 @@ export const lightsScene: SceneFactory<LightsParams> = (stage, first) => {
   vignette.renderOrder = 1000;
   scene.add(vignette);
 
+  // Caught: the watcher's searchlight, a red beam from it onto you.
+  const beamLength = 40;
+  const beamGeo = new THREE.ConeGeometry(1.6, beamLength, 32, 1, true);
+  // Apex at the watcher, opening towards +z (where it is aimed with lookAt).
+  beamGeo.translate(0, -beamLength / 2, 0);
+  beamGeo.rotateX(-Math.PI / 2);
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: { uOpacity: { value: 0 }, uColor: { value: RED.clone() } },
+    vertexShader: /* glsl */ `
+      varying float vAlong;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        vAlong = position.z / ${beamLength.toFixed(1)};
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      uniform vec3 uColor;
+      varying float vAlong;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        float edge = pow(abs(dot(vNormal, vView)), 1.2);
+        gl_FragColor = vec4(uColor * 1.5, (1.0 - vAlong * 0.6) * edge * uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.set(0, 8.2, GATE_Z);
+  beam.visible = false;
+  scene.add(beam);
+  const spot = new THREE.SpotLight(RED, 0, 60, 0.12, 0.4, 1);
+  spot.position.copy(beam.position);
+  scene.add(spot, spot.target);
+
+  // The portal: a vortex that opens in the paving under your feet.
+  const portalMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uOpen: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpen;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > uOpen) discard;
+        float a = atan(p.y, p.x);
+        // Spiral arms turning inwards, brighter at the rim, black at the heart.
+        float arms = 0.5 + 0.5 * sin(a * 5.0 + r * 14.0 - uTime * 9.0);
+        float rim = smoothstep(uOpen - 0.25, uOpen, r);
+        float depth = smoothstep(0.0, uOpen, r);
+        vec3 violet = vec3(0.55, 0.1, 0.9);
+        vec3 hot = vec3(1.0, 0.25, 0.35);
+        vec3 c = mix(violet, hot, arms * depth) * depth * (0.6 + arms) + hot * rim * 2.0;
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const portal = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), portalMat);
+  portal.rotation.x = -Math.PI / 2;
+  portal.position.y = 0.02;
+  portal.visible = false;
+  scene.add(portal);
+  const pull = createBurst(stage, { count: 260, colors: [0xb44dff, 0xff4f6e, 0xffffff], speed: [0, 0], life: [0.5, 0.9], size: [0.05, 0.12], shape: 'in', radius: 2.6, stagger: 0.9, texture: sparkle, seed: 23 });
+  scene.add(pull.points);
+  // Falling through: the view goes black, then comes back at the start.
+  const fadeMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+  const fade = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), fadeMat);
+  fade.position.z = -0.3;
+  fade.renderOrder = 1001;
+  camera.add(fade);
+
   let params = first;
+  let fail: 'caught' | 'portal' | 'back' | null = null;
   let slideId = '';
   let slideAt = 0;
   let fromZ = START_Z;
@@ -278,6 +365,13 @@ export const lightsScene: SceneFactory<LightsParams> = (stage, first) => {
         light = p.slide.light;
         lightAt = now;
       }
+      fail = p.slide.fail ?? null;
+      if (fail === 'portal') {
+        portal.position.set(0, 0.02, z - 0.6);
+        pull.points.position.set(0, 0.3, z - 0.6);
+        pull.fire(now);
+      }
+      if (fail === 'back') z = START_Z;
     }
   };
 
@@ -290,7 +384,10 @@ export const lightsScene: SceneFactory<LightsParams> = (stage, first) => {
     // The run: from where the last slide left off to where this one says, over most of the slide.
     const runK = easeInOutCubic(clamp01((t - slideAt) / 0.72));
     const last = z;
-    z = waiting ? lerp(z, GATE_Z + 9.5, damp(0.8, dt)) : green ? lerp(fromZ, toZ, runK) : z;
+    const sinceSlide = t - slideAt;
+    // Caught: you were still moving when it turned red, a stumble forward that it sees.
+    if (fail === 'caught') z = lerp(fromZ, toZ, easeOutCubic(clamp01(sinceSlide / 0.45)));
+    else z = waiting ? lerp(z, GATE_Z + 9.5, damp(0.8, dt)) : green ? lerp(fromZ, toZ, runK) : z;
     const speed = dt > 0 ? Math.abs(z - last) / dt : 0;
     stride += Math.abs(z - last) * 2.4;
 
@@ -327,6 +424,47 @@ export const lightsScene: SceneFactory<LightsParams> = (stage, first) => {
     camera.lookAt(0, lookUp, z - 12);
     camera.rotation.z += Math.sin(stride * 0.5) * 0.012 * running;
     camera.fov = 52 + running * 8;
+
+    // Caught: the beam swings onto you, everything throbs red.
+    const caught = fail === 'caught' || fail === 'portal';
+    beam.visible = caught;
+    if (caught) {
+      const k = fail === 'caught' ? clamp01((sinceSlide - 0.35) / 0.3) : 1;
+      // On the ground just ahead of you: you see the cone come down and the ring of light at your feet.
+      beam.lookAt(0, 0, z - 2.5);
+      beamMat.uniforms.uOpacity.value = k * (0.35 + Math.max(0, Math.sin(t * 18)) * 0.25);
+      spot.intensity = k * 400;
+      spot.target.position.set(0, 0, z - 2.5);
+      const hit = fail === 'caught' ? shake(sinceSlide - 0.35, 0.6, 0.08) : { x: 0, y: 0 };
+      camera.position.x += hit.x;
+      camera.position.y += hit.y;
+      vignetteMat.uniforms.uColor.value.copy(RED);
+      vignetteMat.uniforms.uAmount.value = 0.45 + k * 0.4 * (0.6 + 0.4 * Math.sin(t * 18));
+    } else spot.intensity = 0;
+
+    // The portal opens under you; you look down, and fall.
+    portal.visible = fail === 'portal';
+    if (fail === 'portal') {
+      portalMat.uniforms.uTime.value = t;
+      portalMat.uniforms.uOpen.value = easeOutCubic(clamp01(sinceSlide / 0.5)) * 0.95;
+      const look = easeInOutCubic(clamp01(sinceSlide / 0.5));
+      const fall = easeInQuad(clamp01((sinceSlide - 0.6) / 0.8));
+      camera.position.set(0, 1.6 - fall * 5, z - fall * 0.6);
+      camera.lookAt(0, lerp(lookUp, -2, look), z - lerp(12, 1.2, look));
+      camera.rotation.z += fall * 4;
+      camera.fov = 52 + fall * 40;
+      fadeMat.opacity = clamp01((sinceSlide - 1.0) / 0.4);
+    } else if (fail === 'back') {
+      // Coming to at the start line, reeling.
+      const k = clamp01(sinceSlide / 1.2);
+      fadeMat.opacity = 1 - easeOutCubic(clamp01(sinceSlide / 0.6));
+      camera.rotation.z += Math.sin(t * 3) * 0.12 * (1 - k);
+      camera.position.y -= (1 - k) * 0.5;
+      camera.fov = 60 - k * 8;
+      vignetteMat.uniforms.uColor.value.copy(RED);
+      vignetteMat.uniforms.uAmount.value = 0.35 * (1 - k) + 0.15;
+    } else fadeMat.opacity = 0;
+    pull.update(t);
     camera.updateProjectionMatrix();
     near.position.set(0, 3.2, z - 2);
 

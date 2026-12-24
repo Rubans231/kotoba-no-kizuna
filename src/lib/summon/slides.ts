@@ -36,6 +36,8 @@ export interface Slide {
   progress?: number;
   /** Red light, green light. */
   light?: 'green' | 'red';
+  /** Red light, green light, lost: seen moving, swallowed by the ground, back at the start. */
+  fail?: 'caught' | 'portal' | 'back';
   /** The chamber of the roulette: which of the six is up. */
   chamber?: number;
   /** The tile the token is on, for the board. */
@@ -62,7 +64,15 @@ export function slidesFor(kind: SummonKind, { rarity, glyph }: SummonOutcome, mo
       { id: 'stop1', glyph: '🔴', caption: 'Red light. Freeze!', ms: 800, sfx: 'red', progress: 0.3, light: 'red' },
       { id: 'go2', glyph: '🟢', caption: 'Green light!', ms: 800, sfx: 'green', progress: 0.65, light: 'green' },
       { id: 'stop2', glyph: '🔴', caption: 'Red light. Hold still...', ms: 900, sfx: 'red', progress: 0.65, light: 'red' },
-      { id: 'go3', glyph: '🟢', caption: 'Green light! Run!', ms: 800, sfx: 'whoosh', progress: 1, light: 'green' },
+      // Nothing but an item: you stumble on red, and it sees you.
+      ...(rarity === null
+        ? ([
+            { id: 'go3', glyph: '🟢', caption: 'Green light! Run!', ms: 650, sfx: 'green', progress: 0.85, light: 'green' },
+            { id: 'caught', glyph: '🚨', caption: 'Red light... you moved!', ms: 1400, sfx: 'caught', progress: 0.9, light: 'red', fail: 'caught' },
+            { id: 'portal', glyph: '🌀', caption: 'The ground opens under your feet!', ms: 1500, sfx: 'whoosh', progress: 0.9, light: 'red', fail: 'portal' },
+            { id: 'back', glyph: '😵', caption: 'Back at the start line...', ms: 1300, sfx: 'miss', progress: 0, light: 'red', fail: 'back' },
+          ] satisfies Slide[])
+        : [{ id: 'go3', glyph: '🟢', caption: 'Green light! Run!', ms: 800, sfx: 'whoosh', progress: 1, light: 'green' } satisfies Slide]),
     ];
   }
   const hit = rarity !== null;
