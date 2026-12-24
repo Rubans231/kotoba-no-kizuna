@@ -1,3 +1,5 @@
+import type { Effects3d } from '../../lib/scene3d/quality';
+
 /** How the player has set up the app's look, layout and keys (Settings > Appearance, Layout, Keys). */
 
 /** `auto` is compact on the pages that need the width, expanded on the others. */
@@ -39,6 +41,8 @@ export interface UiSettings {
   lipSyncDelayMs: number;
   /** Sound effects of the summons. */
   summonSound: boolean;
+  /** 3D scenes for the summons and the farewell; `off` keeps the 2D ones. */
+  effects3d: Effects3d;
   /** Where the player dragged the background generation popup to; null: top right. */
   barPos: { x: number; y: number } | null;
   /** The same, for the card that shows what the Studio is drawing. */
@@ -64,6 +68,7 @@ export const DEFAULT_UI: UiSettings = {
   characterMotion: 'full',
   lipSyncDelayMs: 80,
   summonSound: true,
+  effects3d: 'auto',
   barPos: null,
   studioBarPos: null,
   sidebar: 'auto',

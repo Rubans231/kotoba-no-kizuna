@@ -2,6 +2,7 @@ import { useBoundStore } from '../../../store/useBoundStore';
 import { changeUi } from '../../../lib/uiSettings';
 import { DEFAULT_UI } from '../../../core/types/ui';
 import type { CharacterMotion, Rounding } from '../../../core/types/ui';
+import type { Effects3d } from '../../../lib/scene3d/quality';
 import { THEMES, themeById } from '../../../lib/theme';
 import { Toggle } from './Toggle';
 
@@ -100,12 +101,24 @@ export function AppearanceSettings() {
         </label>
         <Toggle label="Reduce motion" hint="Turns off every animation in the app, characters' too." checked={ui.reduceMotion} onChange={(reduceMotion) => changeUi({ reduceMotion })} />
         <Toggle label="Summon sounds" hint="Sound effects while a summon plays." checked={ui.summonSound} onChange={(summonSound) => changeUi({ summonSound })} />
+        <label className="setting">
+          <span>
+            Summon effects
+            <small>3D scenes for the summons and farewells. Low is lighter on the graphics card, for slower machines or while a model is busy on it. Off uses the flat 2D ones.</small>
+          </span>
+          <select className="field" value={ui.effects3d} onChange={(e) => changeUi({ effects3d: e.target.value as Effects3d })}>
+            <option value="auto">Auto</option>
+            <option value="high">High</option>
+            <option value="low">Low</option>
+            <option value="off">Off (2D)</option>
+          </select>
+        </label>
       </section>
 
       <section className="card">
         <button
           className="btn"
-          onClick={() => changeUi({ theme: DEFAULT_UI.theme, accent: '', background: '', scale: 1, rounding: 'normal', reduceMotion: false, characterMotion: 'full', lipSyncDelayMs: 80, summonSound: true })}
+          onClick={() => changeUi({ theme: DEFAULT_UI.theme, accent: '', background: '', scale: 1, rounding: 'normal', reduceMotion: false, characterMotion: 'full', lipSyncDelayMs: 80, summonSound: true, effects3d: 'auto' })}
         >
           Restore the default look
         </button>
