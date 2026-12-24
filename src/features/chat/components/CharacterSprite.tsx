@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Expression } from '../../../core/types/expression';
@@ -71,6 +71,44 @@ function useVoiceMouth(on: boolean): MouthShape {
   return shape;
 }
 
+/**
+ * How much her head moves with her voice: the loudness, smoothed (quick to
+ * rise on a stressed syllable, slow to fall), written straight to the
+ * element's --talk, so it moves every frame without re-rendering.
+ */
+function useTalkMotion(element: React.RefObject<HTMLImageElement | null>, on: boolean): void {
+  useEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    if (!on) {
+      node.style.setProperty('--talk', '0');
+      return;
+    }
+    let target = 0;
+    let value = 0;
+    let last = performance.now();
+    const unsubscribe = useBoundStore.subscribe((state, before) => {
+      // Speech is about 0.05 to 0.2; this is 0 to 1.
+      if (state.voiceLevel !== before.voiceLevel) target = Math.min(1, Math.max(0, (state.voiceLevel - 0.02) / 0.14));
+    });
+    let frame = 0;
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const rate = target > value ? 14 : 4;
+      value += (target - value) * (1 - Math.exp(-rate * dt));
+      node.style.setProperty('--talk', value.toFixed(3));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      unsubscribe();
+      cancelAnimationFrame(frame);
+      node.style.setProperty('--talk', '0');
+    };
+  }, [element, on]);
+}
+
 /** True for a moment each time `value` changes, and not at the start. */
 function useJustChanged(value: unknown, ms: number): boolean {
   const [now, setNow] = useState(false);
@@ -124,6 +162,8 @@ export function CharacterSprite({ characterId, fallback, expression, speaking, j
   const animated = motion !== 'off' && !reduce;
   const settling = useJustChanged(expression, SETTLE_MS);
   const glancing = useGlance(animated && expression === 'neutral' && !speaking);
+  const body = useRef<HTMLImageElement>(null);
+  useTalkMotion(body, animated && speaking);
 
   const frame = (face: Expression, mouth: MouthShape) => assets[frameKey(characterId, face, mouth, pose)];
   // Never another face's mouth: the face would jump.
@@ -150,5 +190,5 @@ export function CharacterSprite({ characterId, fallback, expression, speaking, j
     animated && speaking && 'sprite--speaking',
     animated && justReplied && 'sprite--replied',
   ];
-  return <img className={classes.filter(Boolean).join(' ')} style={{ '--amp': amplitude(motion) } as CSSProperties} src={src} alt={alt} draggable={false} />;
+  return <img ref={body} className={classes.filter(Boolean).join(' ')} style={{ '--amp': amplitude(motion) } as CSSProperties} src={src} alt={alt} draggable={false} />;
 }

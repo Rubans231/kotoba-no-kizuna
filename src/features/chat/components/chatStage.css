@@ -18,6 +18,10 @@
   object-fit: cover;
   pointer-events: none;
   user-select: none;
+  /* A touch out of focus and larger than the stage, so it can drift behind her. */
+  transform: scale(1.06) translate(calc(var(--px, 0) * -9px), calc(var(--py, 0) * -5px));
+  filter: blur(1.2px) saturate(1.05);
+  transition: transform 1.2s cubic-bezier(0.2, 0.6, 0.3, 1);
 }
 
 /* Keeps text readable over a busy scene, darkening toward the chat side. */
@@ -37,6 +41,9 @@
   object-fit: contain;
   object-position: bottom;
   transform-origin: 50% 100%;
+  /* The other way from the scene: she is nearer. (`translate` stacks with her motion's transform.) */
+  translate: calc(var(--px, 0) * 7px) calc(var(--py, 0) * 3px);
+  transition: translate 1s cubic-bezier(0.2, 0.6, 0.3, 1);
   filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55));
   pointer-events: none;
   user-select: none;

@@ -33,6 +33,7 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
   const aids = useReadingAids(subject);
 
   // The sprite bounces when a reply lands, but not when a chat is opened.
+  const stage = useRef<HTMLDivElement>(null);
   const [talking, setTalking] = useState(false);
   const seen = useRef({ id, busy });
   useEffect(() => {
@@ -46,9 +47,17 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
 
   if (!instance || !persona) return null;
   const japanese = subject.language === 'ja';
+  // Depth: the scene and she drift apart a little as the pointer moves, as if seen from where you are.
+  const lookAround = (e: React.PointerEvent<HTMLDivElement>) => {
+    const node = stage.current;
+    if (!node) return;
+    const box = node.getBoundingClientRect();
+    node.style.setProperty('--px', (((e.clientX - box.left) / box.width) * 2 - 1).toFixed(3));
+    node.style.setProperty('--py', (((e.clientY - box.top) / box.height) * 2 - 1).toFixed(3));
+  };
 
   return (
-    <div className="chat-stage">
+    <div className="chat-stage" ref={stage} onPointerMove={lookAround} onPointerLeave={() => (stage.current?.style.setProperty('--px', '0'), stage.current?.style.setProperty('--py', '0'))}>
       {scene && <img className="chat-stage__bg" src={scene} alt="" draggable={false} />}
       {scene && <div className="chat-stage__scrim" />}
       <CharacterSprite

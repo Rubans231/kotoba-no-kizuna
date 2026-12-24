@@ -11,6 +11,7 @@ import { SceneLab } from './SceneLab';
 import { BarScene } from '../features/randomBanner/components/BarScene';
 import { COMPANIONS } from '../data/companions';
 import { StoryPlayer } from '../features/story/StoryPlayer';
+import { SpriteLab } from './SpriteLab';
 import { SellScene } from '../features/collection/SellScene';
 import { StorageSettings } from '../features/settings/components/StorageSettings';
 import { MissingArtDialog } from '../features/shell/MissingArtDialog';
@@ -89,6 +90,11 @@ const CASES: Case[] = [
       useBoundStore.setState((s) => ({ generatedAssets: { ...s.generatedAssets, 'story:lab1': JSON.stringify(story) }, playingStory: 'story:lab1' }));
       return <StoryPlayer />;
     },
+  },
+  {
+    id: 'sprite',
+    label: 'Chat sprite: poses and talking',
+    make: () => <SpriteLab />,
   },
   { id: 'board', label: 'Board (scripted)', make: () => <BoardLab /> },
   { id: 'gacha', label: 'Summon page', make: () => <GachaScreen /> },
