@@ -11,6 +11,7 @@ import { SceneLab } from './SceneLab';
 import { BarScene } from '../features/randomBanner/components/BarScene';
 import { COMPANIONS } from '../data/companions';
 import { StoryPlayer } from '../features/story/StoryPlayer';
+import { StoriesPage } from '../features/story/StoriesPage';
 import { SpriteLab } from './SpriteLab';
 import { SellScene } from '../features/collection/SellScene';
 import { StorageSettings } from '../features/settings/components/StorageSettings';
@@ -96,6 +97,7 @@ const CASES: Case[] = [
     label: 'Chat sprite: poses and talking',
     make: () => <SpriteLab />,
   },
+  { id: 'stories', label: 'Stories page', make: () => <StoriesPage /> },
   { id: 'board', label: 'Board (scripted)', make: () => <BoardLab /> },
   { id: 'gacha', label: 'Summon page', make: () => <GachaScreen /> },
 ];

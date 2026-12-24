@@ -32,6 +32,8 @@ const producers: Producer[] = [];
 const failed = new Set<string>();
 let running = false;
 let askedAgain = false;
+/** A group the player is waiting for: it goes first, and others stop for it after the item in hand. */
+let urgent: string | null = null;
 
 /** Adds a kind of thing to make. Call once, at startup. */
 export function addProducer(producer: Producer): void {
@@ -76,12 +78,21 @@ async function run(): Promise<void> {
   try {
     do {
       askedAgain = false;
-      for (const producer of producers) {
+      const order = urgent ? [...producers].sort((a, b) => Number(b.group === urgent) - Number(a.group === urgent)) : producers;
+      round: for (const producer of order) {
         const tasks = await missing(producer);
-        if (tasks.length === 0) continue;
+        if (tasks.length === 0) {
+          if (producer.group === urgent) urgent = null;
+          continue;
+        }
         patch({ running: true, group: producer.group, done: 0, total: tasks.length, error: null });
         for (const [done, task] of tasks.entries()) {
           if (paused()) return;
+          // The player asked for something else: it goes next, and this group after it.
+          if (urgent && urgent !== producer.group) {
+            askedAgain = true;
+            break round;
+          }
           patch({ current: task.label, done });
           try {
             await task.run();
@@ -103,6 +114,20 @@ async function run(): Promise<void> {
     patch({ running: false, current: '' });
   }
 }
+
+/**
+ * The player is waiting for this group (a story they asked for): it goes
+ * next, after the item being made now. What failed before in it, by key
+ * prefix, is tried again.
+ */
+export function hurry(group: string, retryPrefix?: string): void {
+  urgent = group;
+  if (retryPrefix) for (const key of [...failed]) if (key.startsWith(retryPrefix)) failed.delete(key);
+  requestGeneration();
+}
+
+/** What the queue is doing, and whether a group is waiting to go next. */
+export const urgentGroup = () => urgent;
 
 /** Stops after the item being made now. What is left is made after resumeGeneration. */
 export function pauseGeneration(): void {

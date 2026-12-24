@@ -9,7 +9,7 @@ vi.mock('../../store/useBoundStore', () => ({
 vi.mock('../settings', () => ({
   changeSettings: (patch: { generationPaused: boolean }) => Object.assign(state.settings, patch),
 }));
-const { addProducer, countMissing, pauseGeneration, requestGeneration, resumeGeneration } = await import('./queue');
+const { addProducer, countMissing, hurry, pauseGeneration, requestGeneration, resumeGeneration } = await import('./queue');
 
 /** A producer of `names` that remembers what it made, as a real one does on disk. */
 function producer(names: string[], onRun: (name: string) => void = () => {}) {
@@ -94,5 +94,40 @@ describe('generation queue', () => {
     await settle();
     await settle();
     expect(made).toContain('after-broken');
+  });
+
+  it('lets what the player is waiting for go next, after the item in hand, and tries its failures again', async () => {
+    const order: string[] = [];
+    let failOnce = true;
+    const wanted = {
+      group: 'Wanted',
+      available: () => true,
+      made: new Set<string>(),
+      missing() {
+        return this.made.has('w1') ? [] : [{ key: 'w:1', label: 'w1', run: async () => {
+          if (failOnce) {
+            failOnce = false;
+            throw new Error('the model was busy');
+          }
+          order.push('w1');
+          this.made.add('w1');
+        } }];
+      },
+    };
+    addProducer(wanted);
+    // It fails once and would then be skipped for the rest of the run.
+    requestGeneration();
+    await settle();
+    expect(order).toEqual([]);
+    const slow = producer(['s1', 's2', 's3'], (name) => {
+      order.push(name);
+      if (name === 's1') hurry('Wanted', 'w:');
+    });
+    slow.group = 'Slow';
+    addProducer(slow);
+    requestGeneration();
+    await settle();
+    await settle();
+    expect(order).toEqual(['s1', 'w1', 's2', 's3']);
   });
 });

@@ -12,6 +12,7 @@ import { voiceOf } from '../voice/voices';
 import { notify } from '../notify';
 import { canDraw, recordAsset, waitToDraw } from '../generation/assets';
 import type { GenerationTask, Producer } from '../generation/queue';
+import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
 import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, storyPrompt } from './story';
 import type { Story } from './story';
@@ -26,6 +27,10 @@ import type { Story } from './story';
 
 /** Unwatched stories kept ready, and moments per companion. */
 const STORIES_WANTED = 2;
+export const STORIES_GROUP = 'Stories and moments';
+/** Stories asked for with the button, beyond those kept ready. */
+let asked = 0;
+export const storiesAsked = () => asked;
 const MOMENTS_WANTED = 1;
 
 export const storyKey = (story: Pick<Story, 'id' | 'kind' | 'cast'>) => (story.kind === 'story' ? `story:${story.id}` : `moment:${story.cast[0]}:${story.id}`);
@@ -102,6 +107,20 @@ async function write(prompt: string): Promise<unknown> {
 }
 
 async function writeStory(): Promise<void> {
+  try {
+    await writeOneStory();
+    asked = Math.max(0, asked - 1);
+  } catch (err) {
+    // The player is waiting for this one: they hear why it didn't work.
+    if (asked > 0) {
+      asked = 0;
+      notify({ kind: 'error', title: "Couldn't write the story", text: err instanceof Error ? err.message : String(err) });
+    }
+    throw err;
+  }
+}
+
+async function writeOneStory(): Promise<void> {
   await waitForQuiet();
   const subject = currentSubject();
   const cast = castable().slice(0, 2);
@@ -226,12 +245,31 @@ function stepFor(story: Story): GenerationTask | null {
   return { key: `${key}voice:${next.scene}:${next.beat}`, label: `"${story.title}": voicing a line`, run: () => voiceLine(story, next.scene, next.beat) };
 }
 
+/** Why a story can't be written now, with what to do about it; null if it can. */
+export function storyBlocker(): { reason: string; fix?: { label: string; run: () => void } } | null {
+  const state = useBoundStore.getState();
+  const go = (tab: Parameters<typeof state.setActiveTab>[0], section?: string) => () => {
+    if (section) state.setSettingsSection(section);
+    state.setActiveTab(tab);
+  };
+  if (!canWrite()) return { reason: "The language model isn't set up or running, and it writes the stories.", fix: { label: 'Models', run: go('settings', 'Models') } };
+  if (!currentSubject()) return { reason: "Stories are about what you're learning: add a subject first.", fix: { label: 'Subjects', run: go('subjects') } };
+  if (castable().length === 0) return { reason: 'None of your companions has a picture yet to act in it. They get one once her design is approved.', fix: { label: 'Studio', run: go('studio') } };
+  return null;
+}
+
+/** The player wants another story now: it is written next, before other background work. */
+export function askForStory(): void {
+  asked = Math.min(asked + 1, 3);
+  hurry(STORIES_GROUP, 'story:');
+}
+
 export function openStory(story: Story): void {
   useBoundStore.getState().setPlayingStory(storyKey(story));
 }
 
 export const stories: Producer = {
-  group: 'Stories and moments',
+  group: STORIES_GROUP,
   available: canWrite,
   missing: () => {
     const tasks: GenerationTask[] = [];
@@ -242,7 +280,7 @@ export const stories: Producer = {
       if (step) tasks.push(step);
     }
     const unwatched = known.filter((s) => s.kind === 'story' && !s.seen).length;
-    if (unwatched < STORIES_WANTED && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
+    if (unwatched < STORIES_WANTED + asked && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
     for (const persona of castable().slice(0, 3)) {
       const waiting = known.filter((s) => s.kind === 'moment' && s.cast[0] === persona.characterId && !s.seen).length;
       if (waiting < MOMENTS_WANTED) tasks.push({ key: `moment:new:${persona.characterId}`, label: `A moment with ${persona.displayName}`, run: () => writeMoment(persona) });
