@@ -9,23 +9,29 @@ import { GachaScreen } from '../features/gacha/components/GachaScreen';
 import { BoardLab } from './BoardLab';
 import { SceneLab } from './SceneLab';
 import { BarScene } from '../features/randomBanner/components/BarScene';
+import { COMPANIONS } from '../data/companions';
 import { SellScene } from '../features/collection/SellScene';
+import { StorageSettings } from '../features/settings/components/StorageSettings';
+import { MissingArtDialog } from '../features/shell/MissingArtDialog';
+import { emptyCharacterArt } from '../core/types/characterArt';
 
 /**
  * Development only (pnpm dev, then /animation-lab.html): plays every summon
  * and farewell scene without spending anything or needing the backend.
  * Not part of the built app. `?q=high|low|off` sets the tier, `?play=<id>`
  * starts one at once, `?hold=1` keeps it on screen at the end, and
- * `window.__scene3dTime = seconds` holds the 3D scenes at that time (for screenshots).
+ * `window.__scene3dTime = seconds` holds the 3D scenes at that time, and
+ * `window.__revealTime` the summon reel (for screenshots).
  */
 type Case = { id: string; label: string; make: (done: () => void) => ReactNode };
 
-const reveal = (outcome: SummonOutcome) => (done: () => void) => <SummonAnimation kind="reveal" outcome={outcome} ready={Promise.resolve()} onDone={done} />;
+const reveal = (outcome: SummonOutcome, pulled?: string) => (done: () => void) => <SummonAnimation kind="reveal" outcome={outcome} ready={Promise.resolve()} pulled={Promise.resolve(pulled)} onDone={done} />;
 
 const CASES: Case[] = [
-  { id: 'reveal3', label: 'Reveal ★3', make: reveal({ rarity: 3 }) },
-  { id: 'reveal4', label: 'Reveal ★4', make: reveal({ rarity: 4 }) },
-  { id: 'reveal5', label: 'Reveal ★5', make: reveal({ rarity: 5 }) },
+  { id: 'reveal3', label: 'Reveal ★3 (Rin)', make: reveal({ rarity: 3 }, 'rin_slang') },
+  { id: 'reveal4', label: 'Reveal ★4 (Aoi)', make: reveal({ rarity: 4 }, 'aoi_grammar') },
+  { id: 'reveal5', label: 'Reveal ★5 (featured, speaks)', make: reveal({ rarity: 5 }, 'yui_kanji') },
+  { id: 'revealNew', label: 'Reveal ★4 (no art yet)', make: reveal({ rarity: 4 }) },
   { id: 'item', label: 'Reveal: item', make: reveal({ rarity: null, glyph: '💎', message: '💎 60 gems' }) },
   { id: 'lights', label: 'Seasonal run ★4', make: (done) => <SummonAnimation kind="lights" outcome={{ rarity: 4 }} ready={new Promise((r) => setTimeout(r, 6500))} colors={['#7fb2e5', '#1d2c4d']} onDone={done} /> },
   { id: 'lightsMiss', label: 'Seasonal run: item', make: (done) => <SummonAnimation kind="lights" outcome={{ rarity: null, glyph: '🎁', message: '🎁 Wish strip' }} ready={Promise.resolve()} colors={['#f4a6c0', '#3b2745']} onDone={done} /> },
@@ -34,7 +40,7 @@ const CASES: Case[] = [
     label: 'Seasonal scene (scripted)',
     make: () => <SceneLab load={() => import('../features/scene3d/scenes/lights').then((m) => m.lightsScene)} initial={{ slide: { id: 'line', light: 'red' as const, progress: 0 }, colors: ['#f4a6c0', '#3b2745'] as [string, string], waiting: false }} />,
   },
-  { id: 'bar', label: 'Random: duel (win)', make: (done) => <BarScene fate="you" opponent={{ characterId: 'rin_slang', name: 'Rin' }} stakes="Outdrink her and she comes home with you." onDone={() => done()} /> },
+  { id: 'bar', label: 'Random: duel (win)', make: (done) => <BarScene fate="you" opponent={{ characterId: 'rin_slang', name: 'Rin', persona: COMPANIONS.rin_slang }} stakes="Outdrink her and she comes home with you." onDone={() => done()} /> },
   {
     id: 'barScene',
     label: 'Random: bar (scripted)',
@@ -45,6 +51,22 @@ const CASES: Case[] = [
     id: 'sellScene',
     label: 'Sell (scripted)',
     make: () => <SceneLab load={() => import('../features/scene3d/scenes/sell').then((m) => m.sellScene)} initial={{ step: 0, leaving: [{ name: 'Aoi', image: '/characters/aoi_grammar/sprite.webp', sad: null }] }} />,
+  },
+  { id: 'storage', label: 'Settings: Storage', make: () => <div style={{ maxWidth: 640 }}><StorageSettings /></div> },
+  {
+    id: 'missing',
+    label: 'Startup: missing pictures',
+    make: () => {
+      // Two companions whose pictures were deleted.
+      useBoundStore.setState((s) => ({
+        companions: { a: { instanceId: 'a', characterId: 'mio' }, b: { instanceId: 'b', characterId: 'kai' } } as unknown as typeof s.companions,
+        proceduralCharacters: { mio: { characterId: 'mio', displayName: 'Mio' }, kai: { characterId: 'kai', displayName: 'Kai' } } as unknown as typeof s.proceduralCharacters,
+        characterArt: { mio: { ...emptyCharacterArt('mio'), spriteImagePath: '/x/mio-sprite.png', splashImagePath: '/x/mio-splash.png' }, kai: { ...emptyCharacterArt('kai'), chatBackgroundImagePath: '/x/kai-scene.png' } },
+        generatedAssets: { 'frames:mio:happy:open': '/x/f1.png', 'frames:mio:sad:open': '/x/f2.png', 'shop:tea': '/x/tea.png' },
+      }));
+      void import('../lib/generation').then((m) => m.startGeneration());
+      return <MissingArtDialog />;
+    },
   },
   { id: 'board', label: 'Board (scripted)', make: () => <BoardLab /> },
   { id: 'gacha', label: 'Summon page', make: () => <GachaScreen /> },
