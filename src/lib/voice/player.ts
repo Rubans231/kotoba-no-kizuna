@@ -28,8 +28,8 @@ export interface Speech {
 export function spokenLines(text: string, voice: Voice, language: string, delivery = ''): SpokenLine[] {
   // One language for the whole text: switching it between parts makes the voice sound like another person.
   const spoken = spokenLanguage(text, language);
-  // The same direction for every line of hers, unless the player wants each line's feeling (it can change her voice).
-  const feeling = useBoundStore.getState().settings.voice.expressive ? delivery : '';
+  // Her manner stays the same; the line's feeling is a few words after it. Long, changing directions make the model change the voice itself.
+  const feeling = useBoundStore.getState().settings.voice.feelings === false ? '' : briefFeeling(delivery);
   return splitForSpeech(text).map(
     (part): SpokenLine => ({ text: part, speaker: voice.speaker, language: spoken, delivery: directions(voice.style, feeling, language), seed: SEED }),
   );
@@ -72,4 +72,18 @@ export function stopSpeaking(): void {
   if (!useBoundStore.getState().speaking) return;
   useBoundStore.getState().setSpeaking(null);
   void invoke('stop_speech');
+}
+
+/** A feeling in a few words: its first sentence, whole comma-parts of it up to six words. Pure. */
+export function briefFeeling(delivery: string): string {
+  const first = delivery.split(/[.;:!?]/)[0].trim().replace(/^sounding\s+/i, '');
+  const parts: string[] = [];
+  let words = 0;
+  for (const part of first.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const count = part.split(/\s+/).length;
+    if (parts.length && words + count > 6) break;
+    parts.push(count > 6 ? part.split(/\s+/).slice(0, 6).join(' ') : part);
+    words += count;
+  }
+  return parts.length ? `Feeling: ${parts.join(', ')}.` : '';
 }

@@ -34,16 +34,16 @@ export const tierOf = (drunk: number): Tier => (drunk >= 70 ? 'drunk' : drunk >=
 
 /** How each level sounds: the voice's direction, and how fast it plays. */
 export const TIER_VOICE: Record<Tier, { delivery: string; pace: number }> = {
-  sober: { delivery: 'Teasing, playful and confident, a sly smile in the voice.', pace: 1 },
-  tipsy: { delivery: 'Tipsy: giggly, bubbly and excited, words tumbling out a little fast, happily slurred.', pace: 1.06 },
-  drunk: { delivery: 'Very drunk and hyper: loud, giggling between words, sing-song, slurring and stretching the vowels, with hiccups.', pace: 1.1 },
+  sober: { delivery: 'Playful, teasing.', pace: 1 },
+  tipsy: { delivery: 'Tipsy, giggly, bubbly.', pace: 1.06 },
+  drunk: { delivery: 'Very drunk, giggling, slurring.', pace: 1.1 },
 };
 
 /** How a level asks the writer to write. */
 const TIER_STYLE: Record<Tier, string> = {
-  sober: 'sober: sly, teasing, in control',
-  tipsy: 'tipsy: giggly, bubbly, happier and more playful, a little too loud, laughs at everything ("hehe", "ahaha")',
-  drunk: 'very drunk: hyper and delighted, slurring, stretched words ("sooo", "heeey"), a "hic" in the middle, laughing, affectionate, maybe humming',
+  sober: 'sober, relaxed, teasing a little',
+  tipsy: 'tipsy, giggly, chattier ("hehe")',
+  drunk: 'drunk, happy and silly, slurring a word or two, maybe a "hic"',
 };
 
 /**
@@ -110,7 +110,7 @@ export type Moment =
 
 /** What each moment is, for the writer. */
 const MOMENTS: Record<Moment, { when: string; tiers: Tier[]; variants: number }> = {
-  start: { when: 'the duel begins: greet the player across the bar, set the stakes (whoever passes out first loses)', tiers: ['sober'], variants: 2 },
+  start: { when: 'the player sits down across from her; say hi and start the game', tiers: ['sober'], variants: 2 },
   choose: { when: 'the player picked a glass; she picks her own', tiers: TIERS, variants: 2 },
   youHit: { when: 'the player drank the strong glass', tiers: TIERS, variants: 2 },
   herHit: { when: 'she drank the strong glass herself', tiers: TIERS, variants: 2 },
@@ -122,10 +122,10 @@ const MOMENTS: Record<Moment, { when: string; tiers: Tier[]; variants: number }>
   cornered: { when: 'the only glass left for her is the strong one the player peeked', tiers: ['tipsy'], variants: 1 },
   peek: { when: 'the player peeked into a glass', tiers: ['sober'], variants: 1 },
   shuffle: { when: 'she shuffles the glasses around', tiers: ['tipsy'], variants: 1 },
-  chaser: { when: 'chaser rule: strong glasses now hit harder', tiers: ['tipsy'], variants: 1 },
-  lastOrders: { when: 'last orders: no more cards', tiers: ['drunk'], variants: 1 },
-  youOut: { when: 'the player passed out: she wins and claims their soul', tiers: ['drunk'], variants: 1 },
-  herOut: { when: 'she is about to pass out: she loses and yields, sleepily', tiers: ['drunk'], variants: 1 },
+  chaser: { when: 'the drinks just got stronger', tiers: ['tipsy'], variants: 1 },
+  lastOrders: { when: 'last round, no more tricks', tiers: ['drunk'], variants: 1 },
+  youOut: { when: 'the player passed out: she won', tiers: ['drunk'], variants: 1 },
+  herOut: { when: 'she is about to pass out: she lost, sleepily', tiers: ['drunk'], variants: 1 },
 };
 
 /** A line's place in the script: `moment.tier.n`. */
@@ -140,43 +140,43 @@ export function allSlots(): string[] {
 
 /** For anyone without her own script (the house, or before it is written). */
 const GENERIC: Record<string, string> = {
-  'start.sober.0': 'Three glasses, one of them bites. Pick one, darling.',
-  'start.sober.1': "Ooh, you actually came. Let's see how long you last.",
-  'choose.sober.0': 'Mm... let me choose mine.',
-  'choose.sober.1': 'Then I take... this one.',
-  'choose.tipsy.0': 'Hehe, eeny, meeny... this one!',
-  'choose.tipsy.1': 'Ooh, pretty one. Mine!',
-  'choose.drunk.0': 'Which one... hic... ALL of them! Hehe, no, this one.',
-  'choose.drunk.1': 'Lalala, I pick... that one! Ahaha!',
-  'youHit.sober.0': "Oh? That one was strong, wasn't it?",
-  'youHit.sober.1': 'Careful, careful. You look a little green.',
-  'youHit.tipsy.0': 'Ahaha! Your face! Do it again!',
-  'youHit.tipsy.1': 'Hehe, bottoms up, sweetie!',
-  'youHit.drunk.0': 'Wheee! You\'re spinning too, riiight? Hehe!',
-  'youHit.drunk.1': 'Ahaha! Sooo strong! I love you, you know that? Hic!',
-  'herHit.sober.0': 'Ngh... that was cheating. Do it again.',
-  'herHit.sober.1': "It's fine. I'm fine. I only just started.",
-  'herHit.tipsy.0': 'Whoa, hehe, that one tickles!',
-  'herHit.tipsy.1': 'Ooh, my cheeks are warm. Ahaha!',
-  'herHit.drunk.0': 'Hic! Oh nooo, the room is dancing! Hehe!',
-  'herHit.drunk.1': 'Wooo! Again! Again! Hic!',
-  'bothSafe.sober.0': 'Nothing yet. How dull.',
-  'bothSafe.sober.1': 'Mm, sweet. Pick again.',
-  'bothSafe.tipsy.0': 'Hehe, juice! Boring, boring!',
-  'bothSafe.tipsy.1': "Still standing? Let's make it fun!",
-  'bothSafe.drunk.0': 'Heeey, this is just water! Hic! Ahaha!',
-  'bothSafe.drunk.1': 'Lalala, nothing happened, lalala!',
-  'spared.sober.0': "You looked at it, didn't you. Naughty.",
-  'swap.sober.0': 'You swapped them?! You sneaky little thing!',
-  'ward.sober.0': 'Water in your glass? How very sober of you.',
-  'holds.drunk.0': "Nope! Not done! Hic! I'm... totally fine! Hehe!",
-  'cornered.tipsy.0': 'The only glass left is... that one? Hehe... uh oh.',
-  'peek.sober.0': 'Peeking? How sneaky.',
-  'shuffle.tipsy.0': 'Shuffle, shuffle! Hehe, where did it go?',
-  'chaser.tipsy.0': 'Chaser time! Everything hits harder now, hehe!',
-  'lastOrders.drunk.0': 'Laaast orders! No more tricks! Hic!',
-  'youOut.drunk.0': 'Ahaha! Night night, darling! Your soul is miiine!',
-  'herOut.drunk.0': 'Hic... you win... take me home... zzz.',
+  'start.sober.0': 'Oh, hey. Sit, sit. Pick one.',
+  'start.sober.1': "You came! Okay, your pick.",
+  'choose.sober.0': 'Then this one is mine.',
+  'choose.sober.1': "I'll take... this one.",
+  'choose.tipsy.0': 'Hehe, this one!',
+  'choose.tipsy.1': 'Ooh, mine. Mine!',
+  'choose.drunk.0': 'That one. No, this one. Hic.',
+  'choose.drunk.1': 'Whichever. Cheers!',
+  'youHit.sober.0': 'Oof. That one got you.',
+  'youHit.sober.1': 'You okay? You went red.',
+  'youHit.tipsy.0': 'Hehe, your face!',
+  'youHit.tipsy.1': 'Ooh, that was a strong one.',
+  'youHit.drunk.0': "Ahaha, you're wobbling!",
+  'youHit.drunk.1': 'Hic. Welcome to my world.',
+  'herHit.sober.0': 'Ugh. That was strong.',
+  'herHit.sober.1': "I'm fine. Totally fine.",
+  'herHit.tipsy.0': 'Whoa. Okay, hehe.',
+  'herHit.tipsy.1': 'My cheeks are so warm.',
+  'herHit.drunk.0': 'Hic! The room moved.',
+  'herHit.drunk.1': 'Wooo. Again!',
+  'bothSafe.sober.0': 'Nothing. Boring.',
+  'bothSafe.sober.1': 'Sweet stuff. Go again.',
+  'bothSafe.tipsy.0': 'Hehe, just juice.',
+  'bothSafe.tipsy.1': "Still standing? Nice.",
+  'bothSafe.drunk.0': 'Heeey, that was water!',
+  'bothSafe.drunk.1': 'Nothing happened. Hehe.',
+  'spared.sober.0': 'Huh. Lucky you.',
+  'swap.sober.0': 'Hey! You swapped them!',
+  'ward.sober.0': 'Water? Really?',
+  'holds.drunk.0': "Nope. Not yet. Hic.",
+  'cornered.tipsy.0': 'Oh no. That one, huh.',
+  'peek.sober.0': 'Hey, no peeking.',
+  'shuffle.tipsy.0': 'Shuffle time, hehe.',
+  'chaser.tipsy.0': 'Ooh, stronger ones now.',
+  'lastOrders.drunk.0': 'Last round! Hic.',
+  'youOut.drunk.0': 'And down you go. Hehe, night.',
+  'herOut.drunk.0': 'Okay... you win. Zzz.',
 };
 
 export interface BarLine {
@@ -186,8 +186,8 @@ export interface BarLine {
   seconds?: number;
 }
 
-/** How lines are voiced now: lines voiced another way are voiced again. 2: one steady direction, unless the player wants feelings. */
-const VOICING = 2;
+/** How lines are voiced now: lines voiced another way are voiced again. 3: her voice and a short feeling. */
+const VOICING = 3;
 
 interface Voiced {
   /** VOICING when made. */
@@ -229,9 +229,14 @@ function readJson<T>(value: string | undefined): T | null {
   }
 }
 
-/** Her script, or null if not written yet. */
+/** How scripts are written now: older ones are written again. 2: casual, short, natural. */
+const SCRIPT_VERSION = 2;
+
+/** Her script, or null if not written yet (or written the old way). */
 export function scriptOf(characterId: string): Record<string, string> | null {
-  return readJson<Record<string, string>>(useBoundStore.getState().generatedAssets[scriptKey(characterId)]);
+  const script = readJson<Record<string, string | number>>(useBoundStore.getState().generatedAssets[scriptKey(characterId)]);
+  if (!script || script._v !== SCRIPT_VERSION) return null;
+  return script as Record<string, string>;
 }
 
 /** The text of a line: hers if written, else the generic one. */
@@ -284,12 +289,12 @@ export function scriptPrompt(persona: Pick<CompanionPersona, 'displayName' | 'pe
     const [moment, tier] = slot.split('.') as [Moment, Tier];
     return `"${slot}": ${MOMENTS[moment].when}; she is ${TIER_STYLE[tier]}`;
   });
-  return `You write the lines of ${persona.displayName} in a drinking duel game at a neon bar: three glasses a round, one is strong, whoever passes out first loses. She is the player's opponent and flirts, teases and has fun.
+  return `${persona.displayName} is having drinks with the player at a bar: a little game, three glasses a round, one is strong. Write what she says, the way a real person talks over drinks with a friend: casual, natural, short. Not clever, not wordy, not nerdy, no big speeches or drama.
 Her personality: ${persona.personality}
 How she speaks: ${persona.speechStyle}
 
-The drunker she gets, the happier, more playful and more hyperactive she is. Write each line as it should be SAID ALOUD: the giggles, hiccups ("hic") and stretched words go into the text itself.
-Each line: one or two short sentences, at most 14 words, English, in her own voice. Lines of the same moment must differ.
+The drunker she gets, the happier and sillier, and her words show it (a giggle, a "hic", a slurred word) since they are said aloud.
+Each line: at most 8 words, plain everyday English, in her own voice. Lines of the same moment must differ.
 
 The lines (id: when it is said; her state):
 ${slots.join('\n')}
@@ -305,7 +310,7 @@ export function cleanScript(draft: unknown): Record<string, string> {
   for (const [slot, text] of Object.entries(draft as Record<string, unknown>)) {
     if (!known.has(slot) || typeof text !== 'string') continue;
     const line = text.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '').trim();
-    if (line && line.length <= 160) script[slot] = line;
+    if (line && line.length <= 90) script[slot] = line;
   }
   return script;
 }
@@ -316,7 +321,7 @@ export async function writeScript(persona: CompanionPersona): Promise<void> {
   const script = cleanScript(parseModelJson(reply.content ?? ''));
   // A few missing ones are said in the generic words; most missing means it went wrong.
   if (Object.keys(script).length < allSlots().length / 2) throw new Error('The model wrote too few of her lines');
-  await recordAsset(scriptKey(persona.characterId), JSON.stringify(script));
+  await recordAsset(scriptKey(persona.characterId), JSON.stringify({ ...script, _v: SCRIPT_VERSION }));
 }
 
 /** One voicing at a time per line, shared by the background and a duel that needs it now. */

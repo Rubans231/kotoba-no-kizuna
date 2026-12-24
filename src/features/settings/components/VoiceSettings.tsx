@@ -80,7 +80,7 @@ function VoiceRow({ characterId, name }: { characterId: string; name: string }) 
 }
 
 export function VoiceOptions() {
-  const { autoRead, autoReadSwitch, volume, speed, inputLanguage, headphones, expressive } = useBoundStore((s) => s.settings.voice);
+  const { autoRead, autoReadSwitch, volume, speed, inputLanguage, headphones, feelings } = useBoundStore((s) => s.settings.voice);
   const companions = useBoundStore((s) => s.companions);
   const generated = useBoundStore((s) => s.proceduralCharacters);
   const problem = useBoundStore((s) => s.engines.voice?.problem);
@@ -115,9 +115,9 @@ export function VoiceOptions() {
       </label>
       <Toggle
         label="A feeling for every line"
-        hint="Off (recommended): each character keeps one steady voice, and her feelings are in her words. On: each line is also told how to feel (teasing, sad, tipsy), which the voice model follows by changing the voice itself, so she can sound like someone else from line to line."
-        checked={expressive ?? false}
-        onChange={(checked) => changeVoiceSettings({ expressive: checked })}
+        hint="On: each line is said with its feeling (teasing, sad, tipsy), in a few words after her own manner, which stays the same. Off: only her manner, the steadiest voice, but flatter."
+        checked={feelings ?? true}
+        onChange={(checked) => changeVoiceSettings({ feelings: checked })}
       />
       <Toggle
         label="I use headphones"

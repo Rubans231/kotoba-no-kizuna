@@ -71,8 +71,13 @@ function useBarVoice(opponent: { characterId: string | null; persona?: Companion
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Ends the line being said now: a click anywhere or Space. */
+  const skipNow = useRef<() => void>(() => {});
+  const skip = () => skipNow.current();
+
   const say = (slot: string, mood: Expression, waitForVoice = 0): Promise<void> => {
     const run = async () => {
+      const skipped = new Promise<'skipped'>((resolve) => (skipNow.current = () => resolve('skipped')));
       if (!alive.current) return;
       let line = barLine(id, slot);
       // The first line may be worth a short wait for her voice.
@@ -86,10 +91,12 @@ function useBarVoice(opponent: { characterId: string | null; persona?: Companion
       if (line.path) {
         setSpeaking({ id: LINE_ID, state: 'playing' });
         const speed = Math.min(2, (settings.voice.speed ?? 1) * TIER_VOICE[tierOfSlot(slot)].pace);
-        await invoke('play_voice_file', { path: line.path, volume: settings.voice.volume, speed }).catch(() => sleep(readingMs(line.text)));
+        const how = await Promise.race([invoke('play_voice_file', { path: line.path, volume: settings.voice.volume, speed }).catch(() => sleep(readingMs(line.text))), skipped]);
+        if (how === 'skipped') void invoke('stop_speech').catch(() => {});
         if (alive.current) setSpeaking(null);
-        await sleep(reduceMotion ? 80 : 220);
-      } else await sleep(reduceMotion ? 300 : readingMs(line.text));
+        if (how !== 'skipped') await sleep(reduceMotion ? 80 : 220);
+      } else await Promise.race([sleep(reduceMotion ? 300 : readingMs(line.text)), skipped]);
+      skipNow.current = () => {};
       // Between lines, once she's had a few, she can't stop smiling.
       if (alive.current && tierOfSlot(slot) !== 'sober') setTalk((t) => (t.slot === slot ? { ...t, mood: 'happy' } : t));
     };
@@ -97,7 +104,7 @@ function useBarVoice(opponent: { characterId: string | null; persona?: Companion
     queue.current = done.catch(() => {});
     return done;
   };
-  return { talk, say };
+  return { talk, say, skip };
 }
 
 function Meter({ label, value, side }: { label: string; value: number; side: Side }) {
@@ -145,7 +152,7 @@ export function BarScene({ fate, opponent, stakes, onDone, onLeave }: {
   const speaking = useBoundStore((s) => s.speaking?.id === LINE_ID && s.speaking.state === 'playing');
   const [hic, setHic] = useState(0);
   const wait = (ms: number) => sleep(reduceMotion ? Math.min(ms, 120) : ms);
-  const { talk, say: sayLine } = useBarVoice(opponent, reduceMotion);
+  const { talk, say: sayLine, skip } = useBarVoice(opponent, reduceMotion);
   const tier = tierOf(game.drunk.her);
   /** Says what fits a moment at her level; settles when she's done. */
   const say = (moment: Moment, mood: Expression, level: Tier = tier) => sayLine(slotFor(moment, level), mood);
@@ -268,6 +275,12 @@ export function BarScene({ fate, opponent, stakes, onDone, onLeave }: {
   // 1, 2 and 3 pick a glass.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Space: on to the next line.
+      if (e.key === ' ' && !(document.activeElement instanceof HTMLInputElement)) {
+        e.preventDefault();
+        skip();
+        return;
+      }
       if (e.key >= '1' && e.key <= '3' && !e.ctrlKey && !e.altKey && !e.metaKey) {
         const el = document.activeElement;
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
@@ -293,7 +306,14 @@ export function BarScene({ fate, opponent, stakes, onDone, onLeave }: {
   const seen = game.peeked;
   const barParams = useMemo<BarParams>(() => ({ drunk: game.drunk, pulse }), [game.drunk, pulse]);
   return (
-    <div className={`bar ${q3d ? 'bar--3d' : ''}`} role="dialog" aria-modal="true" aria-label="The duel">
+    <div
+      className={`bar ${q3d ? 'bar--3d' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="The duel"
+      // A click anywhere but on a glass, a card or a button: on to the next line.
+      onClick={(e) => !(e.target as HTMLElement).closest('button') && skip()}
+    >
       {q3d ? <Scene3D quality={q3d} load={loadBar} params={barParams} onFail={() => setFlat(true)} style={{ zIndex: 0 }} /> : <div className="bar__windows" aria-hidden />}
       <header className="bar__head">
         <strong>{opponent.name}</strong>
