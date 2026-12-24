@@ -50,3 +50,7 @@
 .scene__shards { position: absolute; top: 8%; left: 50%; transform: translateX(-50%); color: var(--gold, #ffd36b); font-size: 26px; font-weight: 700; text-shadow: 0 2px 12px #000; animation: scene-in 0.8s ease; }
 .scene__caption { position: absolute; bottom: calc(14vh + 14px); left: 0; right: 0; z-index: 3; margin: 0; text-align: center; color: #eee; font-size: 20px; text-shadow: 0 2px 8px #000; animation: scene-in 0.8s ease; }
 .scene__skip { position: absolute; bottom: 4vh; right: 20px; z-index: 3; color: #888; }
+
+/* The farewell in 3D: the street is the canvas; the bars, caption and shards stay on top. */
+.scene__stage--3d { background: #07080f; }
+.scene__stage--3d .scene__shards { z-index: 2; color: #c8e0ff; text-shadow: 0 0 16px rgba(138, 180, 248, 0.8), 0 2px 8px #000; }

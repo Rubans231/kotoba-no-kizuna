@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { playSfx } from '../../lib/summon/sfx';
+import { Scene3D } from '../scene3d/Scene3D';
+import { use3d } from '../scene3d/use3d';
 import './collection.css';
+
+const loadSell = () => import('../scene3d/scenes/sell').then((m) => m.sellScene);
 
 export interface Leaving {
   name: string;
@@ -29,8 +33,12 @@ const src = (image: string | null) => image;
 /** A widescreen slideshow of a sale: who takes her, and her walking off. The first few of those sold are shown. */
 export function SellScene({ leaving, shards, onDone }: { leaving: Leaving[]; shards: number; onDone: () => void }) {
   const [step, setStep] = useState(0);
-  const shown = leaving.slice(0, 3);
+  const shown = useMemo(() => leaving.slice(0, 3), [leaving]);
   const more = leaving.length - shown.length;
+  const wanted3d = use3d();
+  const [flat, setFlat] = useState(false);
+  const q3d = flat ? null : wanted3d;
+  const params = useMemo(() => ({ step: Math.min(step, SLIDES.length - 1), leaving: shown }), [step, shown]);
 
   useEffect(() => {
     if (step === 0) playSfx('whoosh');
@@ -43,7 +51,11 @@ export function SellScene({ leaving, shards, onDone }: { leaving: Leaving[]; sha
   return (
     <div className="scene" role="dialog" aria-label="Selling" onClick={() => setStep((s) => s + 1)}>
       <div className="scene__bar scene__bar--top" />
-      <div className={`scene__stage scene__stage--${Math.min(step, SLIDES.length - 1)}`}>
+      <div className={`scene__stage scene__stage--${Math.min(step, SLIDES.length - 1)} ${q3d ? 'scene__stage--3d' : ''}`}>
+        {q3d ? (
+          <Scene3D quality={q3d} load={loadSell} params={params} onFail={() => setFlat(true)} />
+        ) : (
+        <>
         <div className="scene__street" />
         <div className="scene__shady" aria-hidden>
           <div className="scene__hat" />
@@ -62,6 +74,8 @@ export function SellScene({ leaving, shards, onDone }: { leaving: Leaving[]; sha
             );
           })}
         </div>
+        </>
+        )}
         {step >= 1 && <div className="scene__shards">+{shards} shards</div>}
       </div>
       <p className="scene__caption" key={step}>

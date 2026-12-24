@@ -463,6 +463,8 @@ export function createCutout(texture: THREE.Texture, height: number) {
       uRim: { value: new THREE.Color(0, 0, 0) },
       uOpacity: { value: 1 },
       uFlip: { value: 0 },
+      /** Fades the picture's bottom edge out over this much of its height: sprites end at the knees. */
+      uFadeBottom: { value: 0.3 },
     },
     vertexShader: /* glsl */ `
       uniform float uFlip;
@@ -476,9 +478,11 @@ export function createCutout(texture: THREE.Texture, height: number) {
       uniform vec3 uTint;
       uniform vec3 uRim;
       uniform float uOpacity;
+      uniform float uFadeBottom;
       varying vec2 vUv;
       void main() {
         vec4 c = texture2D(uMap, vUv);
+        c.a *= smoothstep(0.0, uFadeBottom, vUv.y);
         // A rim light: brighter where the picture's edge is near, from the alpha round it.
         float e = 0.006;
         float around = texture2D(uMap, vUv + vec2(e, 0.0)).a + texture2D(uMap, vUv - vec2(e, 0.0)).a
