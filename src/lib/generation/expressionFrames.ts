@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import { EXPRESSIONS, EXPRESSION_TAGS } from '../../core/types/expression';
 import type { Expression } from '../../core/types/expression';
+import { pooledPersonas } from './companionPool';
 import { HEADMASTER_ART, builtInArt } from '../../data/companionArt';
 import { HEADMASTER_VOICE } from '../../data/voices';
 import { deleteGeneratedAssets } from '../db';
@@ -82,6 +83,13 @@ function sprites(): Sprite[] {
     if (!persona || !source) continue;
     const tags = withoutFaceTags(lookOf(persona, studioStates[characterId]).tags);
     list.push({ characterId, name: persona.displayName, source, tags: `1girl, solo, ${tags}`, expressions: EXPRESSIONS });
+  }
+  // Those waiting at the bar, after everyone owned: the duel shows their faces and lips.
+  for (const persona of pooledPersonas()) {
+    const source = characterArt[persona.characterId]?.spriteImagePath;
+    if (!source || list.some((s) => s.characterId === persona.characterId)) continue;
+    const tags = withoutFaceTags(lookOf(persona, studioStates[persona.characterId]).tags);
+    list.push({ characterId: persona.characterId, name: persona.displayName, source, tags: `1girl, solo, ${tags}`, expressions: EXPRESSIONS });
   }
   // He names no expressions, but he talks.
   list.push({ characterId: HEADMASTER_VOICE, name: 'The headmaster', source: HEADMASTER_ART.sprite, tags: '1boy, solo, old man', expressions: ['neutral'] });

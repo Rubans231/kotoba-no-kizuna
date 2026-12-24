@@ -2,6 +2,7 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { isHeadmasterChat } from '../headmasterChats';
 import type { ChatMessage } from '../../core/types/chat';
 import type { ProceduralCharacterPersona } from '../../core/types/proceduralCharacter';
+import type { CompanionPersona } from '../../core/types/companion';
 import type { StudyCard } from '../../core/types/study';
 import type { Voice, VoiceSettings } from '../../core/types/voice';
 import type { EngineSlice } from '../../store/slices/createEngineSlice';
@@ -16,6 +17,13 @@ export function voiceOf(characterId: string, chosen: Record<string, Voice>, gene
   const own = chosen[characterId] ?? BUILT_IN_VOICES[characterId];
   if (own) return own;
   return ARCHETYPE_VOICES[resolvePersona(characterId, generated)?.archetype ?? 'professor'];
+}
+
+/** The voice of someone who may not be a companion yet (the one across the bar): her own if known, else her kind's. */
+export function voiceForPersona(persona: CompanionPersona | null | undefined): Voice {
+  if (!persona) return ARCHETYPE_VOICES.big_sister;
+  const chosen = useBoundStore.getState().settings.voice.voices;
+  return chosen[persona.characterId] ?? BUILT_IN_VOICES[persona.characterId] ?? ARCHETYPE_VOICES[persona.archetype];
 }
 
 export function changeVoiceSettings(patch: Partial<VoiceSettings>): void {

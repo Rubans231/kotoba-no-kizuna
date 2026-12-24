@@ -19,6 +19,7 @@ import { changeProfile } from '../../../lib/profileActions';
 import type { Side } from '../../../lib/barGame';
 import type { SummonOutcome } from '../../../lib/summon/slides';
 import type { RouletteOutcome } from '../../../lib/randomBanner';
+import type { CompanionPersona } from '../../../core/types/companion';
 
 const RARITY_COLOR: Record<number, string> = { 3: '#8ab4f8', 4: '#d19cff', 5: 'var(--gold)' };
 
@@ -35,7 +36,7 @@ export function RandomBannerScreen() {
   const [lastResult, setLastResult] = useState<
     { hit: false; prize: string } | { hit: true; characterId: string; displayName: string; rarity: number } | null
   >(null);
-  const [duel, setDuel] = useState<{ fate: Side; opponent: { characterId: string | null; name: string }; stakes: string; done: (winner: Side) => void } | null>(null);
+  const [duel, setDuel] = useState<{ fate: Side; opponent: { characterId: string | null; name: string; persona?: CompanionPersona | null }; stakes: string; done: (winner: Side) => void } | null>(null);
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState<{ outcome: SummonOutcome; ready: Promise<unknown>; pulled?: Promise<string | null>; done: () => void } | null>(null);
@@ -108,7 +109,8 @@ export function RandomBannerScreen() {
     }
     setFinding(false);
     const seat = persona ?? lookInPool();
-    const opponent = { characterId: persona?.characterId ?? null, name: seat?.displayName ?? HOUSE[Math.floor(Math.random() * HOUSE.length)] };
+    // Whoever sits there is someone you could take home, won or not: her picture, her face, her voice.
+    const opponent = { characterId: seat?.characterId ?? null, name: seat?.displayName ?? HOUSE[Math.floor(Math.random() * HOUSE.length)], persona: seat };
     await new Promise<Side>((resolve) => setDuel({ fate: outcome.hit ? 'you' : 'her', opponent, stakes: 'Outdrink her and she comes home with you. Lose, and the bar still pays.', done: resolve }));
     setDuel(null);
     if (outcome.hit && persona) {

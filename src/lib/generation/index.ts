@@ -2,7 +2,7 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { loadGeneratedAssets } from '../db';
 import { bannerArt } from './bannerArt';
 import { chibiFrames } from './chibiFrames';
-import { companionPool } from './companionPool';
+import { companionPool, poolArt } from './companionPool';
 import { expressionFrames } from './expressionFrames';
 import { canDraw } from './assets';
 import { addProducer, requestGeneration } from './queue';
@@ -23,6 +23,8 @@ export async function startGeneration(): Promise<void> {
     started = true;
     // Companions first: a pull waits for them, while pictures are decoration.
     addProducer(companionPool);
+    // Then who sits across the bar in the duel: she has to be seen.
+    addProducer(poolArt);
     addProducer(shopPictures);
     addProducer(bannerArt);
     addProducer(chibiFrames);

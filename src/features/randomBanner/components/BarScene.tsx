@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Eye, Shield, Shuffle, SkipForward } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { canUse, cardsLocked, isStrong, newGame, peek, playRound, PASS_OUT } from '../../../lib/barGame';
@@ -8,6 +9,9 @@ import type { Expression } from '../../../core/types/expression';
 import { useCompanionArt } from '../../../lib/useCompanionArt';
 import { playSfx } from '../../../lib/summon/sfx';
 import { CharacterSprite } from '../../chat/components/CharacterSprite';
+import { speak, stopSpeaking } from '../../../lib/voice/player';
+import { useCanSpeak, voiceForPersona } from '../../../lib/voice/voices';
+import type { CompanionPersona } from '../../../core/types/companion';
 import { Scene3D } from '../../scene3d/Scene3D';
 import { use3d } from '../../scene3d/use3d';
 import type { BarParams, BarPulse } from '../../scene3d/scenes/bar';
@@ -20,6 +24,9 @@ const CARDS: { id: Card; name: string; hint: string; icon: typeof Eye }[] = [
   { id: 'ward', name: 'Ward', hint: 'Your glass this round is only water.', icon: Shield },
   { id: 'swap', name: 'Swap', hint: 'You and she trade glasses before they are drunk.', icon: Shuffle },
 ];
+
+/** What she says, for the voice; one line at a time. */
+const LINE_ID = 'bar-duel';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
@@ -39,8 +46,8 @@ function Meter({ label, value, side }: { label: string; value: number; side: Sid
  */
 export function BarScene({ fate, opponent, stakes, onDone }: {
   fate: Side;
-  /** The one across the bar; without a characterId, the house. */
-  opponent: { characterId: string | null; name: string };
+  /** The one across the bar; without a characterId, the house. `persona` gives her voice. */
+  opponent: { characterId: string | null; name: string; persona?: CompanionPersona | null };
   stakes: string;
   onDone: (winner: Side) => void;
 }) {
@@ -61,6 +68,12 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
   const q3d = flat ? null : wanted3d;
   const [pulse, setPulse] = useState<BarParams['pulse']>(null);
   const react3d = (kind: BarPulse) => setPulse({ id: Date.now() + Math.random(), kind });
+  // What her body does: drinks, flinches at a strong one, cheers, passes out.
+  const [act, setAct] = useState<{ kind: 'idle' | 'drink' | 'hit' | 'cheer' | 'out'; id: number }>({ kind: 'idle', id: 0 });
+  const doing = (kind: 'idle' | 'drink' | 'hit' | 'cheer' | 'out') => setAct({ kind, id: Date.now() + Math.random() });
+  const canSpeak = useCanSpeak();
+  const speaking = useBoundStore((s) => s.speaking?.id === LINE_ID && s.speaking.state === 'playing');
+  const [hic, setHic] = useState(0);
   const wait = (ms: number) => sleep(reduceMotion ? Math.min(ms, 120) : ms);
 
   const label = opponent.name.toUpperCase().slice(0, 9);
@@ -96,11 +109,14 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     }
     setRevealed(result.doses);
     playSfx('pop');
+    // Both drink: she lifts her glass.
+    doing('drink');
     await wait(700);
     const hitYou = result.yours >= 20;
     const hitHer = result.hers >= 20;
     playSfx(hitYou ? 'red' : hitHer ? 'green' : 'miss');
     react3d(hitYou ? 'hitYou' : hitHer ? 'hitHer' : 'miss');
+    doing(hitHer ? 'hit' : 'idle');
     setGame(result.game);
     setFlash(hitYou ? `You +${result.yours}` : hitHer ? `${opponent.name} +${result.hers}` : null);
     const reaction = react(result.events);
@@ -115,6 +131,7 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
       setPhase('over');
       playSfx(result.game.loser === 'her' ? 'win' : 'caught');
       react3d(result.game.loser === 'her' ? 'win' : 'lose');
+      doing(result.game.loser === 'her' ? 'out' : 'cheer');
       return;
     }
     if (result.game.bends.includes('shuffle')) {
@@ -127,6 +144,22 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     }
     setPhase('choose');
   };
+
+  // She says every line aloud, with her lips, when there is a voice to say it with.
+  useEffect(() => {
+    if (!canSpeak || !talk.say) return;
+    void speak({ id: LINE_ID, text: talk.say, voice: voiceForPersona(opponent.persona), language: '', delivery: talk.mood === 'happy' ? 'Teasing and playful.' : talk.mood === 'annoyed' ? 'Flustered, a little slurred.' : '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talk]);
+  useEffect(() => () => stopSpeaking(), []);
+
+  // The drunker she is, the more she hiccups.
+  useEffect(() => {
+    const drunk = game.drunk.her;
+    if (drunk < 35 || reduceMotion || game.loser) return;
+    const timer = window.setInterval(() => setHic((n) => n + 1), Math.max(1800, 6000 - drunk * 40));
+    return () => window.clearInterval(timer);
+  }, [game.drunk.her, game.loser, reduceMotion]);
 
   // 1, 2 and 3 pick a glass.
   useEffect(() => {
@@ -158,12 +191,21 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
         <span>{stakes}</span>
       </header>
 
-      <div className={`bar__her bar__her--${talk.mood}`}>
-        {opponent.characterId && (art.sprite ?? art.splash) ? (
-          <CharacterSprite characterId={opponent.characterId} fallback={art.sprite ?? art.splash} expression={talk.mood} speaking={false} justReplied={phase === 'resolving'} className="bar__sprite" alt={opponent.name} />
-        ) : (
-          <div className="bar__house" aria-hidden>🍷<span>{opponent.name}</span></div>
+      <div className={`bar__her bar__her--${talk.mood} bar__her--${act.kind}`} style={{ '--drunk': Math.min(1, game.drunk.her / 100) } as CSSProperties}>
+        <div className="bar__body" key={`body-${act.kind === 'idle' ? 'idle' : act.id}`}>
+          {opponent.characterId && (art.sprite ?? art.splash) ? (
+            <CharacterSprite characterId={opponent.characterId} fallback={art.sprite ?? art.splash} expression={act.kind === 'out' ? 'sad' : talk.mood} speaking={speaking} justReplied={!canSpeak && phase === 'resolving'} className="bar__sprite" alt={opponent.name} />
+          ) : (
+            <div className="bar__house" aria-hidden>🍷<span>{opponent.name}</span></div>
+          )}
+        </div>
+        {act.kind === 'drink' && (
+          <span className="bar__held" key={`held-${act.id}`} aria-hidden>
+            <i />
+          </span>
         )}
+        {hic > 0 && act.kind !== 'out' && <span className="bar__hic" key={`hic-${hic}`} aria-hidden>hic!</span>}
+        {act.kind === 'out' && <span className="bar__zzz" aria-hidden>z z z</span>}
       </div>
       <p className="bar__say" aria-live="polite">{talk.say}</p>
 

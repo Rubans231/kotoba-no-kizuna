@@ -108,9 +108,13 @@ glass within about 7 rounds, 12 at most, however many cards you use). So your pi
 shape the story and not the outcome. `src/lib/barGame.test.ts` plays thousands of games to
 check it.
 
-The one across the bar looks the same whether you win or not: when you lose she is someone
-waiting in the companion pool (or a bartender), and she doesn't join. She speaks with her
-own faces and lip movement once those are drawn; until then she is a name at the bar.
+The one across the bar looks the same whether you win or not: she is someone waiting in the
+companion pool (or, if nobody is, a bartender), and when you lose she doesn't join. The pool's
+companions are drawn ahead in the background (group "Someone at the bar", then their faces and
+lip-sync), so she is there in person: she lifts her glass and drinks each round, flinches and
+blushes when the strong one gets her, sways and hiccups more the drunker she is, cheers when she
+wins and slumps over when she passes out. Every line she says is spoken in her voice, with her
+lips moving, when a voice is set up; until her pictures are drawn she is a name at the bar.
 
 A win joins at once: at every start, and after every win, the app has the language model
 make two ★3 companions, one ★4 and one ★5 ahead, while you aren't chatting. If none of
