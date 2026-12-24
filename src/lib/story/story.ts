@@ -193,7 +193,7 @@ The cast acts it out (they are friends of the reader and speak to each other, so
 ${cast.map((c) => `- id "${c.id}", ${c.name}: ${c.personality} Speaks: ${c.speechStyle}`).join('\n')}
 
 Rules:
-- 2 or 3 scenes, 6 to 10 lines each. Lines are short (one or two sentences), in character, fun, and every scene teaches something true and concrete about the topic.
+- 2 scenes, 5 to 8 lines each. Lines are short (one or two sentences), in character, fun, and every scene teaches something true and concrete about the topic.
 - Show, don't lecture: the characters discover, argue, make mistakes and correct each other.
 - "mood" is one of: ${EXPRESSIONS.join(', ')}.
 - A "prop" is an object the story shows (a diagram, an animal, a tool, a place). Set "real": true for real things best shown as a photograph (a living cell, a planet, a landmark).

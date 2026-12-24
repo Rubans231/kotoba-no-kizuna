@@ -96,7 +96,7 @@ async function write(prompt: string): Promise<unknown> {
           { role: 'user', content: 'Write it now, as JSON only.' },
         ],
         [],
-        3000,
+        4096,
       );
       return parseModelJson(reply.content ?? '');
     } catch (err) {
