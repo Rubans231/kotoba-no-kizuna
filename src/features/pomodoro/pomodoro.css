@@ -1,0 +1,74 @@
+.pomodoro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.pomodoro--off {
+  border-color: var(--border);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.pomodoro--off:hover {
+  border-color: var(--accent);
+}
+
+.pomodoro--break {
+  border-color: var(--chart-mature);
+}
+
+.pomodoro--compact {
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 2px;
+  font-size: 12px;
+}
+
+.pomodoro > span {
+  white-space: nowrap;
+}
+
+.pomodoro strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.pomodoro__count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pomodoro__buttons {
+  display: flex;
+  margin-left: auto;
+}
+
+.pomodoro--compact .pomodoro__buttons {
+  margin: 0;
+}
+
+.pomodoro__buttons button {
+  display: flex;
+  padding: 5px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.pomodoro__buttons button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}

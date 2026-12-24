@@ -134,6 +134,10 @@ comfy node install https://github.com/LuciferTC9527/ComfyUI-Anima_IP-Adapter
 > Do not install `Wenaka2004/comfyui-anima-ipadapter`. Its nodes have the same
 > names but different inputs, and the workflows fail with it.
 
+One more node ships with this project, because the IP-Adapter pack can only use one
+reference image at a time. Copy `custom_nodes/kotoba-references` from this folder to
+`ComfyUI/custom_nodes/`. `setup_comfyui.py` does this, and updates it when run again.
+
 Optional packs, not used by the app: `ComfyUI-GGUF`,
 `ComfyUI_Comfyroll_CustomNodes`, `ComfyUI-Danbooru-Gallery`, and
 `comfyui_ultimatesdupscale` (for `t2i_upscale.json`).
@@ -170,7 +174,8 @@ incomplete files as if they were fine and fails when it loads them.
 
 ## Optional: LoRA training
 
-Trains a LoRA per companion so they look the same in every image. Requires
+Experimental: trains a LoRA per companion so they look the same in every image. Without it,
+the app draws them from reference images. Requires
 Linux (or WSL2 running the whole app) and an NVIDIA GPU.
 
 1. Install the training tools, from `src-tauri/comfyui/`:
@@ -183,7 +188,8 @@ Linux (or WSL2 running the whole app) and an NVIDIA GPU.
    `~/comfy/sd-scripts` and its own Python environment in `~/comfy/.venv`. Allow about
    8 GB of disk. If the download is interrupted, run it again.
 
-2. Start the app. It trains the companions you own one at a time.
+2. Start the app and turn on **Settings → Character art → Train a LoRA for each
+   companion**. It trains the companions you own one at a time.
 
 3. Free the GPU when the **Log** button says **LoRA waiting for GPU**. Training needs
    about 6 GB of free memory and starts by itself when there is enough. The app unloads
@@ -195,8 +201,9 @@ Linux (or WSL2 running the whole app) and an NVIDIA GPU.
    llama-server -m /path/to/model.gguf --jinja --device none --port 8080
    ```
 
-4. Keep the app open. The **Log** button shows the percentage. Each companion can take
-   several hours, and closing the app stops the current run, which then starts over.
+4. The **Log** button shows the percentage. Each companion can take several hours.
+   **Pause** saves the progress and frees the GPU, and so does closing the app. The next
+   start continues from there. Saved progress needs up to 1 GB of disk while a companion is training.
 
 5. Back up the finished files in `ComfyUI/models/loras/`. Reinstalling ComfyUI deletes
    them.
@@ -205,7 +212,6 @@ To train a companion again, delete her file from `ComfyUI/models/loras/` and res
 app. Her training images are reused. To use a backup, put the file back before starting
 the app.
 
-Until the script can run, the app still prepares the training images and waits.
 To use your own script, follow the contract in `train_anima_lora.sh.example` and
 set `KOHYA_TRAIN_SCRIPT`.
 
@@ -217,8 +223,9 @@ set `KOHYA_TRAIN_SCRIPT`.
 |---|---|---|
 | `t2i_base` | First portrait, chat scenes, all LoRA generation | Yes |
 | `single_ipa` | One reference image | Yes |
-| `double_ipa` | Two reference images | Yes |
-| `four_ipa` | Four reference images | Supported, not scheduled |
+| `four_ipa` | Two to four reference images | Yes |
+| `double_ipa` | Two reference images | No, manual use |
+| `inpaint` | Redraw the painted part of an image | Yes |
 | `i2i` | Image to image | Supported, not scheduled |
 | `t2i_upscale` | Upscaling | No, manual use |
 | `regional` | Regional prompting | No, manual use |
@@ -235,6 +242,7 @@ To replace a workflow:
 | `lora_tag_node_id` | Lora Loader (LoraManager). The app replaces its LoRA list on every run |
 | `width_node_id`, `height_node_id` | `easy int`. Required for custom sizes |
 | `ipadapter_image_node_ids`, `input_image_node_id` | LoadImage |
+| `mask_image_node_id` | LoadImageMask, red channel: white is redrawn |
 | `output_node_id`, `output_filename_node_id`, `output_path_node_id` | Image Saver Simple |
 
 ## See also

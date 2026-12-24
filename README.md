@@ -6,12 +6,21 @@ https://github.com/user-attachments/assets/1a09a0ed-b484-4827-8663-206352915135
 companions. It runs entirely on your machine, against your own local model.
 
 - **Chat** with companions who teach vocabulary in context
-- **Review** taught words with spaced repetition
+- **Study** them, or any other topic, in decks with spaced repetition
+- **Plan** any subject with the headmaster, and learn it from your own material
+- **Generate** cards from your own notes
 - **Collect** companions through gacha, or have the model invent new ones
+- **Shop** for gifts and study boosts that change every day, and a companion of the month
 - **Bond** with them to unlock better teaching
-- **Generate** character art with a local ComfyUI (optional)
+- **Talk** to them by voice: they answer aloud, and hear what you say
+- **Draw** new companions with a local ComfyUI (optional)
 
 ## Get started
+
+Download the **complete** edition from
+[Releases](https://github.com/Rubans231/kotoba-no-kizuna/releases): on first start it
+looks at your computer and downloads models that suit it, like a game's graphics
+settings. The **lean** edition is the app alone, for model servers you run yourself.
 
 | I want to | Read |
 |---|---|
@@ -27,8 +36,8 @@ installed:
 llama-server -hf ggml-org/gemma-4-E4B-it-GGUF:Q4_0 -c 8192 --port 8080
 
 # Terminal 2: app
-npm install
-npm run tauri dev
+pnpm install
+pnpm tauri dev
 ```
 
 Ollama needs three settings:
@@ -45,27 +54,37 @@ Ollama needs three settings:
 
 **How the app works**
 
-- [Teaching and review](docs/teaching.md)
+- [Subjects, the headmaster and the internet](docs/subjects.md)
+- [Lectures and homework](docs/lectures.md)
+- [Getting started](docs/getting-started.md)
+- [Video (cutscenes)](docs/video.md)
+- [Study: decks, cards and options](docs/study.md)
+- [Teaching in chat](docs/teaching.md)
+- [How the app learns about you](docs/learning.md)
 - [Companions](docs/companions.md)
 - [Abilities](docs/abilities.md)
 - [Banners and currency](docs/banners.md)
+- [Shop](docs/shop.md)
 - [Daily commissions](docs/commissions.md)
 - [Character art](docs/art-and-lora.md)
+- [Voices](docs/voices.md)
 
 **Contributing**
 
 - [Development](docs/development.md)
 - [Architecture](docs/architecture.md)
+- [Building and publishing, step by step](docs/building.md)
 - [Releasing](docs/releasing.md)
 
 ## Built with
 
 Tauri 2 (Rust), React 19, TypeScript, Zustand, SQLite, lindera, ONNX Runtime.
 
+Word meanings come from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)
+by the Electronic Dictionary Research and Development Group, under CC BY-SA 4.0.
+
 ## Planned
 
-- Shop with daily and weekly rotation
-- Hover dictionary and sentence mining
 - Seasonal events and outfits
 - Companion expressions and animation
 - Desktop overlay with OCR and clipboard translation

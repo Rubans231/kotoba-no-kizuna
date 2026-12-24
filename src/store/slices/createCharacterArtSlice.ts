@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand';
 import type { CharacterArt } from '../../core/types/characterArt';
+import type { CharacterImage } from '../../core/types/characterImage';
 
 export interface CharacterArtSlice {
   characterArt: Record<string, CharacterArt>;
@@ -9,6 +10,10 @@ export interface CharacterArtSlice {
   artInFlight: string[];
   setArtInFlight: (key: string, inFlight: boolean) => void;
   clearArtInFlight: () => void;
+  /** Every image ever made, oldest first. */
+  characterImages: CharacterImage[];
+  setCharacterImages: (images: CharacterImage[]) => void;
+  addCharacterImage: (image: CharacterImage) => void;
 }
 
 export const createCharacterArtSlice: StateCreator<CharacterArtSlice> = (set) => ({
@@ -25,4 +30,7 @@ export const createCharacterArtSlice: StateCreator<CharacterArtSlice> = (set) =>
       return { artInFlight: inFlight ? [...state.artInFlight, key] : state.artInFlight.filter((k) => k !== key) };
     }),
   clearArtInFlight: () => set({ artInFlight: [] }),
+  characterImages: [],
+  setCharacterImages: (images) => set({ characterImages: images }),
+  addCharacterImage: (image) => set((state) => ({ characterImages: [...state.characterImages, image] })),
 });

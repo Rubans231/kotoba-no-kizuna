@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { parseModelJson } from './modelJson';
 import type { Rarity } from '../core/types/companion';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 
@@ -8,7 +9,20 @@ function depthHint(rarity: Rarity): string {
   return 'She should feel like an approachable, everyday companion with one clear personality hook.';
 }
 
-function buildCharacterGenPrompt(rarity: Rarity, existingSpecialties: string[]): string {
+/** What a banner's event asks of the characters made for it. */
+export interface CharacterTheme {
+  name: string;
+  tagline: string;
+  outfit: string;
+  scene: string;
+}
+
+function themeBlock(theme: CharacterTheme | undefined): string {
+  if (!theme) return '';
+  return `\n\nShe is made for a limited seasonal event, "${theme.name}" (${theme.tagline}). Her whole design follows its theme: ${theme.outfit}. Her background scene fits it too: ${theme.scene}. Her personality, specialty and daily routine can nod to the event, but she is still a teacher of a facet of Japanese.`;
+}
+
+function buildCharacterGenPrompt(rarity: Rarity, existingSpecialties: string[], theme?: CharacterTheme): string {
   const avoid =
     existingSpecialties.length > 0
       ? ` Avoid specialties too close to ones that already exist: ${existingSpecialties.slice(0, 20).join(', ')}.`
@@ -26,7 +40,7 @@ Decide background_style based on her personality: "splash" for a dynamic, expres
 
 Fill in a short one-sentence daily routine for each of morning/afternoon/evening/late_night describing what she's doing at that time, in character.
 
-Respond with ONLY the JSON object in the required shape - no commentary, no markdown fences.`;
+Respond with ONLY the JSON object in the required shape - no commentary, no markdown fences.${themeBlock(theme)}`;
 }
 
 interface RawCharacterConcept {
@@ -53,19 +67,13 @@ interface RawCharacterConcept {
  */
 export async function generateProceduralCharacter(
   rarity: Rarity,
-  source: 'random_banner' | 'rotating_shop',
+  source: ProceduralCharacterPersona['source'],
   existingSpecialties: string[],
+  theme?: CharacterTheme,
 ): Promise<ProceduralCharacterPersona> {
-  const systemPrompt = buildCharacterGenPrompt(rarity, existingSpecialties);
+  const systemPrompt = buildCharacterGenPrompt(rarity, existingSpecialties, theme);
   const raw = await invoke<string>('generate_character_concept', { systemPrompt });
-
-  const cleaned = raw
-    .trim()
-    .replace(/^```json/i, '')
-    .replace(/^```/, '')
-    .replace(/```$/, '')
-    .trim();
-  const parsed: RawCharacterConcept = JSON.parse(cleaned);
+  const parsed = parseModelJson<RawCharacterConcept>(raw);
 
   const characterId = `proc_${crypto.randomUUID()}`;
 

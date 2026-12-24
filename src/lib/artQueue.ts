@@ -1,6 +1,7 @@
 import { useBoundStore } from '../store/useBoundStore';
 import { artSourceRank } from '../core/types/characterArt';
 import type { ArtSource } from '../core/types/characterArt';
+import { hasBuiltInArt } from '../data/companionArt';
 import { resolvePersona } from './personaResolver';
 import { generateChatScene, generateSplash, generateSprite } from './characterArt';
 import { isTrainingActive, waitForTrainingIdle } from './gpuGate';
@@ -31,15 +32,20 @@ function log(level: 'info' | 'success' | 'error', message: string): void {
 
 /**
  * What a character still needs: anything missing, plus sprite/splash art
- * that was drawn before her LoRA existed (once it does). The scene has no
- * character in it, so it's generated once and never upgraded.
+ * that was drawn before a better source existed (see resolveArtIdentity). The
+ * scene has no character in it, so it's generated once and never upgraded; the
+ * others wait until the player has approved her images in the Studio tab.
+ * Built-in companions come with their art.
  */
 function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
-  const { characterArt, loraPipelineStates } = useBoundStore.getState();
+  if (hasBuiltInArt(characterId)) return [];
+  const { characterArt, studioStates, settings } = useBoundStore.getState();
   const art = characterArt[characterId];
-  const hasLora = Boolean(loraPipelineStates[characterId]?.loraPath);
+  const studio = studioStates[characterId];
+  const approved = studio?.stage === 'ready';
+  const best: ArtSource = settings.loraEnabled && studio?.loraPath ? 'lora' : 'ipadapter';
   const needsRedraw = (path: string | null | undefined, source: ArtSource | undefined) =>
-    !path || (hasLora && artSourceRank(source ?? 'none') < artSourceRank('lora'));
+    approved && (!path || artSourceRank(source ?? 'none') < artSourceRank(best));
 
   const splash: ArtJob[] = needsRedraw(art?.splashImagePath, art?.splashSource) ? [{ characterId, kind: 'splash' }] : [];
   const scene: ArtJob[] = art?.chatBackgroundImagePath ? [] : [{ characterId, kind: 'scene' }];
@@ -50,8 +56,8 @@ function jobsNeeded(characterId: string, splashFirst: boolean): ArtJob[] {
 
 /**
  * Queue whatever art these characters are missing. `urgent` puts the work at
- * the front of the line and draws the splash first - used right after a pull,
- * when the player is waiting to see it.
+ * the front of the line and draws the splash first - used when the player has
+ * just approved her images and is waiting to see it.
  */
 export function queueMissingArt(characterIds: string | string[], opts: { urgent?: boolean } = {}): void {
   const ids = Array.isArray(characterIds) ? characterIds : [characterIds];
@@ -81,6 +87,8 @@ function dropPending(): void {
 async function runJob(job: ArtJob): Promise<void> {
   const persona = resolvePersona(job.characterId, useBoundStore.getState().proceduralCharacters);
   if (!persona) return; // discarded while queued
+  // Reopened or started over while queued: she is drawn once approved again.
+  if (job.kind !== 'scene' && useBoundStore.getState().studioStates[job.characterId]?.stage !== 'ready') return;
   if (job.kind === 'scene') await generateChatScene(persona);
   else if (job.kind === 'sprite') await generateSprite(persona);
   else await generateSplash(persona);
@@ -108,8 +116,8 @@ async function runArtQueue(): Promise<void> {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log('error', `Art (${job.kind}) for ${job.characterId} failed: ${message}`);
-        if (/couldn't reach comfyui/i.test(message)) {
-          log('info', 'Art: ComfyUI is unreachable - skipping the remaining art jobs this session');
+        if (/couldn't (reach comfyui|start)/i.test(message)) {
+          log('info', "Art: ComfyUI isn't available - skipping the remaining art jobs this session");
           dropPending();
         }
       } finally {

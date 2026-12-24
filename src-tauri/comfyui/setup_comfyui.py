@@ -39,6 +39,9 @@ REQUIRED_NODES = [
     "https://github.com/LuciferTC9527/ComfyUI-Anima_IP-Adapter",
 ]
 
+# Our own nodes, copied from this folder.
+BUNDLED_NODES = HERE / "custom_nodes"
+
 # Not used by the app; handy for working in ComfyUI by hand.
 EXTRA_NODES = [
     "ComfyUI-GGUF",
@@ -75,7 +78,7 @@ TRAINING_HOME = Path.home() / "comfy"
 TORCH = ["torch==2.14.1", "torchvision==0.29.1", "--index-url", "https://download.pytorch.org/whl/cu130"]
 
 # The workflows the app submits. regional and t2i_upscale are manual-only.
-APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i"]
+APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i", "inpaint", "face_mask"]
 
 
 def comfy(workspace: Path, *args: str) -> None:
@@ -104,6 +107,10 @@ def install(args: argparse.Namespace) -> None:
             print(f"Already installed: {folder_name(node)}")
             continue
         comfy(workspace, "node", "install", "--exit-on-fail", node)
+
+    for source in sorted(p for p in BUNDLED_NODES.iterdir() if p.is_dir()):
+        shutil.copytree(source, node_dir / source.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+        print(f"Installed: {source.name}")
 
     for url, folder, size in MODELS + ([BASE_MODEL] if args.base else []):
         filename = url.rsplit("/", 1)[1]
@@ -173,7 +180,7 @@ def find_problems(object_info: dict) -> list[str]:
             for field, value in node["inputs"].items():
                 if not isinstance(value, str) or node_id not in runs or field not in known:
                     continue
-                if kind == "LoadImage":
+                if kind in ("LoadImage", "LoadImageMask") and field == "image":
                     continue  # the app uploads its own image and fills this in
                 # Older nodes list choices directly, newer ones under "options".
                 kind_spec = known[field]

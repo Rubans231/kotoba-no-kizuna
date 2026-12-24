@@ -1,0 +1,101 @@
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.setup h2 {
+  margin: 0;
+}
+
+.setup p {
+  margin: 0;
+}
+
+.setup__hardware {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+}
+
+.setup__hardware li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup__presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.setup__preset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.setup__preset[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.setup__preset strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.setup__preset small {
+  color: var(--text-2);
+}
+
+.setup__preset ul {
+  flex: 1;
+  margin: 0;
+  padding-left: 16px;
+  font-size: 13px;
+}
+
+.setup__actions {
+  margin-top: 4px;
+}
+
+.setup__downloads {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.download .progress {
+  margin-top: 4px;
+}
+
+.download .btn--icon {
+  margin-left: 6px;
+  padding: 2px;
+  vertical-align: middle;
+}
+
+.setup__log {
+  max-height: 110px;
+  margin: 6px 0 0;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+  color: var(--text-2);
+}

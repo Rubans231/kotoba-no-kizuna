@@ -1,63 +1,97 @@
 import { useEffect, useState } from 'react';
-import { DevSandbox } from './features/language-engine/components/DevSandbox';
-import { ChatPanel } from './features/chat/components/ChatPanel';
-import { ReviewSession } from './features/srs/components/ReviewSession';
-import { CommissionsPanel } from './features/commissions/components/CommissionsPanel';
-import { GachaScreen } from './features/gacha/components/GachaScreen';
-import { AbilitiesPanel } from './features/abilities/components/AbilitiesPanel';
-import { RandomBannerScreen } from './features/randomBanner/components/RandomBannerScreen';
-import { ActivityLogToggle } from './features/activityLog/components/ActivityLogToggle';
+import type { ComponentType } from 'react';
+import { SubjectSuggestion } from './features/subjects/SubjectSuggestion';
+import { Notifications } from './features/notifications/Notifications';
 import { useBoundStore } from './store/useBoundStore';
 import type { AppTab } from './store/slices/createUiSlice';
-import { COMMISSION_DEFINITIONS, todayKey } from './data/commissions';
+import { HomePage } from './features/home/HomePage';
+import { PAGES as OTHER_PAGES } from './features/shell/pages';
+import { StudySession } from './features/study/StudySession';
+import { Sidebar } from './features/shell/Sidebar';
+import { CommandPalette } from './features/shell/CommandPalette';
+import { useAppearance, useKeybinds } from './lib/keybinds/useKeybinds';
+import { useNavHistory } from './lib/navHistory';
+import { today } from './lib/today';
+import { applyNetworkSettings, ensureSubject, followSchedule } from './lib/subjectActions';
+import * as subjectDb from './lib/subjectDb';
+import * as lectureDb from './lib/lecture/db';
+import { refreshCommissions } from './lib/commissions';
+import { followEngines, warmUp } from './lib/engines';
+import { readsReplies } from './lib/voice/voices';
+import { followHearing } from './lib/voice/hearing';
+import { followVoiceLevel, stopSpeaking } from './lib/voice/player';
+import { followSetup } from './lib/models';
+import { withTestingCurrency } from './lib/testing';
+import { MissingArtDialog } from './features/shell/MissingArtDialog';
+import { startGeneration } from './lib/generation';
+import { WINDOW_DAYS } from './lib/learner/findings';
+import { SetupWizard } from './features/setup/SetupWizard';
+import { Tour } from './features/tour/Tour';
+import { RoomGuard } from './features/collection/RoomGuard';
+import { GenerationBar, StudioBar } from './features/generation/GenerationBar';
+import { tickPomodoro } from './lib/pomodoro';
+import * as studyDb from './lib/studyDb';
 import { defaultRelationshipStats } from './lib/relationship';
-import { checkForNewUnlocks } from './lib/abilityUnlocks';
-import { resolvePersona } from './lib/personaResolver';
-import { processLoraQueue } from './lib/loraQueue';
-import { withoutMissingLoras } from './lib/loraPipeline';
+import { unlockEarnedAbilities } from './lib/abilityUnlocks';
+import { processStudio } from './lib/studioQueue';
+import { processLoraTraining, statesAtStart } from './lib/loraTraining';
 import { queueMissingArt } from './lib/artQueue';
 import * as db from './lib/db';
 
 const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
-const TABS: AppTab[] = ['chat', 'review', 'commissions', 'gacha', 'random', 'abilities', 'sandbox'];
+/** Pages where the sidebar shrinks to icons. */
+const WIDE_PAGES: AppTab[] = ['study', 'chat', 'headmaster', 'gacha', 'studio', 'archive'];
 
-const STAGE_LABELS: Record<string, string> = {
-  not_started: 'queued',
-  base_image: 'base image',
-  view_profiles: 'view profiles',
-  training_set: 'training set',
-  training: 'training LoRA',
-  complete: 'complete',
-  failed: 'failed',
-};
+/** Pages with drafts or results to come back to: once opened, they stay mounted. */
+const KEPT_PAGES: AppTab[] = ['chat', 'headmaster', 'add', 'gacha', 'studio'];
+
+/** Pages that scroll inside themselves. */
+const FULL_HEIGHT_PAGES: AppTab[] = ['chat', 'headmaster'];
 
 function App() {
   const [ready, setReady] = useState(false);
+  const [kept, setKept] = useState<AppTab[]>([]);
   const [initError, setInitError] = useState<string | null>(null);
 
   const setProfile = useBoundStore((s) => s.setProfile);
   const setCompanions = useBoundStore((s) => s.setCompanions);
-  const setSrsRecords = useBoundStore((s) => s.setSrsRecords);
+  const setStudyData = useBoundStore((s) => s.setStudyData);
+  const setPomodoro = useBoundStore((s) => s.setPomodoro);
   const setActiveCompanion = useBoundStore((s) => s.setActiveCompanion);
-  const setConversation = useBoundStore((s) => s.setConversation);
-  const setCommissions = useBoundStore((s) => s.setCommissions);
-  const setVocabDictionary = useBoundStore((s) => s.setVocabDictionary);
+  const setConversations = useBoundStore((s) => s.setConversations);
+  const setAnnotations = useBoundStore((s) => s.setAnnotations);
+  const setSubjectData = useBoundStore((s) => s.setSubjectData);
   const setProceduralCharacters = useBoundStore((s) => s.setProceduralCharacters);
-  const setAllLoraPipelineStates = useBoundStore((s) => s.setAllLoraPipelineStates);
+  const setAllStudioStates = useBoundStore((s) => s.setAllStudioStates);
   const setAllCharacterArt = useBoundStore((s) => s.setAllCharacterArt);
-  const activeLoraTraining = useBoundStore((s) => s.activeLoraTraining);
-  const loraPipelineStates = useBoundStore((s) => s.loraPipelineStates);
-  const unlockAbility = useBoundStore((s) => s.unlockAbility);
-  const hasUnseenAbilityUnlock = useBoundStore((s) => s.hasUnseenAbilityUnlock);
-  const setHasUnseenAbilityUnlock = useBoundStore((s) => s.setHasUnseenAbilityUnlock);
+  const setCharacterImages = useBoundStore((s) => s.setCharacterImages);
+  const patchSettings = useBoundStore((s) => s.patchSettings);
   const activeCompanionId = useBoundStore((s) => s.activeCompanionId);
   const companions = useBoundStore((s) => s.companions);
-  const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
-  const profile = useBoundStore((s) => s.profile);
+  const session = useBoundStore((s) => s.session);
   const activeTab = useBoundStore((s) => s.activeTab);
-  const setActiveTab = useBoundStore((s) => s.setActiveTab);
+  const setupDone = useBoundStore((s) => s.settings.setupDone);
+  const ui = useBoundStore((s) => s.settings.ui);
+  const paletteOpen = useBoundStore((s) => s.paletteOpen);
+  useKeybinds();
+  useNavHistory();
+  useAppearance();
+
+  const uiLang = useBoundStore((s) => s.settings.language.ui);
+  useEffect(() => {
+    document.documentElement.lang = uiLang;
+  }, [uiLang]);
+
+  // Leaving the page where something is being read, or switching to another chat, stops it.
+  useEffect(() => useBoundStore.subscribe((state, prev) => {
+    const chatChanged =
+      state.activeCompanionId !== prev.activeCompanionId ||
+      state.activeSubjectId !== prev.activeSubjectId ||
+      state.settings.headmaster.current !== prev.settings.headmaster.current;
+    if (state.activeTab !== prev.activeTab || chatChanged) stopSpeaking();
+  }), []);
 
   useEffect(() => {
     (async () => {
@@ -78,6 +112,7 @@ function App() {
           };
           await db.saveProfile(profile);
         }
+        profile = withTestingCurrency(profile);
         setProfile(profile);
 
         // Only one companion is free at the start - the rest are earned
@@ -101,64 +136,52 @@ function App() {
         setCompanions(companions);
         setActiveCompanion(companions[0]?.instanceId ?? null);
 
-        for (const c of companions) {
-          const log = await db.loadConversation(c.instanceId);
-          setConversation(c.instanceId, log);
-        }
+        setConversations(await subjectDb.loadChats());
+        useBoundStore.getState().setObservations(await db.loadObservations(new Date(Date.now() - WINDOW_DAYS * 86_400_000)));
+        setAnnotations(await subjectDb.loadAnnotations());
 
-        const srsRecords = await db.loadSrsRecords();
-        setSrsRecords(srsRecords);
+        // First, because the settings say when a day starts.
+        const settings = await db.loadSettings();
+        patchSettings(settings);
+        await applyNetworkSettings(settings.network);
+        await followEngines(settings.engines);
+        await followHearing();
+        await followVoiceLevel();
+        await followSetup();
 
-        const vocabDictionary = await db.loadVocabDictionary();
-        setVocabDictionary(vocabDictionary);
+        const [decks, cards, reviews] = await Promise.all([studyDb.loadDecks(), studyDb.loadCards(), studyDb.loadReviews()]);
+        setStudyData({ decks, cards, reviews });
+        const [subjects, materials] = await Promise.all([subjectDb.loadSubjects(), subjectDb.loadMaterials()]);
+        setSubjectData({ subjects, materials });
+        const [lectures, turns, assignments] = await Promise.all([lectureDb.loadLectures(), lectureDb.loadTurns(), lectureDb.loadAssignments()]);
+        useBoundStore.getState().setLectureData({ lectures, turns, assignments });
+        ensureSubject();
+        followSchedule();
+        setPomodoro({ pomodoroToday: await studyDb.countFocusBlocks(today()) });
 
         const proceduralCharacters = await db.loadProceduralCharacters();
         setProceduralCharacters(proceduralCharacters);
 
-        const loraPipelineStates = await withoutMissingLoras(await db.loadAllLoraPipelineStates());
-        setAllLoraPipelineStates(loraPipelineStates);
+        setAllStudioStates(await statesAtStart(await db.loadStudioStates()));
 
         const characterArt = await db.loadAllCharacterArt();
         setAllCharacterArt(characterArt);
+        setCharacterImages(await db.loadCharacterImages());
 
-        // Seed today's commissions if this is the first launch today.
-        const today = todayKey();
-        let commissions = await db.loadCommissions(today);
-        if (commissions.length === 0) {
-          commissions = COMMISSION_DEFINITIONS.map((def) => ({
-            commissionId: def.commissionId,
-            date: today,
-            target: def.target,
-            progress: 0,
-            completed: false,
-            claimed: false,
-            rewardGems: def.rewardGems,
-          }));
-          for (const c of commissions) await db.upsertCommission(c);
-        }
-        setCommissions(commissions);
+        await refreshCommissions();
 
         // Catch any abilities that already qualify from existing save data
         // (e.g. a bond level reached before this feature existed).
-        const companionsMap = companions.reduce(
-          (acc, c) => ({ ...acc, [c.instanceId]: c }),
-          {} as Record<string, (typeof companions)[number]>,
-        );
-        const newlyUnlocked = checkForNewUnlocks(companionsMap, profile.unlockedAbilities);
-        if (newlyUnlocked.length > 0) {
-          for (const abilityId of newlyUnlocked) unlockAbility(abilityId);
-          setHasUnseenAbilityUnlock(true);
-          const profileAfterUnlock = useBoundStore.getState().profile;
-          if (profileAfterUnlock) await db.saveProfile(profileAfterUnlock);
-        }
+        unlockEarnedAbilities();
 
         setReady(true);
+        void startGeneration();
 
-        // Fire-and-forget: train any missing LoRAs in the background.
-        // Never blocks the UI - if ComfyUI/the training script isn't set
-        // up yet, individual characters just fail and get skipped (see
-        // processLoraQueue), not the app startup itself.
-        void processLoraQueue();
+        // Fire-and-forget: draw designs and training images, and train LoRAs
+        // if that's turned on. Never blocks the UI - if ComfyUI or the
+        // training script isn't set up, characters just fail and get skipped.
+        void processStudio();
+        void processLoraTraining();
 
         // Likewise for art: paint any missing chat scenes / sprites / splash
         // arts for the companions you already own. No-op if everything exists
@@ -186,154 +209,71 @@ function App() {
     }
   }, [ready, companions, activeCompanionId, setActiveCompanion]);
 
+  useEffect(() => {
+    if (KEPT_PAGES.includes(activeTab)) setKept((tabs) => (tabs.includes(activeTab) ? tabs : [...tabs, activeTab]));
+  }, [activeTab]);
+
+  // The model takes some seconds to start, so begin when a message is likely.
+  useEffect(() => {
+    if (!ready || (activeTab !== 'chat' && activeTab !== 'headmaster')) return;
+    warmUp('llm');
+    if (readsReplies()) warmUp('voice');
+  }, [ready, activeTab]);
+
+  useEffect(() => {
+    const timer = window.setInterval(tickPomodoro, 500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Also when leaving a page where switching would have been in the way.
+  useEffect(() => {
+    if (!ready) return;
+    const followClock = () => {
+      followSchedule();
+      void refreshCommissions();
+    };
+    followClock();
+    const timer = window.setInterval(followClock, 20_000);
+    return () => window.clearInterval(timer);
+  }, [ready, activeTab]);
+
   if (initError) {
     return (
-      <div style={{ padding: 40, color: '#ff6b6b' }}>
+      <div style={{ padding: 40, color: 'var(--danger)' }}>
         Failed to initialize the database: {initError}
       </div>
     );
   }
 
   if (!ready) {
-    return <div style={{ padding: 40, color: '#888' }}>Loading Kotoba no Kizuna...</div>;
+    return <div style={{ padding: 40, color: 'var(--muted)' }}>Loading Kotoba no Kizuna...</div>;
   }
 
+  const PAGES: Partial<Record<AppTab, ComponentType>> = { home: HomePage, ...OTHER_PAGES };
+  const mounted = (Object.keys(PAGES) as AppTab[]).filter((tab) => tab === activeTab || kept.includes(tab));
   return (
-    <div
-      style={{
-        height: '100%',
-        background: '#111',
-        color: '#eee',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}
-    >
-      <nav
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: 12,
-          borderBottom: '1px solid #333',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', gap: 4 }}>
-          {TABS.map((t) => (
-            <button
-              key={t}
-              onClick={() => {
-                setActiveTab(t);
-                if (t === 'abilities') setHasUnseenAbilityUnlock(false);
-              }}
-              style={{
-                position: 'relative',
-                padding: '8px 14px',
-                borderRadius: 6,
-                border: 'none',
-                background: activeTab === t ? '#007acc' : '#2a2a2a',
-                color: '#fff',
-                cursor: 'pointer',
-                textTransform: 'capitalize',
-              }}
-            >
-              {t}
-              {t === 'abilities' && hasUnseenAbilityUnlock && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 4,
-                    right: 4,
-                    width: 7,
-                    height: 7,
-                    borderRadius: '50%',
-                    background: '#ff6b6b',
-                  }}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          {activeLoraTraining && (
-            <span style={{ color: '#8ab4f8', fontSize: 12, fontStyle: 'italic' }}>
-              Training {resolvePersona(activeLoraTraining, proceduralCharacters)?.displayName ?? activeLoraTraining}
-              {loraPipelineStates[activeLoraTraining] ? ` (${STAGE_LABELS[loraPipelineStates[activeLoraTraining].stage]})` : ''}...
-            </span>
-          )}
-          <ActivityLogToggle />
-          <div style={{ display: 'flex', gap: 12, color: '#ffd166', fontSize: 14 }}>
-            <span>{profile?.gems ?? 0} gems</span>
-            <span style={{ color: '#8ab4f8' }}>{profile?.shards ?? 0} shards</span>
-          </div>
-        </div>
-      </nav>
-      <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        <div
-          style={{
-            display: activeTab === 'chat' ? 'flex' : 'none',
-            flexDirection: 'column',
-            height: '100%',
-            minHeight: 0,
-          }}
-        >
-          {Object.keys(companions).length > 1 && (
-            <div
-              style={{
-                display: 'flex',
-                gap: 6,
-                padding: '10px 16px',
-                borderBottom: '1px solid #222',
-                flexShrink: 0,
-              }}
-            >
-              {Object.values(companions).map((c) => {
-                const label = resolvePersona(c.characterId, proceduralCharacters)?.displayName ?? c.characterId;
-                return (
-                  <button
-                    key={c.instanceId}
-                    onClick={() => setActiveCompanion(c.instanceId)}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 14,
-                      border: 'none',
-                      fontSize: 12,
-                      background: activeCompanionId === c.instanceId ? '#007acc' : '#2a2a2a',
-                      color: '#fff',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+    <div className="shell">
+      {!ui.sidebarHidden && <Sidebar narrow={ui.sidebar === 'auto' ? WIDE_PAGES.includes(activeTab) : ui.sidebar === 'compact'} />}
+      <div className="shell__main">
+        {(activeTab === 'add' || activeTab === 'headmaster') && <SubjectSuggestion />}
+        {activeTab === 'study' && session && <StudySession request={session} />}
+        {mounted.map((tab) => {
+          const Page = PAGES[tab] as ComponentType;
+          return (
+            <div key={tab} className={`shell__page ${FULL_HEIGHT_PAGES.includes(tab) ? 'shell__page--full' : ''}`} hidden={tab !== activeTab}>
+              <Page />
             </div>
-          )}
-          <div style={{ flex: 1, minHeight: 0 }}>
-            {activeCompanionId && <ChatPanel instanceId={activeCompanionId} />}
-          </div>
-        </div>
-
-        <div style={{ display: activeTab === 'review' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <ReviewSession />
-        </div>
-        <div style={{ display: activeTab === 'commissions' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <CommissionsPanel />
-        </div>
-        <div style={{ display: activeTab === 'gacha' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <GachaScreen />
-        </div>
-        <div style={{ display: activeTab === 'random' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <RandomBannerScreen />
-        </div>
-        <div style={{ display: activeTab === 'abilities' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <AbilitiesPanel />
-        </div>
-        <div style={{ display: activeTab === 'sandbox' ? 'block' : 'none', height: '100%', overflow: 'auto' }}>
-          <DevSandbox />
-        </div>
+          );
+        })}
       </div>
+      {paletteOpen && <CommandPalette />}
+      <Notifications />
+      <GenerationBar />
+      <StudioBar />
+      <RoomGuard />
+      {ready && <MissingArtDialog />}
+      {!setupDone && <SetupWizard />}
+      <Tour />
     </div>
   );
 }

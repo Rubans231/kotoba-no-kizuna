@@ -1,0 +1,41 @@
+{
+  "_comment": "Copy to video.json, put your video workflow (ComfyUI > Export (API)) in ../workflows/ and name its nodes. The node ids and field names below are examples: use the ones in YOUR export. See docs/video.md. audio_node_id (a LoadAudio), end_image_node_id and keyframe_node_ids (LoadImage) are optional: leave them out if your workflow has none.",
+  "workflow_file": "video.json",
+  "prompt": {
+    "node": "6",
+    "field": "text"
+  },
+  "negative_prompt": {
+    "node": "7",
+    "field": "text"
+  },
+  "image_node_id": "10",
+  "width": {
+    "node": "20",
+    "field": "width"
+  },
+  "height": {
+    "node": "20",
+    "field": "height"
+  },
+  "frames": {
+    "node": "20",
+    "field": "length"
+  },
+  "fps": {
+    "node": "30",
+    "field": "frame_rate"
+  },
+  "seed": {
+    "node": "40",
+    "field": "noise_seed"
+  },
+  "default_fps": 24,
+  "frames_step": 8,
+  "output_node_id": "50",
+  "audio_node_id": "11",
+  "end_image_node_id": "12",
+  "keyframe_node_ids": [
+    "13"
+  ]
+}

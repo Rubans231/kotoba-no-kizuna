@@ -1,15 +1,20 @@
 import Database from '@tauri-apps/plugin-sql';
+import type { Observation } from './learner/observations';
+import { appConfigDir, join } from '@tauri-apps/api/path';
 import type {
   UserProfile,
   CompanionInstance,
-  SrsRecord,
-  ConversationLog,
   DailyCommission,
-  VocabDictionaryEntry,
 } from '../core/types/database';
 import type { ProceduralCharacterPersona } from '../core/types/proceduralCharacter';
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
-import type { LoraPipelineState } from '../core/types/loraPipeline';
+import type { CharacterImage } from '../core/types/characterImage';
+import type { StudioState } from '../core/types/studio';
+import { mergeUi } from '../core/types/ui';
+import { mergeVideo } from './video';
+import { mergeProfile } from '../core/types/profile';
+import { DEFAULT_SETTINGS } from '../core/types/settings';
+import type { AppSettings } from '../core/types/settings';
 import { defaultRelationshipStats } from '../lib/relationship';
 
 // Must match the "sqlite:kotoba.db" identifier registered with the
@@ -18,11 +23,77 @@ const DB_URL = 'sqlite:kotoba.db';
 
 let dbPromise: Promise<Database> | null = null;
 
-function getDb(): Promise<Database> {
+export function getDb(): Promise<Database> {
   if (!dbPromise) {
     dbPromise = Database.load(DB_URL);
   }
   return dbPromise;
+}
+
+/**
+ * Backs the database up next to itself, then empties it. The tables stay, so
+ * this works while it is open; reload the page afterwards. The result is the
+ * same as scripts/reset-dev-db.sh.
+ */
+export async function resetDatabase(): Promise<void> {
+  const db = await getDb();
+  const [{ stamp }] = await db.select<{ stamp: string }[]>(
+    "SELECT strftime('%Y%m%d-%H%M%S', 'now', 'localtime') AS stamp",
+  );
+  await db.execute('VACUUM INTO ?', [await join(await appConfigDir(), `kotoba.db.backup-${stamp}`)]);
+
+  const tables = await db.select<{ name: string }[]>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_sqlx_migrations'",
+  );
+  // One statement list, so that it happens in full or not at all.
+  const deletes = tables.map(({ name }) => `DELETE FROM "${name}";`).join(' ');
+  await db.execute(`BEGIN; ${deletes} COMMIT;`);
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export async function loadSettings(): Promise<AppSettings> {
+  const db = await getDb();
+  const rows = await db.select<{ key: string; value: string }[]>('SELECT key, value FROM app_settings', []);
+  const saved = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)])) as Partial<AppSettings>;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    // Options added in a later version are missing from what was saved.
+    study: { ...DEFAULT_SETTINGS.study, ...saved.study },
+    pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...saved.pomodoro },
+    network: { ...DEFAULT_SETTINGS.network, ...saved.network },
+    chatView: { ...DEFAULT_SETTINGS.chatView, ...saved.chatView },
+    engines: {
+      ...DEFAULT_SETTINGS.engines,
+      ...saved.engines,
+      idleMinutes: { ...DEFAULT_SETTINGS.engines.idleMinutes, ...saved.engines?.idleMinutes },
+    },
+    voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
+    language: { ...DEFAULT_SETTINGS.language, ...saved.language },
+    video: mergeVideo(saved.video),
+    ui: mergeUi(saved.ui),
+    profile: mergeProfile(saved.profile),
+    headmaster: { ...DEFAULT_SETTINGS.headmaster, ...saved.headmaster },
+    summon: { ...DEFAULT_SETTINGS.summon, ...saved.summon },
+    collection: {
+      ...DEFAULT_SETTINGS.collection,
+      ...saved.collection,
+      chats: { ...DEFAULT_SETTINGS.collection.chats, ...saved.collection?.chats },
+    },
+  };
+}
+
+export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
+  const db = await getDb();
+  for (const [key, value] of Object.entries(patch)) {
+    await db.execute(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [key, JSON.stringify(value)],
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -138,70 +209,73 @@ export async function deleteCompanion(instanceId: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// SRS registry
-// ---------------------------------------------------------------------------
-
-export async function loadSrsRecords(): Promise<SrsRecord[]> {
-  const db = await getDb();
-  const rows = await db.select<any[]>('SELECT * FROM srs_registry', []);
-  return rows.map((r) => ({
-    itemId: r.item_id,
-    itemType: r.item_type,
-    easeFactor: r.ease_factor,
-    intervalDays: r.interval_days,
-    repetitions: r.repetitions,
-    nextReviewTime: r.next_review_time,
-    lastReviewTime: r.last_review_time,
-  }));
-}
-
-export async function upsertSrsRecord(r: SrsRecord): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    `INSERT INTO srs_registry (item_id, item_type, ease_factor, interval_days, repetitions, next_review_time, last_review_time)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(item_id) DO UPDATE SET
-       ease_factor = excluded.ease_factor,
-       interval_days = excluded.interval_days,
-       repetitions = excluded.repetitions,
-       next_review_time = excluded.next_review_time,
-       last_review_time = excluded.last_review_time`,
-    [r.itemId, r.itemType, r.easeFactor, r.intervalDays, r.repetitions, r.nextReviewTime, r.lastReviewTime],
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Conversation logs
-// ---------------------------------------------------------------------------
-
-export async function loadConversation(instanceId: string): Promise<ConversationLog[]> {
-  const db = await getDb();
-  const rows = await db.select<any[]>(
-    'SELECT * FROM conversation_logs WHERE instance_id = ? ORDER BY timestamp ASC',
-    [instanceId],
-  );
-  return rows.map((r) => ({
-    messageId: r.message_id,
-    instanceId: r.instance_id,
-    sender: r.sender,
-    rawText: r.raw_text,
-    japaneseTokens: r.japanese_tokens ?? undefined,
-    timestamp: r.timestamp,
-  }));
-}
-
-export async function appendConversationLog(log: ConversationLog): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    `INSERT INTO conversation_logs (message_id, instance_id, sender, raw_text, japanese_tokens)
-     VALUES (?, ?, ?, ?, ?)`,
-    [log.messageId, log.instanceId, log.sender, log.rawText, log.japaneseTokens ?? null],
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Daily commissions
 // ---------------------------------------------------------------------------
+
+/** What was seen about the player since `since` (src/lib/learner/observations.ts). */
+export async function loadObservations(since: Date): Promise<Observation[]> {
+  const db = await getDb();
+  const rows = await db.select<{ id: string; at: string; subject_id: string; character_id: string; kind: Observation['kind']; value: Observation['value']; context: string }[]>(
+    'SELECT * FROM learning_observations WHERE at >= ? ORDER BY at',
+    [since.toISOString()],
+  );
+  return rows.map((r) => ({ id: r.id, at: r.at, subjectId: r.subject_id, characterId: r.character_id, kind: r.kind, value: r.value, context: JSON.parse(r.context) }));
+}
+
+export async function insertObservation(o: Observation): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    'INSERT INTO learning_observations (id, at, subject_id, character_id, kind, value, context) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [o.id, o.at, o.subjectId, o.characterId, o.kind, o.value, JSON.stringify(o.context)],
+  );
+}
+
+/** Everything the background generation made, by key (src/lib/generation/). */
+export async function loadGeneratedAssets(): Promise<Record<string, string>> {
+  const db = await getDb();
+  const rows = await db.select<{ key: string; value: string }[]>('SELECT key, value FROM generated_assets', []);
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+}
+
+export async function saveGeneratedAsset(key: string, value: string): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `INSERT INTO generated_assets (key, value, created_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, created_at = excluded.created_at`,
+    [key, value, new Date().toISOString()],
+  );
+}
+
+/** One generated asset, by its exact key. */
+export async function deleteGeneratedAsset(key: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM generated_assets WHERE key = ?', [key]);
+}
+
+export async function deleteGeneratedAssets(keyPrefix: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM generated_assets WHERE key LIKE ?', [`${keyPrefix}%`]);
+}
+
+/** Shop purchases in these periods, by "period/itemId" (src/lib/shop.ts). */
+export async function loadShopPurchases(periods: string[]): Promise<Record<string, number>> {
+  if (periods.length === 0) return {};
+  const db = await getDb();
+  const rows = await db.select<{ period: string; item_id: string; count: number }[]>(
+    `SELECT period, item_id, count FROM shop_purchases WHERE period IN (${periods.map(() => '?').join(', ')})`,
+    periods,
+  );
+  return Object.fromEntries(rows.map((r) => [`${r.period}/${r.item_id}`, r.count]));
+}
+
+export async function recordShopPurchase(period: string, itemId: string): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `INSERT INTO shop_purchases (period, item_id, count) VALUES (?, ?, 1)
+     ON CONFLICT(period, item_id) DO UPDATE SET count = count + 1`,
+    [period, itemId],
+  );
+}
 
 export async function loadCommissions(date: string): Promise<DailyCommission[]> {
   const db = await getDb();
@@ -235,69 +309,6 @@ export async function upsertCommission(c: DailyCommission): Promise<void> {
       c.claimed ? 1 : 0,
       c.rewardGems,
     ],
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Vocab dictionary - lets review cards show full teaching detail (reading,
-// meaning, nuance, mnemonic, related words), not just the bare word.
-// ---------------------------------------------------------------------------
-
-export async function loadVocabDictionary(): Promise<VocabDictionaryEntry[]> {
-  const db = await getDb();
-  const rows = await db.select<any[]>('SELECT * FROM vocab_dictionary', []);
-  return rows.map((r) => ({
-    word: r.word,
-    reading: r.reading,
-    meaning: r.meaning,
-    nuance: r.nuance,
-    mnemonic: r.mnemonic,
-    relatedWords: JSON.parse(r.related_words || '[]'),
-    taughtByCharacterId: r.taught_by_character_id,
-    firstTaughtAt: r.first_taught_at,
-  }));
-}
-
-/**
- * Inserts a new vocab entry, or - if the word is already known - only fills
- * in fields that were previously blank (e.g. a 3-star companion taught the
- * bare word first, then a 5-star companion later adds nuance/mnemonic for
- * the same word). Never overwrites existing non-empty teaching detail with
- * blanker data from a lower-rarity companion.
- */
-export async function upsertVocabDictionaryEntry(entry: VocabDictionaryEntry): Promise<void> {
-  const db = await getDb();
-  const existingRows = await db.select<any[]>(
-    'SELECT * FROM vocab_dictionary WHERE word = ?',
-    [entry.word],
-  );
-
-  if (existingRows.length === 0) {
-    await db.execute(
-      `INSERT INTO vocab_dictionary (word, reading, meaning, nuance, mnemonic, related_words, taught_by_character_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        entry.word,
-        entry.reading,
-        entry.meaning,
-        entry.nuance,
-        entry.mnemonic,
-        JSON.stringify(entry.relatedWords),
-        entry.taughtByCharacterId,
-      ],
-    );
-    return;
-  }
-
-  const existing = existingRows[0];
-  const mergedNuance = existing.nuance ? existing.nuance : entry.nuance;
-  const mergedMnemonic = existing.mnemonic ? existing.mnemonic : entry.mnemonic;
-  const existingRelated: string[] = JSON.parse(existing.related_words || '[]');
-  const mergedRelated = existingRelated.length > 0 ? existingRelated : entry.relatedWords;
-
-  await db.execute(
-    `UPDATE vocab_dictionary SET nuance = ?, mnemonic = ?, related_words = ? WHERE word = ?`,
-    [mergedNuance, mergedMnemonic, JSON.stringify(mergedRelated), entry.word],
   );
 }
 
@@ -362,11 +373,6 @@ export async function saveProceduralCharacter(p: ProceduralCharacterPersona): Pr
   );
 }
 
-export async function deleteProceduralCharacter(characterId: string): Promise<void> {
-  const db = await getDb();
-  await db.execute('DELETE FROM procedural_characters WHERE character_id = ?', [characterId]);
-}
-
 // ---------------------------------------------------------------------------
 // Character art (generated images)
 // ---------------------------------------------------------------------------
@@ -428,37 +434,42 @@ export async function upsertCharacterArt(art: CharacterArt): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// LoRA training pipeline state
+// Character images (the archive)
 // ---------------------------------------------------------------------------
 
-export async function loadLoraPipelineState(characterId: string): Promise<LoraPipelineState | null> {
+export async function loadCharacterImages(): Promise<CharacterImage[]> {
   const db = await getDb();
-  const rows = await db.select<any[]>(
-    'SELECT * FROM character_lora_pipeline WHERE character_id = ?',
-    [characterId],
-  );
-  if (!rows.length) return null;
-  const r = rows[0];
-  return {
+  const rows = await db.select<any[]>('SELECT * FROM character_images ORDER BY created_at, rowid', []);
+  return rows.map((r) => ({
+    path: r.path,
     characterId: r.character_id,
-    stage: r.stage,
-    triggerWord: r.trigger_word,
-    baseImagePath: r.base_image_path,
-    viewProfilePaths: JSON.parse(r.view_profile_paths || '[]'),
-    trainingSetPaths: JSON.parse(r.training_set_paths || '[]'),
-    loraPath: r.lora_path,
-    errorMessage: r.error_message,
-    updatedAt: r.updated_at,
-  };
+    kind: r.kind,
+    prompt: r.prompt,
+    createdAt: r.created_at,
+  }));
 }
 
-export async function loadAllLoraPipelineStates(): Promise<LoraPipelineState[]> {
+export async function insertCharacterImage(image: CharacterImage): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    'INSERT OR IGNORE INTO character_images (path, character_id, kind, prompt, created_at) VALUES (?, ?, ?, ?, ?)',
+    [image.path, image.characterId, image.kind, image.prompt, image.createdAt],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Studio state (design, training images, LoRA)
+// ---------------------------------------------------------------------------
+
+export async function loadStudioStates(): Promise<StudioState[]> {
   const db = await getDb();
   const rows = await db.select<any[]>('SELECT * FROM character_lora_pipeline', []);
   return rows.map((r) => ({
     characterId: r.character_id,
     stage: r.stage,
     triggerWord: r.trigger_word,
+    designPrompt: r.design_prompt,
+    designTags: r.design_tags,
     baseImagePath: r.base_image_path,
     viewProfilePaths: JSON.parse(r.view_profile_paths || '[]'),
     trainingSetPaths: JSON.parse(r.training_set_paths || '[]'),
@@ -468,15 +479,17 @@ export async function loadAllLoraPipelineStates(): Promise<LoraPipelineState[]> 
   }));
 }
 
-export async function upsertLoraPipelineState(state: LoraPipelineState): Promise<void> {
+export async function upsertStudioState(state: StudioState): Promise<void> {
   const db = await getDb();
   await db.execute(
     `INSERT INTO character_lora_pipeline
-       (character_id, stage, trigger_word, base_image_path, view_profile_paths, training_set_paths, lora_path, error_message, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       (character_id, stage, trigger_word, design_prompt, design_tags, base_image_path, view_profile_paths, training_set_paths, lora_path, error_message, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
      ON CONFLICT(character_id) DO UPDATE SET
        stage = excluded.stage,
        trigger_word = excluded.trigger_word,
+       design_prompt = excluded.design_prompt,
+       design_tags = excluded.design_tags,
        base_image_path = excluded.base_image_path,
        view_profile_paths = excluded.view_profile_paths,
        training_set_paths = excluded.training_set_paths,
@@ -487,6 +500,8 @@ export async function upsertLoraPipelineState(state: LoraPipelineState): Promise
       state.characterId,
       state.stage,
       state.triggerWord,
+      state.designPrompt,
+      state.designTags,
       state.baseImagePath,
       JSON.stringify(state.viewProfilePaths),
       JSON.stringify(state.trainingSetPaths),

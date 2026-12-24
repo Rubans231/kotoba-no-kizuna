@@ -1,0 +1,25 @@
+# Install-time defences against compromised packages. pnpm 12 fails on
+# unknown keys here, so a typo can't silently turn one off.
+
+# No dependency may run a script when it is installed. fsevents (macOS
+# only, optional) is the one that has one, and works without it.
+allowBuilds:
+  fsevents: false
+strictDepBuilds: true
+
+# A new version must have been on the registry for a week before it can be
+# installed: most malicious releases are found and removed within days.
+minimumReleaseAge: 10080
+
+# Refuse a version published with weaker provenance than the ones before
+# it, which is how hijacked maintainer accounts usually show.
+trustPolicy: no-downgrade
+
+# Dependencies come from the registry only, not from git or tarball URLs.
+blockExoticSubdeps: true
+
+# Re-check every lockfile entry against these rules on each install.
+trustLockfile: false
+
+# Use exactly the pnpm in package.json, never download another.
+pmOnFail: error

@@ -1,0 +1,113 @@
+import { DEFAULT_COLLECTION } from '../../lib/collection';
+import type { CollectionState } from '../../lib/collection';
+import type { BoardState } from '../../lib/board';
+import { DEFAULT_POMODORO, DEFAULT_STUDY_OPTIONS } from './study';
+import type { PomodoroOptions, StudyOptions } from './study';
+import type { EngineSettings } from './engine';
+import type { VoiceSettings } from './voice';
+import { DEFAULT_UI } from './ui';
+import type { UiSettings } from './ui';
+import { DEFAULT_PROFILE } from './profile';
+import type { ProfileSettings } from './profile';
+import { DEFAULT_VIDEO } from '../../lib/video';
+import type { VideoSettings } from '../../lib/video';
+import type { SubjectChoice } from '../../lib/schedule';
+
+/** What may leave this computer. Nothing, unless `enabled`. */
+export interface NetworkSettings {
+  enabled: boolean;
+  web: boolean;
+  youtube: boolean;
+  /** The player's own SearXNG server; empty searches with DuckDuckGo. */
+  searxngUrl: string;
+}
+
+/** Reading aids in the chat, for languages. */
+export interface ChatViewSettings {
+  /** Colour words by kind, and show their meaning on hover. */
+  words: boolean;
+  furigana: boolean;
+  /** Whether the chat has a switch for each. Without one, it is off. */
+  wordsSwitch: boolean;
+  furiganaSwitch: boolean;
+}
+
+export interface AppSettings {
+  /** Experimental: train a LoRA per generated companion and draw her with it instead of her reference images. */
+  loraEnabled: boolean;
+  /** Approve designs and image sets without asking, and fix nothing by hand. Off unless the player turned it on. */
+  autoStudio: boolean;
+  /** Set by the pause button; survives a restart. */
+  loraPaused: boolean;
+  /** For every deck that doesn't set its own. */
+  study: StudyOptions;
+  pomodoro: PomodoroOptions;
+  /** The hour at which a new study day starts. */
+  dayStartHour: number;
+  /** Whether one missed day a week keeps the streak. */
+  restDay: boolean;
+  /** New cards allowed on top of the limit, on one day only. */
+  extraNew: { day: string; decks: Record<string, number> };
+  /** The last subject the player picked by hand. */
+  subjectChoice: SubjectChoice | null;
+  network: NetworkSettings;
+  chatView: ChatViewSettings;
+  engines: EngineSettings;
+  voice: VoiceSettings;
+  /** Tell the player what happened elsewhere, in the corner. Errors always show. */
+  notifications: boolean;
+  /** A popup in the chat, or a page in the sidebar. */
+  commissionsIn: 'chat' | 'page';
+  /** Look, layout and keys. */
+  ui: UiSettings;
+  /** The profile page and the cosmetics bought for it. */
+  profile: ProfileSettings;
+  /** The headmaster's chats: the one open, and the names the player gave (src/lib/headmasterChats.ts). */
+  headmaster: { current: string; names: Record<string, string> };
+  /** Copies, skills, auto-sell and the chats of each companion (src/lib/collection.ts). */
+  collection: CollectionState;
+  /** The Standard Summon's board and the seasonal banner's pity, kept between visits. */
+  summon: { board: BoardState | null; seasonalPity: number };
+  /** Cutscene videos of characters (src/lib/video.ts). */
+  video: VideoSettings;
+  /** The first-run tour was seen (or skipped); it can still be started from Settings or the palette. */
+  tourDone: boolean;
+  /** The language of the interface and the one the model writes to the player in (codes of src/lib/i18n/languages.ts). */
+  language: { ui: string; model: string };
+  /** Whether the first-run setup was done or skipped. */
+  setupDone: boolean;
+  /** The player stopped the background generation; it waits until they start it again. */
+  generationPaused: boolean;
+  /** Fix known problems (a missing model, say) by itself, downloading what is needed. Off until the player ticks it (src/lib/recover.ts). */
+  autoFix: boolean;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  loraEnabled: false,
+  autoStudio: false,
+  loraPaused: false,
+  study: DEFAULT_STUDY_OPTIONS,
+  pomodoro: DEFAULT_POMODORO,
+  dayStartHour: 4,
+  restDay: true,
+  extraNew: { day: '', decks: {} },
+  subjectChoice: null,
+  network: { enabled: false, web: true, youtube: true, searxngUrl: '' },
+  chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
+  // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
+  engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5, hearing: 5 }, models: {}, modelFolders: [], context: null },
+  voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, voices: {}, inputLanguage: '', headphones: false },
+  notifications: true,
+  commissionsIn: 'chat',
+  ui: DEFAULT_UI,
+  profile: DEFAULT_PROFILE,
+  headmaster: { current: 'headmaster', names: {} },
+  summon: { board: null, seasonalPity: 0 },
+  collection: DEFAULT_COLLECTION,
+  video: DEFAULT_VIDEO,
+  tourDone: false,
+  language: { ui: 'en', model: 'en' },
+  setupDone: false,
+  generationPaused: false,
+  autoFix: false,
+};

@@ -1,0 +1,56 @@
+.collection__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.collection__count--full { color: var(--danger, #ff6b6b); }
+.collection__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.ccard { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 2px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.ccard--picked { border-color: var(--accent); }
+.ccard__art { aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: var(--surface-sunken); display: grid; place-items: center; }
+.ccard__art img { width: 100%; height: 100%; object-fit: contain; }
+.ccard__pick { position: absolute; top: 14px; left: 14px; width: 20px; height: 20px; }
+.ccard__copies { position: absolute; top: 14px; right: 14px; padding: 2px 8px; border-radius: 99px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 12px; }
+.ccard__meta { display: flex; justify-content: space-between; font-size: 12px; }
+.ccard__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.sell__rows { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; max-height: 52vh; overflow-y: auto; }
+.sell__row { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.sell__row > .row { grid-column: 1 / -1; }
+
+.skills { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.skill { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.skill--bought { border-color: #4a7a5c; background: rgba(74, 122, 92, 0.15); }
+.skill--locked { opacity: 0.5; }
+.skill small { grid-column: 1; }
+.skill__tier { margin-left: 14px; }
+
+.chatbar { display: flex; gap: 6px; align-items: center; }
+
+/* The sale, in widescreen. */
+.scene { position: fixed; inset: 0; z-index: 400; background: #000; display: flex; flex-direction: column; cursor: pointer; animation: scene-in 0.4s ease; }
+@keyframes scene-in { from { opacity: 0; } }
+.scene__bar { flex: 0 0 14vh; background: #000; z-index: 2; }
+.scene__stage { position: relative; flex: 1; overflow: hidden; background: linear-gradient(#1b1f3a, #3a2a2f 70%, #14121a); }
+.scene__street { position: absolute; inset: auto 0 0; height: 28%; background: #0d0c12; border-top: 2px solid #2a2733; }
+.scene__shady { position: absolute; bottom: 24%; right: 12%; width: 120px; height: 62%; opacity: 0; transform: translateX(40px); transition: opacity 1s, transform 1.4s, right 3s ease-in; }
+.scene__stage--0 .scene__shady, .scene__stage--1 .scene__shady, .scene__stage--2 .scene__shady { opacity: 1; transform: none; }
+.scene__stage--3 .scene__shady, .scene__stage--4 .scene__shady, .scene__stage--5 .scene__shady { opacity: 1; right: -30%; }
+.scene__hat { width: 150%; height: 8%; margin-left: -25%; background: #07060a; border-radius: 50%; }
+.scene__coat { width: 100%; height: 88%; background: linear-gradient(#0b0a10, #17151f); border-radius: 40% 40% 6% 6%; }
+.scene__eyes { position: absolute; top: 14%; left: 30%; width: 40%; height: 4%; background: radial-gradient(circle at 25% 50%, #ffd36b 6px, transparent 7px), radial-gradient(circle at 75% 50%, #ffd36b 6px, transparent 7px); }
+.scene__row { position: absolute; inset: auto 0 22% 0; height: 72%; display: flex; justify-content: center; align-items: flex-end; gap: 2vw; padding: 0 20%; }
+.scene__girl { position: relative; height: 100%; max-width: 24%; transition: transform 3.4s ease-in-out, opacity 3s, filter 1s; }
+.scene__girl img { height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+.scene__shape { height: 100%; aspect-ratio: 1 / 2; display: grid; place-items: center; font-size: 44px; background: rgba(255, 255, 255, 0.12); border-radius: 40px; }
+.scene__stage--2 .scene__girl { filter: brightness(0.7); }
+.scene__stage--3 .scene__girl { transform: translateX(calc(32vw + var(--i) * 6vw)) scale(0.78); filter: brightness(0.6); }
+.scene__stage--4 .scene__girl { transform: translateX(calc(32vw + var(--i) * 6vw)) scale(0.78); filter: brightness(0.7) saturate(0.7); }
+.scene__stage--5 .scene__girl { transform: translateX(calc(70vw + var(--i) * 6vw)) scale(0.6); opacity: 0; }
+.scene__girl--looks-back img { transform: scaleX(-1); animation: scene-sigh 3s ease-in-out; }
+@keyframes scene-sigh { 40% { transform: scaleX(-1) translateY(4px); } }
+.scene__tear { position: absolute; top: 18%; left: 42%; animation: scene-tear 2.4s ease-in 0.8s both; }
+@keyframes scene-tear { from { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } to { opacity: 0; transform: translateY(60px); } }
+.scene__shards { position: absolute; top: 8%; left: 50%; transform: translateX(-50%); color: var(--gold, #ffd36b); font-size: 26px; font-weight: 700; text-shadow: 0 2px 12px #000; animation: scene-in 0.8s ease; }
+.scene__caption { position: absolute; bottom: calc(14vh + 14px); left: 0; right: 0; z-index: 3; margin: 0; text-align: center; color: #eee; font-size: 20px; text-shadow: 0 2px 8px #000; animation: scene-in 0.8s ease; }
+.scene__skip { position: absolute; bottom: 4vh; right: 20px; z-index: 3; color: #888; }
+
+/* The farewell in 3D: the street is the canvas; the bars, caption and shards stay on top. */
+.scene__stage--3d { background: #07080f; }
+.scene__stage--3d .scene__shards { z-index: 2; color: #c8e0ff; text-shadow: 0 0 16px rgba(138, 180, 248, 0.8), 0 2px 8px #000; }

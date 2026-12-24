@@ -43,6 +43,19 @@ const MODEL_FILES: [&str; 4] = [
     "prompt_encoder_mask_decoder.onnx_data",
 ];
 
+/// Where the weights come from (the same as scripts/download-sam2.sh): SAM 2.1
+/// hiera-large, Apache-2.0, the ONNX export by onnx-community, at a fixed revision.
+pub const DOWNLOAD_BASE: &str =
+    "https://huggingface.co/onnx-community/sam2.1-hiera-large-ONNX/resolve/f77aa0cb60f91ab60413af243026a393424ab069/onnx";
+
+/// Each file, with its SHA-256.
+pub const DOWNLOADS: [(&str, &str); 4] = [
+    (ENCODER_FILE, "fd03090acb1ffff8e2dd8925602a67cb6523904417fceddb9811c67b487d2c37"),
+    ("vision_encoder_fp16.onnx_data", "582e72fd400e4012cedeb9109b0e7cbe61100bd7b1fe2dcf35a42ff6381fd472"),
+    (DECODER_FILE, "a21b3b09f6e5f5838d630d92a150914ca58f8f58b603b8f53fc32b03da982203"),
+    ("prompt_encoder_mask_decoder.onnx_data", "bfdcd4f7ee04298a82fe1aaf1bd7b8edf544d36901e1a886f01892fb915bd63c"),
+];
+
 /// `SAM2_MODEL_DIR` if set, else `<app_data_dir>/models/sam2`.
 pub fn model_dir(app_data_dir: &Path) -> PathBuf {
     std::env::var_os("SAM2_MODEL_DIR")
@@ -56,7 +69,7 @@ pub fn check_model(dir: &Path) -> Result<(), String> {
     match MODEL_FILES.iter().find(|f| !dir.join(f).is_file()) {
         None => Ok(()),
         Some(missing) => Err(format!(
-            "SAM2 model not installed ({missing} not found in {}) - run ./scripts/download-sam2.sh",
+            "SAM2 model not installed ({missing} not found in {}) - download it from the app, or run ./scripts/download-sam2.sh",
             dir.display()
         )),
     }
@@ -353,5 +366,6 @@ mod tests {
     fn missing_model_says_how_to_install_it() {
         let err = check_model(Path::new("/nonexistent")).unwrap_err();
         assert!(err.contains("download-sam2.sh"), "{err}");
+        assert!(err.starts_with("SAM2 model not installed"), "the frontend offers the download on this: {err}");
     }
 }

@@ -1,0 +1,92 @@
+import { useState } from 'react';
+import { useBoundStore } from '../../store/useBoundStore';
+import { COLLECTION_LIMIT, copiesOf, skillPoints } from '../../lib/collection';
+import { ownedCount, quote, setAutoSell } from '../../lib/collectionActions';
+import { usePersona } from '../../lib/personaResolver';
+import { useCompanionArt } from '../../lib/useCompanionArt';
+import { SellDialog } from './SellDialog';
+import { SkillTree } from './SkillTree';
+import './collection.css';
+
+function Card({ characterId, picked, onPick, onSkills }: { characterId: string; picked: boolean; onPick: () => void; onSkills: () => void }) {
+  const persona = usePersona(characterId);
+  const { sprite, avatar } = useCompanionArt(characterId);
+  const collection = useBoundStore((s) => s.settings.collection);
+  const copies = copiesOf(collection, characterId);
+  const auto = collection.autoSell.includes(characterId);
+  const points = skillPoints(collection, characterId);
+  if (!persona) return null;
+  const image = avatar ?? sprite;
+  return (
+    <div className={`ccard ${picked ? 'ccard--picked' : ''}`}>
+      <input className="ccard__pick" type="checkbox" checked={picked} onChange={onPick} aria-label={`Select ${persona.displayName}`} />
+      {copies > 1 && <span className="ccard__copies">x{copies}</span>}
+      <div className="ccard__art">{image ? <img src={image} alt="" draggable={false} /> : <span>{persona.displayName.slice(0, 1)}</span>}</div>
+      <div className="ccard__meta">
+        <strong>{persona.displayName}</strong>
+        <span>{'★'.repeat(persona.rarity)}</span>
+      </div>
+      <div className="ccard__meta muted">
+        <span>Sells for {quote(characterId, 1)}</span>
+        <span>{points > 0 ? `${points} skill point${points === 1 ? '' : 's'}` : ''}</span>
+      </div>
+      <div className="ccard__actions">
+        <button className="btn btn--small" onClick={onSkills}>
+          Skills
+        </button>
+      </div>
+      <label className="row" style={{ cursor: 'pointer', fontSize: 12 }} title="Whenever she is pulled again she is sold at once for shards">
+        <input type="checkbox" checked={auto} onChange={(e) => setAutoSell(characterId, e.target.checked)} />
+        Sell automatically when pulled
+      </label>
+    </div>
+  );
+}
+
+/** Everyone the player has: sell, auto-sell, and spend skill points from copies. */
+export function CollectionPage() {
+  const companions = useBoundStore((s) => s.companions);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [selling, setSelling] = useState<string[] | null>(null);
+  const [skills, setSkills] = useState<string | null>(null);
+  const ids = [...new Set(Object.values(companions).map((c) => c.characterId))];
+  const count = ownedCount();
+  const toggle = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((p) => p !== id) : [...now, id]));
+
+  return (
+    <div className="collection">
+      <div className="collection__head">
+        <h2 style={{ margin: 0 }}>Collection</h2>
+        <span className={count >= COLLECTION_LIMIT ? 'collection__count--full' : 'muted'}>
+          {count} / {COLLECTION_LIMIT} characters
+        </span>
+        <span className="row">
+          <button className="btn btn--small" onClick={() => setPicked(picked.length === ids.length ? [] : ids)}>
+            {picked.length === ids.length && ids.length > 0 ? 'Select none' : 'Select all'}
+          </button>
+          <button className="btn btn--small btn--danger" disabled={picked.length === 0} onClick={() => setSelling(picked)}>
+            Sell selected ({picked.length})
+          </button>
+        </span>
+      </div>
+      <p className="muted" style={{ marginBottom: 12 }}>
+        Pulling someone you already have gives a copy: a skill point for her, and a spare to sell. Selling pays shards, more for each spare copy.
+      </p>
+      <div className="collection__grid">
+        {ids.map((id) => (
+          <Card key={id} characterId={id} picked={picked.includes(id)} onPick={() => toggle(id)} onSkills={() => setSkills(id)} />
+        ))}
+      </div>
+      {selling && (
+        <SellDialog
+          characterIds={selling}
+          onClose={() => {
+            setSelling(null);
+            setPicked([]);
+          }}
+        />
+      )}
+      {skills && <SkillTree characterId={skills} onClose={() => setSkills(null)} />}
+    </div>
+  );
+}

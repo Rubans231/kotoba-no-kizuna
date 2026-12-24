@@ -24,12 +24,9 @@ export const COMMISSION_DEFINITIONS: CommissionDefinition[] = [
   {
     commissionId: 'daily_review',
     title: 'Keep it fresh',
-    description: 'Complete 10 SRS reviews today.',
+    description: 'Review 10 cards today.',
     target: 10,
     rewardGems: 30,
   },
 ];
 
-export function todayKey(): string {
-  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-}

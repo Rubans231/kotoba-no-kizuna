@@ -1,3 +1,4 @@
+use crate::engines::{self, Engine, Urgency};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -29,10 +30,15 @@ pub struct WorkflowConfig {
     pub ipadapter_image_node_ids: Vec<String>,
     /// Node ID (a LoadImage) that should receive the I2I source image, if this is an I2I workflow.
     pub input_image_node_id: Option<String>,
+    /// Node ID (a LoadImageMask reading the red channel) that should receive the area to redraw, if this is an inpaint workflow.
+    pub mask_image_node_id: Option<String>,
     /// Node ID (an `easy int`) that feeds the latent image width. Only
     /// needed for workflows that should support a caller-chosen output size
     /// (banners/splash art are not the default 896x1152 portrait).
     pub width_node_id: Option<String>,
+    /// Node ID (Input Parameters) whose `denoise` says how much of the image
+    /// is redrawn; only for workflows that let the caller choose it.
+    pub denoise_node_id: Option<String>,
     /// Node ID (an `easy int`) that feeds the latent image height.
     pub height_node_id: Option<String>,
     /// Node ID (the LoraManager loader) whose `loras` list the app replaces
@@ -40,6 +46,10 @@ pub struct WorkflowConfig {
     /// trained character LoRA when one is requested. The node ignores its
     /// `text` widget at queue time (see patch_lora_list).
     pub lora_tag_node_id: Option<String>,
+    /// The output node's field for the file name: `filename` for Image Saver,
+    /// `filename_prefix` for ComfyUI's own SaveImage, which takes the folder too.
+    #[serde(default)]
+    pub output_filename_field: Option<String>,
     /// Node ID (a Save-Image-style node) whose output we should fetch. Only
     /// used to detect job completion via /history - the actual filename
     /// used to *locate* the file comes from output_filename_node_id, since
@@ -74,7 +84,18 @@ pub fn comfyui_base_dir() -> PathBuf {
     BUNDLED_DIR.get().cloned().unwrap_or_else(|| PathBuf::from("comfyui"))
 }
 
+/// Where the app installs ComfyUI itself (engines::install).
+static APP_COMFYUI: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn set_app_comfyui(root: &Path) {
+    let _ = APP_COMFYUI.set(root.to_path_buf());
+}
+
+/// The app's own ComfyUI once installed, else where the setup script puts one.
 pub fn default_comfyui_root() -> PathBuf {
+    if let Some(root) = APP_COMFYUI.get().filter(|root| root.join("main.py").exists()) {
+        return root.clone();
+    }
     if let Ok(home) = std::env::var("HOME") {
         return PathBuf::from(home).join("comfy").join("ComfyUI");
     }
@@ -114,7 +135,7 @@ fn load_workflow(config: &WorkflowConfig) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| format!("Invalid JSON in {}: {e}", path.display()))
 }
 
-fn base_url() -> String {
+pub fn base_url() -> String {
     std::env::var("COMFYUI_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8188".to_string())
 }
 
@@ -154,9 +175,12 @@ async fn upload_image(client: &reqwest::Client, local_path: &str) -> Result<Stri
         .file_name()
         .map(|f| f.to_string_lossy().to_string())
         .unwrap_or_else(|| format!("{}.png", Uuid::new_v4()));
+    upload_image_bytes(client, bytes, filename).await
+}
 
+async fn upload_image_bytes(client: &reqwest::Client, bytes: Vec<u8>, filename: String) -> Result<String, String> {
     let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name(filename.clone())
+        .file_name(filename)
         .mime_str("image/png")
         .map_err(|e| e.to_string())?;
     let form = reqwest::multipart::Form::new().part("image", part);
@@ -250,6 +274,30 @@ fn patch_lora_list(workflow: &mut Value, node_id: &str, lora: Option<(&str, f32)
             inputs["loras"] = json!({ "__value__": [] });
             inputs["text"] = Value::String(String::new());
         }
+    }
+}
+
+/// Removes the LoadImage nodes `unused` and everything that depends on them,
+/// except the node that joins the references (KotobaCombineReferences): its
+/// inputs are optional, so only the link is dropped.
+fn remove_unused_references(workflow: &mut Value, unused: &[String]) {
+    let Some(nodes) = workflow.as_object_mut() else { return };
+    let mut removed: Vec<String> = unused.to_vec();
+    let mut next = 0;
+    while next < removed.len() {
+        let source = removed[next].clone();
+        nodes.shift_remove(&source);
+        for (id, node) in nodes.iter_mut() {
+            let joins = node["class_type"] == "KotobaCombineReferences";
+            let Some(inputs) = node["inputs"].as_object_mut() else { continue };
+            let links_to_source = |value: &Value| value.get(0).and_then(Value::as_str) == Some(source.as_str());
+            if joins {
+                inputs.retain(|_, value| !links_to_source(value));
+            } else if inputs.values().any(links_to_source) && !removed.contains(id) {
+                removed.push(id.clone());
+            }
+        }
+        next += 1;
     }
 }
 
@@ -439,15 +487,27 @@ pub struct LoraInjection<'a> {
     pub weight: f32,
 }
 
+/// How strongly the reference images decide the picture: the pose and props too, not only who she is.
+/// Lower lets the prompt change the pose. Applies to every IP-Adapter node.
+fn set_reference_strength(workflow: &mut Value, strength: f32) {
+    let Some(nodes) = workflow.as_object_mut() else { return };
+    for node in nodes.values_mut() {
+        if node["class_type"] == "AnimaIPAdapterApply" {
+            node["inputs"]["strength"] = json!((strength.clamp(0.0, 1.5) * 100.0).round() / 100.0);
+        }
+    }
+}
+
 /// Generates one image using the named workflow config (see comfyui/configs/
 /// and comfyui/README.md for what exists). Returns the local file path of
 /// the saved PNG.
 ///
 /// `reference_image_paths` are IPAdapter identity/background references, in
 /// the same order as the config's `ipadapter_image_node_ids`; extras beyond
-/// the configured node count are ignored, fewer are fine (unfilled slots
-/// keep whatever image the workflow file itself already references).
-/// `input_image_path` is the I2I source image. `lora` is optional and only
+/// the configured node count are ignored, and unfilled slots are removed from
+/// the workflow. A workflow with references needs at least one.
+/// `input_image_path` is the I2I source image. `mask_png` (same size, white =
+/// redraw) is required by inpaint workflows and refused by others. `lora` is optional and only
 /// meaningful once a character has a trained LoRA. `size` is an optional
 /// (width, height) override and requires the config to declare
 /// `width_node_id`/`height_node_id`; without it the workflow's own default
@@ -458,10 +518,15 @@ pub async fn generate_image(
     negative_prompt: &str,
     reference_image_paths: &[String],
     input_image_path: Option<&str>,
+    mask_png: Option<Vec<u8>>,
     lora: Option<LoraInjection<'_>>,
     size: Option<(u32, u32)>,
+    denoise: Option<f32>,
+    reference_strength: Option<f32>,
     output_dir: &str,
+    urgency: Urgency,
 ) -> Result<String, String> {
+    let _lease = engines::acquire(Engine::Comfy, urgency).await?;
     let config = load_config(kind)?;
     let mut workflow = load_workflow(&config)?;
     let client = reqwest::Client::new();
@@ -472,13 +537,27 @@ pub async fn generate_image(
     if let Some(node_id) = &config.negative_prompt_node_id {
         patch_wildcard_node(&mut workflow, node_id, negative_prompt);
     }
-    for (node_id, path) in config.ipadapter_image_node_ids.iter().zip(reference_image_paths) {
+    let reference_slots = &config.ipadapter_image_node_ids;
+    if !reference_slots.is_empty() && reference_image_paths.is_empty() {
+        return Err(format!("The {kind} workflow needs at least one reference image"));
+    }
+    remove_unused_references(&mut workflow, reference_slots.get(reference_image_paths.len()..).unwrap_or_default());
+    for (node_id, path) in reference_slots.iter().zip(reference_image_paths) {
         let filename = upload_image(&client, path).await?;
         patch_image_node(&mut workflow, node_id, &filename);
     }
     if let (Some(node_id), Some(path)) = (&config.input_image_node_id, input_image_path) {
         let filename = upload_image(&client, path).await?;
         patch_image_node(&mut workflow, node_id, &filename);
+    }
+    match (&config.mask_image_node_id, mask_png) {
+        (Some(node_id), Some(mask)) => {
+            let filename = upload_image_bytes(&client, mask, format!("kotoba_mask_{}.png", Uuid::new_v4())).await?;
+            patch_image_node(&mut workflow, node_id, &filename);
+        }
+        (None, None) => {}
+        (Some(_), None) => return Err(format!("The {kind} workflow needs a mask")),
+        (None, Some(_)) => return Err(format!("comfyui/configs/{kind}.json doesn't declare mask_image_node_id")),
     }
     if let Some(node_id) = &config.lora_tag_node_id {
         patch_lora_list(&mut workflow, node_id, lora.map(|l| (l.name, l.weight)));
@@ -499,6 +578,17 @@ pub async fn generate_image(
         }
     }
 
+    if let Some(denoise) = denoise {
+        let node_id = config.denoise_node_id.as_ref().ok_or_else(|| format!("comfyui/configs/{kind}.json doesn't declare denoise_node_id"))?;
+        if let Some(inputs) = workflow.get_mut(node_id).and_then(|n| n.get_mut("inputs")) {
+            inputs["denoise"] = json!((denoise.clamp(0.0, 1.0) * 100.0).round() / 100.0);
+        }
+    }
+
+    if let Some(strength) = reference_strength {
+        set_reference_strength(&mut workflow, strength);
+    }
+
     sanitize_seed_nodes(&mut workflow);
 
     // Give the output a unique, findable name rather than trusting the
@@ -509,7 +599,11 @@ pub async fn generate_image(
         .output_filename_node_id
         .clone()
         .unwrap_or_else(|| config.output_node_id.clone());
-    patch_image_node_field(&mut workflow, &filename_node_id, "filename", &unique_marker);
+    match config.output_filename_field.as_deref() {
+        Some("filename_prefix") => patch_image_node_field(&mut workflow, &filename_node_id, "filename_prefix", &format!("kotoba_app/{unique_marker}")),
+        Some(field) => patch_image_node_field(&mut workflow, &filename_node_id, field, &unique_marker),
+        None => patch_image_node_field(&mut workflow, &filename_node_id, "filename", &unique_marker),
+    }
     if let Some(path_node_id) = &config.output_path_node_id {
         patch_image_node_field(&mut workflow, path_node_id, "path", "kotoba_app");
     }
@@ -534,7 +628,12 @@ pub async fn generate_image(
     if !res.status().is_success() {
         let status = res.status();
         let text = res.text().await.unwrap_or_default();
-        return Err(format!("ComfyUI rejected the workflow ({status}): {text}"));
+        let hint = if text.contains("KotobaCombineReferences") {
+            " - to install this node, run `python setup_comfyui.py` from src-tauri/comfyui and restart ComfyUI"
+        } else {
+            ""
+        };
+        return Err(format!("ComfyUI rejected the workflow ({status}): {text}{hint}"));
     }
 
     let PromptResponse { prompt_id } = res
@@ -617,9 +716,368 @@ pub async fn generate_image(
     Ok(saved_path.to_string_lossy().to_string())
 }
 
+/// One input of one node: where a value of a video job goes.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct NodeField {
+    pub node: String,
+    pub field: String,
+}
+
+/// Which nodes of a video workflow (API format, in comfyui/workflows/) take what.
+/// Video models and their nodes change often, so the app ships no workflow of its own:
+/// export yours from ComfyUI with "Export (API)" and name its nodes here
+/// (comfyui/configs/video.json; see comfyui/README.md and docs/art-and-lora.md).
+#[derive(Deserialize, Clone, Debug)]
+pub struct VideoConfig {
+    pub workflow_file: String,
+    pub prompt: NodeField,
+    pub negative_prompt: Option<NodeField>,
+    /// A LoadImage node: the still the video starts from.
+    pub image_node_id: String,
+    pub width: Option<NodeField>,
+    pub height: Option<NodeField>,
+    /// The length in frames.
+    pub frames: Option<NodeField>,
+    pub fps: Option<NodeField>,
+    /// A noise seed, set to a random one each time.
+    pub seed: Option<NodeField>,
+    /// A LoadAudio node, for a video that is made to fit a spoken line (lips and timing follow it).
+    pub audio_node_id: Option<String>,
+    /// A LoadImage node for the last frame, when the video should end on a picture.
+    pub end_image_node_id: Option<String>,
+    /// LoadImage nodes for pictures in between, in order.
+    #[serde(default)]
+    pub keyframe_node_ids: Vec<String>,
+    #[serde(default = "default_fps")]
+    pub default_fps: u32,
+    /// LTX wants 8n+1 frames, Wan 4n+1: the frame count is rounded to a multiple of this, plus one. 0: as it is.
+    #[serde(default)]
+    pub frames_step: u32,
+    /// The save node, whose `filename_prefix` gets a unique name. A SaveVideo.
+    pub output_node_id: String,
+}
+
+fn default_fps() -> u32 {
+    24
+}
+
+/// How many frames make `seconds` of video: rounded to what the model accepts (`step` frames, plus one).
+pub fn frame_count(seconds: f32, fps: u32, step: u32) -> u32 {
+    let wanted = (seconds.max(0.5) * fps as f32).round() as u32;
+    if step == 0 {
+        return wanted.max(1);
+    }
+    ((wanted as f32 / step as f32).round() as u32).max(1) * step + 1
+}
+
+fn set_field(workflow: &mut Value, at: &NodeField, value: Value) -> Result<(), String> {
+    let inputs = workflow
+        .get_mut(&at.node)
+        .and_then(|n| n.get_mut("inputs"))
+        .ok_or_else(|| format!("The video workflow has no node {}", at.node))?;
+    inputs[&at.field] = value;
+    Ok(())
+}
+
+/// Puts a job into the workflow. Everything the config doesn't name is left as exported.
+pub fn patch_video_workflow(
+    workflow: &mut Value,
+    config: &VideoConfig,
+    images: &[String],
+    audio: Option<&str>,
+    prompt: &str,
+    negative_prompt: &str,
+    seconds: f32,
+    size: Option<(u32, u32)>,
+    prefix: &str,
+) -> Result<(), String> {
+    set_field(workflow, &config.prompt, Value::String(prompt.to_string()))?;
+    if let Some(at) = &config.negative_prompt {
+        set_field(workflow, at, Value::String(negative_prompt.to_string()))?;
+    }
+    let first = images.first().ok_or("A video needs a picture to start from")?;
+    set_field(workflow, &NodeField { node: config.image_node_id.clone(), field: "image".into() }, Value::String(first.clone()))?;
+    // The picture it ends on, then the ones in between.
+    let mut later = images[1..].iter();
+    if let Some(last) = images.get(1) {
+        let node = config.end_image_node_id.clone().ok_or("A last picture was given, but comfyui/configs/video.json has no end_image_node_id")?;
+        set_field(workflow, &NodeField { node, field: "image".into() }, Value::String(last.clone()))?;
+        later.next();
+    }
+    for (node, picture) in config.keyframe_node_ids.iter().zip(later.by_ref()) {
+        set_field(workflow, &NodeField { node: node.clone(), field: "image".into() }, Value::String(picture.clone()))?;
+    }
+    if later.next().is_some() {
+        return Err("There are more pictures than keyframe_node_ids in comfyui/configs/video.json".to_string());
+    }
+    if let Some(file) = audio {
+        let node = config.audio_node_id.clone().ok_or("A voice line was given, but comfyui/configs/video.json has no audio_node_id: use a workflow that takes sound, or turn the voice off")?;
+        set_field(workflow, &NodeField { node, field: "audio".into() }, Value::String(file.to_string()))?;
+    }
+    if let Some((width, height)) = size {
+        let (Some(w), Some(h)) = (&config.width, &config.height) else {
+            return Err("A size was asked for, but comfyui/configs/video.json has no width and height".to_string());
+        };
+        set_field(workflow, w, Value::from(width))?;
+        set_field(workflow, h, Value::from(height))?;
+    }
+    if let Some(at) = &config.frames {
+        set_field(workflow, at, Value::from(frame_count(seconds, config.default_fps, config.frames_step)))?;
+    }
+    if let Some(at) = &config.fps {
+        set_field(workflow, at, Value::from(config.default_fps))?;
+    }
+    if let Some(at) = &config.seed {
+        set_field(workflow, at, random_seed_value())?;
+    }
+    set_field(workflow, &NodeField { node: config.output_node_id.clone(), field: "filename_prefix".into() }, Value::String(prefix.to_string()))?;
+    sanitize_seed_nodes(workflow);
+    Ok(())
+}
+
+fn load_video_config() -> Result<VideoConfig, String> {
+    let path = configs_dir().join("video.json");
+    let text = std::fs::read_to_string(&path).map_err(|_| {
+        format!("Video isn't set up: there is no {}. Export a video workflow from ComfyUI (API format) and describe it there; see docs/art-and-lora.md.", path.display())
+    })?;
+    serde_json::from_str(&text).map_err(|e| format!("Invalid JSON in {}: {e}", path.display()))
+}
+
+/// A clip, an hour at the most: a video takes minutes on a card that also holds the other models.
+const VIDEO_POLLS: u32 = 1800;
+
+/// Makes a video from a still, with the workflow of comfyui/configs/video.json, and copies it into
+/// `output_dir`. Returns its path. Holds the graphics card the whole time, so the language model is
+/// stopped for it (engines::acquire).
+pub async fn generate_video(
+    image_paths: &[String],
+    audio_path: Option<&str>,
+    prompt: &str,
+    negative_prompt: &str,
+    seconds: f32,
+    size: Option<(u32, u32)>,
+    output_dir: &str,
+    urgency: Urgency,
+) -> Result<String, String> {
+    let _lease = engines::acquire(Engine::Comfy, urgency).await?;
+    let config = load_video_config()?;
+    let workflow_path = workflows_dir().join(&config.workflow_file);
+    let text = std::fs::read_to_string(&workflow_path).map_err(|e| format!("Couldn't read the video workflow at {}: {e}", workflow_path.display()))?;
+    let mut workflow: Value = serde_json::from_str(&text).map_err(|e| format!("Invalid JSON in {}: {e}", workflow_path.display()))?;
+    let client = reqwest::Client::new();
+    let mut uploaded = Vec::new();
+    for path in image_paths {
+        uploaded.push(upload_image(&client, path).await?);
+    }
+    let uploaded_audio = match audio_path {
+        Some(path) => Some(upload_image(&client, path).await?),
+        None => None,
+    };
+    let marker = format!("kotoba_{}", Uuid::new_v4());
+    patch_video_workflow(&mut workflow, &config, &uploaded, uploaded_audio.as_deref(), prompt, negative_prompt, seconds, size, &format!("kotoba_app/{marker}"))?;
+
+    let body = PromptRequest {
+        prompt: &workflow,
+        client_id: Uuid::new_v4().to_string(),
+        extra_data: ExtraData { extra_pnginfo: ExtraPngInfo { workflow: synthesize_ui_workflow(&workflow) } },
+    };
+    let submit_url = format!("{}/prompt", base_url());
+    let res = client.post(&submit_url).json(&body).send().await.map_err(|e| format!("Couldn't reach ComfyUI at {submit_url}: {e}. Is it running?"))?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let text = res.text().await.unwrap_or_default();
+        return Err(format!("ComfyUI rejected the video workflow ({status}): {text}"));
+    }
+    let PromptResponse { prompt_id } = res.json().await.map_err(|e| format!("Failed to parse ComfyUI /prompt response: {e}"))?;
+
+    let history_url = format!("{}/history/{}", base_url(), prompt_id);
+    let mut finished = false;
+    for _ in 0..VIDEO_POLLS {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let Ok(res) = client.get(&history_url).send().await else { continue };
+        if !res.status().is_success() {
+            continue;
+        }
+        let history: Value = res.json().await.map_err(|e| format!("Failed to parse ComfyUI history response: {e}"))?;
+        let Some(entry) = history.get(&prompt_id) else { continue };
+        if let Some(error) = find_execution_error(entry) {
+            return Err(format!("ComfyUI execution failed: {error}"));
+        }
+        finished = true;
+        break;
+    }
+    if !finished {
+        return Err(format!("Timed out waiting for the video (prompt_id {prompt_id})"));
+    }
+
+    let root = std::env::var("COMFYUI_OUTPUT_DIR").unwrap_or_else(|_| default_comfyui_root().join("output").to_string_lossy().to_string());
+    let search = PathBuf::from(&root).join("kotoba_app");
+    let search = if search.exists() { search } else { PathBuf::from(&root) };
+    let mut found: Option<PathBuf> = None;
+    for _ in 0..20 {
+        if let Ok(mut entries) = tokio::fs::read_dir(&search).await {
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                if entry.file_name().to_string_lossy().contains(&marker) {
+                    found = Some(entry.path());
+                    break;
+                }
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let source = found.ok_or_else(|| format!("ComfyUI finished but no video containing '{marker}' was found in {}. Is the output node a SaveVideo, and COMFYUI_OUTPUT_DIR right?", search.display()))?;
+    tokio::fs::create_dir_all(output_dir).await.map_err(|e| format!("Couldn't create {output_dir}: {e}"))?;
+    let extension = source.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+    let saved = PathBuf::from(output_dir).join(format!("{}.{extension}", Uuid::new_v4()));
+    tokio::fs::copy(&source, &saved).await.map_err(|e| format!("Couldn't copy the video: {e}"))?;
+    Ok(saved.to_string_lossy().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every link in the workflow must point to a node that exists.
+    fn dangling_links(workflow: &Value) -> Vec<String> {
+        let nodes = workflow.as_object().unwrap();
+        nodes
+            .iter()
+            .flat_map(|(id, node)| {
+                let inputs = node["inputs"].as_object().unwrap();
+                inputs.iter().map(move |(name, value)| (id, name, value))
+            })
+            .filter(|(_, _, value)| value.as_array().is_some_and(|link| link.len() == 2 && link[0].is_string()))
+            .filter(|(_, _, value)| !nodes.contains_key(value[0].as_str().unwrap()))
+            .map(|(id, name, _)| format!("{id}.{name}"))
+            .collect()
+    }
+
+    #[test]
+    fn workflows_have_every_node_their_config_names() {
+        for kind in ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i", "inpaint"] {
+            let config = load_config(kind).unwrap();
+            let workflow = load_workflow(&config).unwrap();
+            assert_eq!(dangling_links(&workflow), Vec::<String>::new(), "{kind}");
+            let ids = [
+                &config.positive_prompt_node_id,
+                &config.negative_prompt_node_id,
+                &config.input_image_node_id,
+                &config.mask_image_node_id,
+                &config.width_node_id,
+                &config.height_node_id,
+                &config.lora_tag_node_id,
+            ];
+            for id in ids.into_iter().flatten().chain(&config.ipadapter_image_node_ids).chain([&config.output_node_id]) {
+                assert!(workflow.get(id).is_some(), "{kind}: no node {id}");
+            }
+        }
+    }
+
+    fn video_config() -> VideoConfig {
+        serde_json::from_value(json!({
+            "workflow_file": "video.json",
+            "prompt": {"node": "6", "field": "text"},
+            "negative_prompt": {"node": "7", "field": "text"},
+            "image_node_id": "10",
+            "width": {"node": "20", "field": "width"},
+            "height": {"node": "20", "field": "height"},
+            "frames": {"node": "20", "field": "length"},
+            "fps": {"node": "30", "field": "frame_rate"},
+            "seed": {"node": "40", "field": "noise_seed"},
+            "audio_node_id": "11",
+            "end_image_node_id": "12",
+            "keyframe_node_ids": ["13"],
+            "default_fps": 24,
+            "frames_step": 8,
+            "output_node_id": "50"
+        }))
+        .unwrap()
+    }
+
+    fn video_workflow() -> Value {
+        json!({
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 0]}},
+            "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 0]}},
+            "10": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+            "11": {"class_type": "LoadAudio", "inputs": {"audio": "example.wav"}},
+            "12": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+            "13": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+            "20": {"class_type": "EmptyVideoLatent", "inputs": {"width": 512, "height": 512, "length": 25}},
+            "30": {"class_type": "Rate", "inputs": {"frame_rate": 25}},
+            "40": {"class_type": "RandomNoise", "inputs": {"noise_seed": -1}},
+            "50": {"class_type": "SaveVideo", "inputs": {"filename_prefix": "video/ComfyUI"}}
+        })
+    }
+
+    #[test]
+    fn frames_are_what_the_model_accepts() {
+        assert_eq!(frame_count(5.0, 24, 8), 121);
+        assert_eq!(frame_count(5.0, 16, 4), 81);
+        assert_eq!(frame_count(0.0, 24, 8), 17);
+        assert_eq!(frame_count(2.0, 24, 0), 48);
+    }
+
+    #[test]
+    fn a_video_job_goes_into_the_workflow() {
+        let mut workflow = video_workflow();
+        patch_video_workflow(&mut workflow, &video_config(), &["kotoba_in.png".to_string()], None, "she turns and smiles", "blur", 5.0, Some((832, 480)), "kotoba_app/kotoba_x").unwrap();
+        assert_eq!(workflow["6"]["inputs"]["text"], "she turns and smiles");
+        assert_eq!(workflow["7"]["inputs"]["text"], "blur");
+        assert_eq!(workflow["10"]["inputs"]["image"], "kotoba_in.png");
+        assert_eq!(workflow["20"]["inputs"]["width"], 832);
+        assert_eq!(workflow["20"]["inputs"]["length"], 121);
+        assert_eq!(workflow["30"]["inputs"]["frame_rate"], 24);
+        assert!(workflow["40"]["inputs"]["noise_seed"].as_i64().unwrap() >= 0);
+        assert_eq!(workflow["50"]["inputs"]["filename_prefix"], "kotoba_app/kotoba_x");
+        assert_eq!(workflow["6"]["inputs"]["clip"], json!(["1", 0]), "links stay");
+    }
+
+    #[test]
+    fn keyframes_and_a_voice_line_go_where_the_config_says() {
+        let mut workflow = video_workflow();
+        let pictures: Vec<String> = ["a.png", "b.png", "c.png"].iter().map(|s| s.to_string()).collect();
+        patch_video_workflow(&mut workflow, &video_config(), &pictures, Some("line.wav"), "p", "n", 5.0, None, "x").unwrap();
+        assert_eq!(workflow["10"]["inputs"]["image"], "a.png");
+        assert_eq!(workflow["12"]["inputs"]["image"], "b.png", "the last picture");
+        assert_eq!(workflow["13"]["inputs"]["image"], "c.png", "one in between");
+        assert_eq!(workflow["11"]["inputs"]["audio"], "line.wav");
+        let four: Vec<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
+        let error = patch_video_workflow(&mut video_workflow(), &video_config(), &four, None, "p", "n", 5.0, None, "x").unwrap_err();
+        assert!(error.contains("more pictures"), "{error}");
+        let mut config = video_config();
+        config.audio_node_id = None;
+        let error = patch_video_workflow(&mut video_workflow(), &config, &pictures[..1], Some("l.wav"), "p", "n", 5.0, None, "x").unwrap_err();
+        assert!(error.contains("audio_node_id"), "{error}");
+    }
+
+    #[test]
+    fn a_video_job_says_what_is_missing() {
+        let mut workflow = video_workflow();
+        workflow.as_object_mut().unwrap().remove("20");
+        let error = patch_video_workflow(&mut workflow, &video_config(), &["a.png".to_string()], None, "p", "n", 5.0, None, "x").unwrap_err();
+        assert!(error.contains("no node 20"), "{error}");
+        let mut config = video_config();
+        config.width = None;
+        let error = patch_video_workflow(&mut video_workflow(), &config, &["a.png".to_string()], None, "p", "n", 5.0, Some((1, 1)), "x").unwrap_err();
+        assert!(error.contains("width and height"), "{error}");
+    }
+
+    #[test]
+    fn removes_unfilled_reference_slots() {
+        let config = load_config("four_ipa").unwrap();
+        for used in 1..=4 {
+            let mut workflow = load_workflow(&config).unwrap();
+            remove_unused_references(&mut workflow, &config.ipadapter_image_node_ids[used..]);
+            assert_eq!(dangling_links(&workflow), Vec::<String>::new());
+            let nodes = workflow.as_object().unwrap().values();
+            let joined = nodes.clone().find(|n| n["class_type"] == "KotobaCombineReferences").unwrap();
+            assert_eq!(joined["inputs"].as_object().unwrap().len(), used);
+            assert_eq!(nodes.filter(|n| n["class_type"] == "AnimaIPAdapterApply").count(), used);
+        }
+    }
 
     /// Renders a sprite through the running ComfyUI and cuts it out:
     ///   SAM2_MODEL_DIR=... LIVE_OUT=dir cargo test live_comfyui -- --ignored --nocapture
@@ -633,12 +1091,25 @@ mod tests {
         let kind = if references.is_empty() { "t2i_base" } else { "single_ipa" };
         let prompt = "1girl, solo, short brown hair, school uniform, upper body, standing, looking at viewer, \
                       simple background, green background, flat color";
-        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, Some((896, 1152)), &out)
+        let image = generate_image(kind, prompt, "lowres, text", &references, None, None, None, Some((896, 1152)), None, None, &out, Urgency::Now)
             .await
             .unwrap();
         println!("rendered {image}");
         let sprite = format!("{image}.sprite.png");
         crate::ai::cutout::cut_out_character(Path::new(&image), Path::new(&sprite), &model_dir).unwrap();
         println!("cut out {sprite}");
+    }
+
+    #[test]
+    fn sets_how_strongly_the_references_decide() {
+        let mut workflow = json!({
+            "1": { "class_type": "AnimaIPAdapterApply", "inputs": { "strength": 0.75 } },
+            "2": { "class_type": "KSampler", "inputs": { "strength": 1.0 } },
+            "3": { "class_type": "AnimaIPAdapterApply", "inputs": { "strength": 0.75 } },
+        });
+        set_reference_strength(&mut workflow, 0.5);
+        assert_eq!(workflow["1"]["inputs"]["strength"], 0.5);
+        assert_eq!(workflow["3"]["inputs"]["strength"], 0.5);
+        assert_eq!(workflow["2"]["inputs"]["strength"], 1.0);
     }
 }

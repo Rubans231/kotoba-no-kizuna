@@ -25,7 +25,7 @@ export function AbilitiesPanel() {
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', padding: 24 }}>
       <h2 style={{ marginTop: 0, fontSize: 18 }}>Abilities</h2>
-      <div style={{ color: '#888', fontSize: 13, marginBottom: 20 }}>
+      <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 20 }}>
         Each companion has one signature ability. Reach the bond level shown while you own her to
         unlock it permanently - once unlocked, it applies to every companion's teaching, and you
         can toggle it on or off any time.
@@ -43,8 +43,8 @@ export function AbilitiesPanel() {
             <div
               key={def.abilityId}
               style={{
-                background: '#1a1a1a',
-                border: `1px solid ${isUnlocked ? '#3a7' : '#333'}`,
+                background: 'var(--surface)',
+                border: `1px solid ${isUnlocked ? '#3a7' : 'var(--border)'}`,
                 borderRadius: 10,
                 padding: 14,
                 opacity: isUnlocked ? 1 : 0.75,
@@ -53,7 +53,7 @@ export function AbilitiesPanel() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <strong>{def.name}</strong>
-                  <span style={{ marginLeft: 8, color: '#888', fontSize: 12 }}>
+                  <span style={{ marginLeft: 8, color: 'var(--muted)', fontSize: 12 }}>
                     {persona?.displayName ?? def.characterId}
                   </span>
                 </div>
@@ -65,7 +65,7 @@ export function AbilitiesPanel() {
                       borderRadius: 12,
                       border: 'none',
                       fontSize: 12,
-                      background: isEnabled ? '#4caf50' : '#333',
+                      background: isEnabled ? '#4caf50' : 'var(--border)',
                       color: '#fff',
                       cursor: 'pointer',
                     }}
@@ -73,14 +73,14 @@ export function AbilitiesPanel() {
                     {isEnabled ? 'On' : 'Off'}
                   </button>
                 ) : (
-                  <span style={{ fontSize: 11, color: '#666' }}>
+                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>
                     {owned ? `Bond Lv.${bondLevel}/${def.requiredBondLevel}` : 'Not owned'}
                   </span>
                 )}
               </div>
-              <div style={{ color: '#aaa', fontSize: 13, marginTop: 6 }}>{def.description}</div>
+              <div style={{ color: 'var(--text-2)', fontSize: 13, marginTop: 6 }}>{def.description}</div>
               {!isUnlocked && owned && (
-                <div style={{ marginTop: 8, background: '#2a2a2a', borderRadius: 4, height: 6, overflow: 'hidden' }}>
+                <div style={{ marginTop: 8, background: 'var(--surface-2)', borderRadius: 4, height: 6, overflow: 'hidden' }}>
                   <div
                     style={{
                       width: `${Math.min(100, (bondLevel / def.requiredBondLevel) * 100)}%`,

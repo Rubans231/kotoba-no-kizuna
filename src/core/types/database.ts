@@ -34,33 +34,3 @@ export interface CompanionInstance {
   unlockedVoiceLines: string[];
   updatedAt: string;
 }
-
-export interface ConversationLog {
-  messageId: string;
-  instanceId: string;
-  sender: 'player' | 'companion';
-  rawText: string;
-  japaneseTokens?: string; 
-  timestamp: string;
-}
-
-export interface SrsRecord {
-  itemId: string;
-  itemType: 'vocab' | 'kanji' | 'grammar';
-  easeFactor: number;
-  intervalDays: number;
-  repetitions: number;
-  nextReviewTime: string;
-  lastReviewTime: string | null;
-}
-
-export interface VocabDictionaryEntry {
-  word: string;
-  reading: string;
-  meaning: string;
-  nuance: string;
-  mnemonic: string;
-  relatedWords: string[];
-  taughtByCharacterId: string;
-  firstTaughtAt: string;
-}

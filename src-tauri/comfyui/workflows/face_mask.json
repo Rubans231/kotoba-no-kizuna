@@ -1,0 +1,12 @@
+{
+  "21": { "class_type": "LoadImage", "inputs": { "image": "example.png" }, "_meta": { "title": "Image" } },
+  "28": { "class_type": "UltralyticsDetectorProvider", "inputs": { "model_name": "bbox/face_yolov8m.pt" }, "_meta": { "title": "Face detector" } },
+  "610": {
+    "class_type": "BboxDetectorSEGS",
+    "inputs": { "bbox_detector": ["28", 0], "image": ["21", 0], "threshold": 0.4, "dilation": 0, "crop_factor": 1.0, "drop_size": 16, "labels": "all" },
+    "_meta": { "title": "Find faces" }
+  },
+  "611": { "class_type": "SegsToCombinedMask", "inputs": { "segs": ["610", 0] }, "_meta": { "title": "Faces as a mask" } },
+  "612": { "class_type": "MaskToImage", "inputs": { "mask": ["611", 0] }, "_meta": { "title": "Mask as an image" } },
+  "35": { "class_type": "SaveImage", "inputs": { "images": ["612", 0], "filename_prefix": "kotoba" }, "_meta": { "title": "Save" } }
+}

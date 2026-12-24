@@ -1,5 +1,5 @@
 {
-  "_comment": "Anima-Double-IPA.json. Two chained reference images (e.g. front + back view). Used for simple-complexity characters' view-profile bootstrapping.",
+  "_comment": "Anima-Double-IPA.json. Two reference images (e.g. front + back view). Like four_ipa with fewer slots; not used by the app, which sends any number of references to four_ipa.",
   "workflow_file": "double_ipa.json",
   "positive_prompt_node_id": "24",
   "negative_prompt_node_id": "25",

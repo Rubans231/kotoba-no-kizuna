@@ -1,14 +1,15 @@
+import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionInstance } from '../core/types/database';
 import { ABILITY_DEFINITIONS } from '../data/abilities';
+import { saveProfile } from './db';
+import { notify } from './notify';
 import { overallBondLevel } from './relationship';
 
 /**
  * Returns the abilityIds that are now eligible to unlock (character owned,
- * bond level requirement met) but aren't in alreadyUnlocked yet. Pure and
- * side-effect free - callers decide what to do with the result (persist,
- * notify, etc).
+ * bond level requirement met) but aren't in alreadyUnlocked yet.
  */
-export function checkForNewUnlocks(
+function checkForNewUnlocks(
   companions: Record<string, CompanionInstance>,
   alreadyUnlocked: string[],
 ): string[] {
@@ -28,4 +29,24 @@ export function checkForNewUnlocks(
     }
   }
   return newlyUnlocked;
+}
+
+/** Call whenever a bond grew or a companion joined. */
+export function unlockEarnedAbilities(): void {
+  const store = useBoundStore.getState();
+  if (!store.profile) return;
+  const unlocked = checkForNewUnlocks(store.companions, store.profile.unlockedAbilities);
+  if (unlocked.length === 0) return;
+  for (const abilityId of unlocked) {
+    store.unlockAbility(abilityId);
+    notify({
+      id: `ability:${abilityId}`,
+      kind: 'reward',
+      title: `Ability unlocked: ${ABILITY_DEFINITIONS.find((def) => def.abilityId === abilityId)?.name}`,
+      action: { label: 'Look', run: () => store.setActiveTab('abilities') },
+    });
+  }
+  store.setHasUnseenAbilityUnlock(true);
+  const { profile } = useBoundStore.getState();
+  if (profile) void saveProfile(profile);
 }

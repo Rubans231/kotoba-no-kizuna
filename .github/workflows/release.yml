@@ -1,6 +1,8 @@
-# Builds installers for Linux, Windows and macOS (Apple Silicon).
-#   - Push a tag like v0.1.0: attaches them to a draft GitHub release.
-#   - Run manually from the Actions tab: uploads them to the run, no release.
+# Builds installers for Linux, Windows and macOS (Apple Silicon), in two editions:
+#   - complete: llama.cpp, speech.cpp and uv inside; models are downloaded on first run
+#   - lean: the app alone, for engines you run yourself
+# Push a tag like v0.2.0: attaches them to a draft GitHub release.
+# Run manually from the Actions tab: uploads them to the run, no release.
 # See docs/releasing.md.
 name: Release
 
@@ -13,65 +15,144 @@ permissions:
   contents: write
 
 jobs:
+  draft:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag is $GITHUB_REF_NAME but tauri.conf.json says $version"
+            exit 1
+          fi
+          for other in "$(jq -r .version package.json)" "$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)"; do
+            [ "$other" = "$version" ] || { echo "::error::package.json and Cargo.toml must say $version too, not $other"; exit 1; }
+          done
+          # Windows Installer allows at most 255 for the first number: 2026.1.0 is 26.1.0 there.
+          IFS=. read -r year release fix <<< "$version"
+          msi="$((year - 2000)).$release.$fix"
+          if [ "$(jq -r .bundle.windows.wix.version src-tauri/tauri.conf.json)" != "$msi" ]; then
+            echo "::error::bundle.windows.wix.version in tauri.conf.json must be $msi"
+            exit 1
+          fi
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && exit 0
+          cat > notes.md <<EOF
+          Setup: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md
+
+          **complete**: the app with llama.cpp, speech.cpp and uv inside. On first start it
+          looks at your computer and downloads models that suit it (4 to 18 GB).
+          **lean**: the app alone, for model servers you run yourself.
+
+          | System | File |
+          |---|---|
+          | Windows 10/11 | \`.exe\` or \`.msi\` |
+          | macOS 14+, Apple Silicon | \`.dmg\` |
+          | Ubuntu 24.04+, Debian 13+ | \`.deb\` |
+          | Fedora 39+ | \`.rpm\` |
+          | Other Linux (glibc 2.38+) | \`.AppImage\` |
+
+          Check a download against the SHA256SUMS file of its system and edition.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Kotoba no Kizuna $GITHUB_REF_NAME" --notes-file notes.md
+
   build:
+    needs: draft
+    # Also on manual runs, where there is no draft.
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
         # ONNX Runtime sets the minimums: glibc 2.38 (hence 24.04) on Linux,
         # and no Intel Mac build.
-        os: [ubuntu-24.04, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        target:
+          - { os: ubuntu-24.04, platform: linux-x64 }
+          - { os: windows-latest, platform: windows-x64 }
+          - { os: macos-latest, platform: macos-arm64 }
+        edition: [lean, complete]
+    runs-on: ${{ matrix.target.os }}
+    name: ${{ matrix.target.platform }} (${{ matrix.edition }})
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
-
-      - name: Check that the tag matches the app version
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: |
-          version="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag is $GITHUB_REF_NAME but tauri.conf.json says $version"
-            exit 1
-          fi
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
-            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils libasound2-dev
 
+      # The version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: ${{ matrix.edition }}
 
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - run: cargo test --locked
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+      - name: Test the backend
+        if: matrix.edition == 'lean'
+        run: cargo test --locked
         working-directory: src-tauri
 
-      - uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v7
+        if: matrix.edition == 'complete'
         with:
-          # Empty on manual runs, which skips the release.
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: Kotoba no Kizuna ${{ github.ref_name }}
-          releaseBody: |
-            Setup: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/install.md
+          python-version: "3.12"
+      - name: Fetch the engines
+        if: matrix.edition == 'complete'
+        run: |
+          python -I scripts/fetch-engines.py ${{ matrix.target.platform }}
+          # Every library they need is there, or this fails.
+          src-tauri/engines/llama/llama-server --version
+          src-tauri/engines/speech/speech --version
+          src-tauri/engines/uv/uv --version
 
-            | System | File |
-            |---|---|
-            | Windows 10/11 | `.exe` or `.msi` |
-            | macOS 14+, Apple Silicon | `.dmg` |
-            | Ubuntu 24.04+, Debian 13+ | `.deb` |
-            | Fedora 39+ | `.rpm` |
-            | Other Linux (glibc 2.38+) | `.AppImage` |
-          releaseDraft: true
-          uploadWorkflowArtifacts: ${{ github.ref_type != 'tag' }}
+      - name: Build the installers
+        run: |
+          config=()
+          if [ "${{ matrix.edition }}" = complete ]; then config=(--config src-tauri/tauri.complete.conf.json); fi
+          pnpm tauri build "${config[@]}"
+
+      - name: Name the files after the edition
+        run: |
+          mkdir out
+          shopt -s nullglob
+          for file in src-tauri/target/release/bundle/{deb/*.deb,rpm/*.rpm,appimage/*.AppImage,nsis/*.exe,msi/*.msi,dmg/*.dmg}; do
+            base=$(basename "$file")
+            cp "$file" "out/${base%.*}-${{ matrix.edition }}.${base##*.}"
+          done
+          cd out
+          sums="SHA256SUMS-${{ matrix.target.platform }}-${{ matrix.edition }}.txt"
+          if command -v sha256sum >/dev/null; then sha256sum -- * > "../$sums"; else shasum -a 256 -- * > "../$sums"; fi
+          mv "../$sums" .
+          ls -l
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kotoba-no-kizuna-${{ matrix.target.platform }}-${{ matrix.edition }}
+          path: out/*
+
+      - name: Attach to the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" out/* --clobber

@@ -1,7 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod audio;
+mod engines;
+mod microphone;
+mod models;
+mod net;
 mod nlp;
+mod profile;
+mod storage;
 
 use nlp::analyzer::{NlpAnalyzer, TokenResult};
 use serde::{Deserialize, Serialize};
@@ -26,6 +33,15 @@ fn tokenize_japanese_text(
     Ok(engine.analyzer.analyze(&text))
 }
 
+/// Dictionary entries for each word, in the same order.
+#[tauri::command]
+async fn look_up_words(words: Vec<String>) -> Result<Vec<Vec<nlp::dictionary::DictionaryEntry>>, String> {
+    // The first call unpacks the dictionary.
+    tauri::async_runtime::spawn_blocking(move || words.iter().map(|word| nlp::dictionary::look_up(word)).collect())
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Forwards a chat turn to the local model server (llama-server by default).
 /// Nothing leaves the machine - this never calls out to a hosted API.
 #[tauri::command]
@@ -33,9 +49,16 @@ async fn send_chat_message(
     system_prompt: String,
     history: Vec<ChatTurn>,
     user_message: String,
+    media: Option<Vec<ai::client::Media>>,
 ) -> Result<String, String> {
     let history_pairs = history.into_iter().map(|t| (t.role, t.content)).collect();
-    ai::client::send_message(&system_prompt, history_pairs, &user_message).await
+    ai::client::send_message(&system_prompt, history_pairs, &user_message, &media.unwrap_or_default()).await
+}
+
+/// Whether the loaded model can see pictures and hear sound; null if unknown.
+#[tauri::command]
+async fn model_modalities() -> Option<ai::client::Modalities> {
+    ai::client::modalities().await
 }
 
 /// Generates a brand-new companion persona (Random banner / rotating shop).
@@ -44,6 +67,490 @@ async fn send_chat_message(
 #[tauri::command]
 async fn generate_character_concept(system_prompt: String) -> Result<String, String> {
     ai::client::generate_character(&system_prompt).await
+}
+
+/// Writes only a character's looks: a new design, or the current one with a
+/// requested change. Returns the raw JSON string; the frontend writes the
+/// instructions and parses it.
+#[tauri::command]
+async fn generate_character_look(system_prompt: String, creative: bool) -> Result<String, String> {
+    ai::client::generate_look(&system_prompt, creative).await
+}
+
+/// Writes flashcards from `material`, following the instructions in
+/// `system_prompt`. Returns the raw JSON string; the frontend parses it.
+#[tauri::command]
+async fn generate_flashcards(system_prompt: String, material: String) -> Result<String, String> {
+    ai::client::generate_flashcards(&system_prompt, &material).await
+}
+
+/// One step of a conversation in which the model can ask for tools. `messages`
+/// and `tools` are in OpenAI's format, and so is the returned message. The
+/// frontend runs the tools and calls again (src/lib/harness/).
+#[tauri::command]
+async fn chat_with_tools(messages: serde_json::Value, tools: serde_json::Value, max_tokens: u32) -> Result<serde_json::Value, String> {
+    ai::client::chat_with_tools(messages, tools, max_tokens).await
+}
+
+/// How many tokens fit into one conversation with the loaded model.
+#[tauri::command]
+async fn model_context_size() -> Option<u32> {
+    ai::client::context_size().await
+}
+
+/// What a word, sentence or passage means where it stands. Returns the raw
+/// JSON string; the frontend writes the instructions and parses it.
+#[tauri::command]
+async fn explain_text(system_prompt: String, text: String) -> Result<String, String> {
+    ai::client::explain(&system_prompt, &text).await
+}
+
+/// Passes on what the player allows in Settings. Nothing is allowed before.
+#[tauri::command]
+fn set_network_policy(policy: net::Policy) {
+    net::set_policy(policy);
+}
+
+#[tauri::command]
+async fn web_search(query: String, count: usize) -> Result<Vec<net::SearchResult>, String> {
+    net::search(&query, count).await
+}
+
+#[tauri::command]
+async fn read_web_page(url: String) -> Result<net::Page, String> {
+    net::fetch_page(&url).await
+}
+
+#[tauri::command]
+async fn youtube_search(query: String, count: usize) -> Result<Vec<net::SearchResult>, String> {
+    net::search_videos(&query, count).await
+}
+
+#[tauri::command]
+async fn youtube_transcript(url: String, language: String) -> Result<net::Page, String> {
+    net::transcript(&url, &language).await
+}
+
+/// Has a line ready for `play_speech`, so that there is no gap between lines.
+#[tauri::command]
+async fn prepare_speech(line: ai::voice::Line) -> Result<(), String> {
+    ai::voice::speak(&line).await.map(drop)
+}
+
+/// Returns when the line has been spoken, or `stop_speech` was called.
+/// While it plays, `voice-level` events say how loud it is, for the lips.
+#[tauri::command]
+async fn play_speech(app: tauri::AppHandle, line: ai::voice::Line, volume: f32) -> Result<(), String> {
+    let stops = audio::stop_count();
+    let sound = ai::voice::speak(&line).await?;
+    run_blocking(move || audio::play_voice(sound, volume, stops, &|level| drop(app.emit("voice-level", level)))).await
+}
+
+/// A sound effect of the summons. Returns at once; the sound plays on its own.
+#[tauri::command]
+fn play_sfx(name: String, volume: f32) -> Result<(), String> {
+    let wav = audio::effect(&name).ok_or_else(|| format!("There is no sound called {name}."))?;
+    std::thread::spawn(move || drop(audio::play_effect(wav, volume)));
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_speech() {
+    audio::stop_voice();
+}
+
+#[tauri::command]
+async fn play_chime() -> Result<(), String> {
+    run_blocking(audio::chime).await
+}
+
+/// What the microphone heard, for the frontend (src/core/types/hearing.ts).
+#[derive(Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum HearingEvent {
+    Level { level: f32 },
+    Speaking,
+    /// The player talked over the companion, who was stopped.
+    Interrupted,
+    Transcribing,
+    Heard { text: String },
+    Nothing,
+    Error { message: String },
+    Ended { problem: Option<String> },
+}
+
+/// Listens until `finish_listening` or `cancel_listening`, and reports what is
+/// said as `hearing` events. `language`: what the player speaks, like "ja", or
+/// empty to recognize it each time. `lesson_language`: the subject's, or empty.
+/// `headphones`: listen while the companion speaks, and stop her when talked over.
+#[tauri::command]
+async fn start_listening(
+    app: tauri::AppHandle,
+    mode: microphone::Mode,
+    language: String,
+    lesson_language: String,
+    headphones: bool,
+) -> Result<(), String> {
+    // Loads the model while the player speaks.
+    tauri::async_runtime::spawn(engines::acquire(engines::Engine::Hearing, engines::Urgency::Now));
+    let emit = move |event: HearingEvent| {
+        let _ = app.emit("hearing", event);
+    };
+    let on_event = move |event: microphone::Event| match event {
+        microphone::Event::Level(level) => emit(HearingEvent::Level { level }),
+        microphone::Event::Speaking => emit(HearingEvent::Speaking),
+        microphone::Event::Interrupt => {
+            // Here rather than in the frontend, so that she stops at once.
+            audio::stop_voice();
+            emit(HearingEvent::Interrupted);
+        }
+        microphone::Event::Nothing => emit(HearingEvent::Nothing),
+        microphone::Event::Ended(problem) => emit(HearingEvent::Ended { problem }),
+        microphone::Event::Utterance(samples) => {
+            emit(HearingEvent::Transcribing);
+            let (emit, language, lesson) = (emit.clone(), language.clone(), lesson_language.clone());
+            tauri::async_runtime::spawn(async move {
+                let languages = ai::hearing::Languages { spoken: &language, lesson: &lesson };
+                emit(match ai::hearing::transcribe(&samples, languages).await {
+                    Ok(text) if text.is_empty() => HearingEvent::Nothing,
+                    Ok(text) => HearingEvent::Heard { text },
+                    Err(message) => HearingEvent::Error { message },
+                });
+            });
+        }
+    };
+    run_blocking(move || microphone::start(mode, headphones, on_event)).await
+}
+
+/// Hold to talk: writes down what was said. Conversation: stops.
+#[tauri::command]
+fn finish_listening() {
+    microphone::finish();
+}
+
+#[tauri::command]
+fn cancel_listening() {
+    microphone::cancel();
+}
+
+async fn run_blocking(job: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(job).await.map_err(|e| e.to_string())?
+}
+
+async fn run_blocking_value<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(job).await.map_err(|e| e.to_string())
+}
+
+/// What the app may start and when it stops it, from Settings. Nothing is started before.
+#[tauri::command]
+fn configure_engines(config: engines::Config) {
+    if let Some(manager) = engines::manager() {
+        manager.configure(config);
+    }
+}
+
+#[tauri::command]
+async fn engine_status() -> Vec<engines::Status> {
+    let Some(manager) = engines::manager() else { return vec![] };
+    manager.refresh().await;
+    manager.status()
+}
+
+/// Starts an engine that is likely to be needed soon.
+#[tauri::command]
+async fn warm_up_engine(engine: engines::Engine) -> Result<(), String> {
+    engines::acquire(engine, engines::Urgency::Now).await.map(drop)
+}
+
+/// The player wants the memory back. Work in progress fails.
+#[tauri::command]
+async fn stop_engine(engine: engines::Engine) {
+    if let Some(manager) = engines::manager() {
+        manager.stop(engine).await;
+    }
+}
+
+fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| format!("Couldn't resolve app data directory: {e}"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupInfo {
+    /// The edition with the engines inside.
+    complete: bool,
+    /// Where models can be put to be found.
+    models_dir: std::path::PathBuf,
+    /// Whether the app has installed ComfyUI itself.
+    comfyui_installed: bool,
+}
+
+#[tauri::command]
+async fn setup_info(app: tauri::AppHandle) -> Result<SetupInfo, String> {
+    let data_dir = data_dir(&app)?;
+    run_blocking_value(move || SetupInfo {
+        complete: engines::bundled::program("llama", "llama-server").is_some(),
+        models_dir: data_dir.join("models"),
+        comfyui_installed: engines::install::comfyui_root(&data_dir).join("main.py").exists(),
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Scan {
+    hardware: models::hardware::Hardware,
+    recommended: models::catalog::Tier,
+    /// For install_comfyui: the kind of the largest graphics card.
+    comfyui_gpu: &'static str,
+}
+
+/// What this computer has, and the preset that suits it.
+#[tauri::command]
+async fn scan_hardware(app: tauri::AppHandle) -> Result<Scan, String> {
+    let data_dir = data_dir(&app)?;
+    run_blocking_value(move || {
+        let hardware = models::hardware::scan(&engines::specs::llama_server(), &data_dir);
+        let largest = hardware.gpus.iter().max_by_key(|gpu| gpu.memory_mb);
+        let comfyui_gpu = largest.map_or("cpu", |gpu| engines::install::gpu_kind(&gpu.name, gpu.unified));
+        Scan { recommended: models::catalog::recommend(&hardware), comfyui_gpu, hardware }
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Catalog {
+    models: &'static [models::catalog::CatalogModel],
+    presets: [models::catalog::Preset; 4],
+    art_bytes: u64,
+}
+
+#[tauri::command]
+fn model_catalog() -> Catalog {
+    Catalog { models: models::catalog::MODELS, presets: models::catalog::PRESETS, art_bytes: models::catalog::ART_BYTES }
+}
+
+/// The models in the models folders and the folders chosen in Settings.
+#[tauri::command]
+async fn find_models(app: tauri::AppHandle) -> Result<Vec<models::library::FoundModel>, String> {
+    let folders = engines::specs::model_folders(&data_dir(&app)?);
+    run_blocking_value(move || models::library::find(&folders)).await
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadProgress {
+    id: String,
+    done: u64,
+    total: u64,
+}
+
+/// Downloads a model of the catalog into the models folder. Returns its path.
+#[tauri::command]
+async fn download_model(app: tauri::AppHandle, id: String) -> Result<std::path::PathBuf, String> {
+    let model = models::catalog::model(&id).ok_or_else(|| format!("There is no model {id}."))?;
+    let folder = format!("{:?}", model.engine).to_lowercase();
+    let dest = data_dir(&app)?.join("models").join(folder).join(model.file);
+    let url = model.url();
+    let last_percent = std::sync::atomic::AtomicU64::new(u64::MAX);
+    let file = net::download::File { id: &id, url: &url, sha256: model.sha256, size: model.bytes, dest: &dest };
+    net::download::download(file, |done, total| {
+        // About a hundred events for the whole file.
+        let percent = done * 100 / total.max(1);
+        if last_percent.swap(percent, std::sync::atomic::Ordering::Relaxed) != percent {
+            let _ = app.emit("download-progress", DownloadProgress { id: id.clone(), done, total });
+        }
+    })
+    .await?;
+    Ok(dest)
+}
+
+/// Downloads the SAM2 weights that cut characters out of their background
+/// (~470 MB, checked against their SHA-256), reporting progress as
+/// `download-progress` events with the ID `sam2`. Files already there intact
+/// are kept.
+#[tauri::command]
+async fn download_sam2(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = ai::sam2::model_dir(&data_dir(&app)?);
+    let count = ai::sam2::DOWNLOADS.len() as u64;
+    for (index, (name, sha256)) in ai::sam2::DOWNLOADS.iter().enumerate() {
+        let url = format!("{}/{name}", ai::sam2::DOWNLOAD_BASE);
+        let dest = dir.join(name);
+        let last_percent = std::sync::atomic::AtomicU64::new(u64::MAX);
+        let file = net::download::File { id: "sam2", url: &url, sha256, size: 0, dest: &dest };
+        net::download::download(file, |done, total| {
+            // The files one after another, as one bar: each is a quarter of it.
+            let percent = (index as u64 * 100 + done * 100 / total.max(1)) / count;
+            if last_percent.swap(percent, std::sync::atomic::Ordering::Relaxed) != percent {
+                let _ = app.emit("download-progress", DownloadProgress { id: "sam2".into(), done: percent, total: 100 });
+            }
+        })
+        .await?;
+    }
+    ai::sam2::check_model(&dir)
+}
+
+/// Cuts the character out of a picture (her splash art, say) with SAM2, for
+/// the summon reel's silhouettes. Writes a transparent PNG under
+/// generated_images/cutouts and returns its path; the picture is only read.
+#[tauri::command]
+async fn cut_out_image(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    let data = data_dir(&app)?;
+    let sam2_dir = ai::sam2::model_dir(&data);
+    ai::sam2::check_model(&sam2_dir)?;
+    let dir = data.join("generated_images").join("cutouts");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+    let source = std::path::PathBuf::from(&path);
+    if !source.is_file() {
+        return Err(format!("There is no picture at {path}"));
+    }
+    let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "image".into());
+    let dest = dir.join(format!("{stem}_{}_silhouette.png", &uuid::Uuid::new_v4().simple().to_string()[..8]));
+    let out = dest.clone();
+    tokio::task::spawn_blocking(move || ai::cutout::cut_out_character(&source, &out, &sam2_dir))
+        .await
+        .map_err(|e| format!("The cutout stopped: {e}"))??;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+/// ComfyUI's output and input folders: COMFYUI_OUTPUT_DIR (and the input beside
+/// it) if set, else those of the ComfyUI the app runs.
+fn comfy_dirs() -> (std::path::PathBuf, std::path::PathBuf) {
+    match std::env::var("COMFYUI_OUTPUT_DIR").ok().filter(|v| !v.is_empty()) {
+        Some(output) => {
+            let output = std::path::PathBuf::from(output);
+            let input = output.parent().map(|p| p.join("input")).unwrap_or_else(|| output.join("..").join("input"));
+            (output, input)
+        }
+        None => {
+            let root = ai::comfyui::default_comfyui_root();
+            (root.join("output"), root.join("input"))
+        }
+    }
+}
+
+/// The app's pictures and videos on disk, and its files in ComfyUI's folders (Settings > Storage).
+#[tauri::command]
+async fn scan_media(app: tauri::AppHandle) -> Result<storage::MediaScan, String> {
+    let images_dir = data_dir(&app)?.join("generated_images");
+    run_blocking_value(move || {
+        let (output, input) = comfy_dirs();
+        storage::MediaScan {
+            images: storage::files_under(&images_dir),
+            comfy: storage::comfy_files(&output, &input),
+            comfy_dir: output.is_dir().then(|| output.to_string_lossy().into_owned()),
+        }
+    })
+    .await
+}
+
+/// Deletes media the player chose to remove. Only inside generated_images and
+/// ComfyUI's output/kotoba_app, and the app's own uploads in ComfyUI's input;
+/// any other path is skipped.
+#[tauri::command]
+async fn delete_media(app: tauri::AppHandle, paths: Vec<String>) -> Result<storage::Freed, String> {
+    let images_dir = data_dir(&app)?.join("generated_images");
+    run_blocking_value(move || {
+        let (output, input) = comfy_dirs();
+        storage::delete(&paths, &[images_dir, output.join("kotoba_app")], Some(&input))
+    })
+    .await
+}
+
+/// Of these paths, the ones with no file: pictures deleted by hand, say,
+/// which the app then offers to make again (src/lib/artCheck.ts).
+#[tauri::command]
+async fn missing_files(paths: Vec<String>) -> Result<Vec<String>, String> {
+    run_blocking_value(move || paths.into_iter().filter(|path| !std::path::Path::new(path).is_file()).collect()).await
+}
+
+#[tauri::command]
+fn cancel_download(id: String) {
+    net::download::cancel(&id);
+}
+
+/// Installs ComfyUI, its nodes and models into the data folder, reporting
+/// each line as a `comfyui-install` event. `gpu`: nvidia, amd, m-series or cpu.
+#[tauri::command]
+async fn install_comfyui(app: tauri::AppHandle, gpu: String) -> Result<(), String> {
+    let data_dir = data_dir(&app)?;
+    let scripts = ai::comfyui::comfyui_base_dir();
+    engines::install::install_comfyui(&data_dir, &scripts, &gpu, |line| {
+        let _ = app.emit("comfyui-install", line);
+    })
+    .await
+}
+
+#[tauri::command]
+fn cancel_comfyui_install() {
+    engines::install::cancel();
+}
+
+/// Asks ComfyUI to give back its graphics memory, if it isn't drawing.
+/// Returns whether it was asked.
+#[tauri::command]
+async fn free_comfyui_memory() -> bool {
+    ai::comfyui::unload_models_if_idle().await
+}
+
+/// Keeps a sprite given as bytes (the shipped WebP ones) as a PNG file, for
+/// expression frames to be drawn from. Returns its path.
+#[tauri::command]
+async fn store_sprite(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<String, String> {
+    let dir = data_dir(&app)?.join("generated_images").join("sprites");
+    run_blocking_value(move || ai::expressions::store_sprite(&bytes, &dir).map(|path| path.to_string_lossy().into_owned())).await?
+}
+
+/// Keeps a picture the player chose as their profile picture: cropped to a
+/// square, as a PNG where the webview may read it. Returns its path.
+#[tauri::command]
+async fn store_profile_picture(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<String, String> {
+    let dir = data_dir(&app)?.join("generated_images").join("profile");
+    run_blocking_value(move || profile::store_picture(&bytes, &dir).map(|path| path.to_string_lossy().into_owned())).await?
+}
+
+/// Deletes a picture stored by `store_profile_picture`, once it is not used.
+#[tauri::command]
+fn remove_profile_picture(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let dir = data_dir(&app)?.join("generated_images").join("profile");
+    profile::remove_picture(std::path::Path::new(&path), &dir);
+    Ok(())
+}
+
+/// Where the face is in a sprite, or null if none is found.
+#[tauri::command]
+async fn find_face(app: tauri::AppHandle, sprite_path: String) -> Result<Option<ai::expressions::FaceBox>, String> {
+    let work = data_dir(&app)?.join("generated_images").join("work");
+    ai::expressions::find_face(std::path::Path::new(&sprite_path), &work).await
+}
+
+/// The sprite with its face (another expression) or mouth (open, for
+/// lip-sync) redrawn. Every other pixel, and the transparency, stay.
+#[tauri::command]
+async fn draw_expression_frame(
+    app: tauri::AppHandle,
+    sprite_path: String,
+    face: ai::expressions::FaceBox,
+    region: ai::expressions::Region,
+    denoise: f32,
+    positive_prompt: String,
+    negative_prompt: String,
+    lora_name: Option<String>,
+    lora_weight: Option<f32>,
+) -> Result<String, String> {
+    let images = data_dir(&app)?.join("generated_images");
+    let frame = ai::expressions::Frame {
+        sprite: std::path::Path::new(&sprite_path),
+        face,
+        region,
+        denoise,
+        prompt: &positive_prompt,
+        negative: &negative_prompt,
+        lora: lora_name.as_deref().map(|name| ai::comfyui::LoraInjection { name, weight: lora_weight.unwrap_or(1.0) }),
+    };
+    let path = ai::expressions::draw_frame(frame, &images.join("work"), &images.join("expressions")).await?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 /// Generates one image via ComfyUI using the named workflow config. Returns
@@ -59,6 +566,9 @@ async fn generate_character_concept(system_prompt: String) -> Result<String, Str
 /// transparent PNG instead (for character sprites that get layered over a
 /// scene). Any background works. It fails before rendering if the SAM2
 /// weights aren't installed, and after if no character could be found.
+/// `mask_png` is for the inpaint workflow: white where `input_image_path`
+/// should be redrawn. `background` work leaves the graphics card to a
+/// conversation that is going on.
 #[tauri::command]
 async fn generate_character_image(
     app_handle: tauri::AppHandle,
@@ -67,11 +577,14 @@ async fn generate_character_image(
     negative_prompt: String,
     reference_image_paths: Vec<String>,
     input_image_path: Option<String>,
+    mask_png: Option<Vec<u8>>,
     lora_name: Option<String>,
     lora_weight: Option<f32>,
     width: Option<u32>,
     height: Option<u32>,
     cutout: Option<bool>,
+    reference_strength: Option<f32>,
+    background: bool,
 ) -> Result<String, String> {
     let app_data_dir = app_handle
         .path()
@@ -101,9 +614,13 @@ async fn generate_character_image(
         &negative_prompt,
         &reference_image_paths,
         input_image_path.as_deref(),
+        mask_png,
         lora,
         size,
+        None,
+        reference_strength,
         &output_dir.to_string_lossy(),
+        if background { engines::Urgency::Background } else { engines::Urgency::Now },
     )
     .await?;
 
@@ -124,6 +641,55 @@ async fn generate_character_image(
     // The raw render (with its background) has no further use.
     let _ = tokio::fs::remove_file(&raw).await;
     Ok(cut.to_string_lossy().to_string())
+}
+
+/// Speaks lines and keeps them as one sound file, for a video to follow. Returns its path and
+/// its length in seconds. Kept under `generated_images/videos/audio/` (never a path from the frontend).
+#[tauri::command]
+async fn render_speech_file(app_handle: tauri::AppHandle, lines: Vec<ai::voice::Line>) -> Result<(String, f32), String> {
+    let dir = data_dir(&app_handle)?.join("generated_images").join("videos").join("audio");
+    ai::voice::render_to_file(&lines, &dir).await
+}
+
+/// Makes a short video from pictures of a character (the first it starts from, the second it ends
+/// on, more in between if the workflow takes them) and optionally a spoken line it is made to fit, with the video workflow of
+/// comfyui/configs/video.json. The file is kept under `generated_images/videos/` (the asset scope),
+/// resolved here, never passed in. It takes minutes and holds the graphics card, so call it with
+/// `background` true and only when nothing else needs the card.
+#[tauri::command]
+async fn generate_character_video(
+    app_handle: tauri::AppHandle,
+    image_paths: Vec<String>,
+    audio_path: Option<String>,
+    prompt: String,
+    negative_prompt: String,
+    seconds: f32,
+    width: Option<u32>,
+    height: Option<u32>,
+    background: bool,
+) -> Result<String, String> {
+    let output_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Couldn't resolve app data directory: {e}"))?
+        .join("generated_images")
+        .join("videos");
+    let size = match (width, height) {
+        (Some(w), Some(h)) => Some((w, h)),
+        (None, None) => None,
+        _ => return Err("Pass both width and height, or neither".to_string()),
+    };
+    ai::comfyui::generate_video(
+        &image_paths,
+        audio_path.as_deref(),
+        &prompt,
+        &negative_prompt,
+        seconds,
+        size,
+        &output_dir.to_string_lossy(),
+        if background { engines::Urgency::Background } else { engines::Urgency::Now },
+    )
+    .await
 }
 
 /// Assembles a kohya-ss-style training dataset (numbered images + matching
@@ -166,8 +732,8 @@ async fn assemble_lora_dataset(
 
 /// Invokes the user-supplied training script (KOHYA_TRAIN_SCRIPT env var)
 /// against a dataset already assembled by assemble_lora_dataset for this
-/// character_id, and returns the resulting LoRA's path. output_dir
-/// defaults to ComfyUI's own models/loras directory when not overridden -
+/// character_id, and returns the resulting LoRA's path, or null if it was
+/// paused; calling again continues. output_dir defaults to ComfyUI's own models/loras directory when not overridden -
 /// intentionally NOT under app_data_dir, since that's a genuinely
 /// different location (the ComfyUI installation itself).
 #[tauri::command]
@@ -177,17 +743,31 @@ async fn train_character_lora(
     character_name: String,
     trigger_word: String,
     output_dir: Option<String>,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let dataset_dir = lora_dataset_dir(&app_handle, &character_id)?;
     let resolved_output_dir = output_dir.unwrap_or_else(loras_dir);
     // The trainer redraws its progress bar constantly; only pass on new steps.
     let last_step = std::sync::atomic::AtomicU32::new(u32::MAX);
-    ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word, |progress| {
+    let outcome = ai::lora_training::train_lora(&dataset_dir, &resolved_output_dir, &character_name, &trigger_word, |progress| {
         if last_step.swap(progress.step, std::sync::atomic::Ordering::Relaxed) != progress.step {
             let _ = app_handle.emit("lora-training-progress", progress);
         }
     })
-    .await
+    .await?;
+    Ok(match outcome {
+        ai::lora_training::TrainingOutcome::Finished(path) => Some(path),
+        ai::lora_training::TrainingOutcome::Paused => None,
+    })
+}
+
+/// Saves the running training and stops it, freeing the GPU.
+/// `train_character_lora` then returns null. Does nothing if none is running.
+#[tauri::command]
+fn pause_lora_training(app_handle: tauri::AppHandle, character_id: String) -> Result<(), String> {
+    if !ai::lora_training::is_training() {
+        return Ok(());
+    }
+    ai::lora_training::request_pause(&lora_dataset_dir(&app_handle, &character_id)?)
 }
 
 fn loras_dir() -> String {
@@ -209,11 +789,18 @@ struct TrainingGpuStatus {
     needed_mb: u64,
 }
 
-/// Whether the GPU has room to train. Asks ComfyUI to unload its models
-/// first if it's idle. None means there's nothing to wait for.
+/// Whether the GPU has room to train. Stops idle engines for it first, and asks
+/// a ComfyUI that isn't the app's own to unload its models. None means there's nothing to wait for.
 #[tauri::command]
 async fn training_gpu_status() -> Option<TrainingGpuStatus> {
+    if ai::lora_training::is_training() {
+        return None; // the memory is in use by the training itself
+    }
     let (mut free_mb, needed_mb) = ai::lora_training::gpu_memory().await?;
+    if let (true, Some(manager)) = (free_mb < needed_mb, engines::manager()) {
+        manager.make_room_for_training().await;
+        free_mb = ai::lora_training::gpu_memory().await?.0;
+    }
     if free_mb < needed_mb && ai::comfyui::unload_models_if_idle().await {
         free_mb = ai::lora_training::gpu_memory().await?.0;
     }
@@ -343,6 +930,60 @@ fn main() {
             sql: include_str!("../migrations/011_character_art_sprites.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 12,
+            description: "app_settings",
+            sql: include_str!("../migrations/012_app_settings.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 13,
+            description: "character_images",
+            sql: include_str!("../migrations/013_character_images.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 14,
+            description: "character_studio",
+            sql: include_str!("../migrations/014_character_studio.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 15,
+            description: "study",
+            sql: include_str!("../migrations/015_study.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 16,
+            description: "subjects",
+            sql: include_str!("../migrations/016_subjects.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 17,
+            description: "shop",
+            sql: include_str!("../migrations/017_shop.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 18,
+            description: "generated_assets",
+            sql: include_str!("../migrations/018_generated_assets.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 19,
+            description: "learning_observations",
+            sql: include_str!("../migrations/019_learning_observations.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 20,
+            description: "lectures",
+            sql: include_str!("../migrations/020_lectures.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -353,9 +994,22 @@ fn main() {
         )
         .setup(|app| {
             load_env(app.path().app_config_dir().ok().as_deref());
+            let data_dir = app.path().app_data_dir()?;
             if let Ok(dir) = app.path().resource_dir() {
                 ai::comfyui::set_resource_dir(&dir);
+                engines::bundled::set_dirs(&dir, &data_dir);
             }
+            ai::comfyui::set_app_comfyui(&engines::install::comfyui_root(&data_dir));
+            let handle = app.handle().clone();
+            engines::init(engines::Manager::new(
+                move |engine| engines::specs::spec(engine, &data_dir),
+                engines::specs::health_url,
+                engines::specs::free_memory_mb,
+                ai::lora_training::is_training,
+                move |status| {
+                    let _ = handle.emit("engine-status", status);
+                },
+            ));
             Ok(())
         })
         .manage(AppEngine {
@@ -363,16 +1017,67 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             tokenize_japanese_text,
+            look_up_words,
             send_chat_message,
+            model_modalities,
             generate_character_concept,
+            generate_character_look,
+            generate_flashcards,
+            chat_with_tools,
+            model_context_size,
+            explain_text,
+            set_network_policy,
+            prepare_speech,
+            play_speech,
+            stop_speech,
+            play_sfx,
+            play_chime,
+            start_listening,
+            finish_listening,
+            cancel_listening,
+            setup_info,
+            scan_hardware,
+            model_catalog,
+            find_models,
+            download_model,
+            download_sam2,
+            missing_files,
+            cut_out_image,
+            scan_media,
+            delete_media,
+            cancel_download,
+            install_comfyui,
+            cancel_comfyui_install,
+            store_sprite,
+            store_profile_picture,
+            remove_profile_picture,
+            free_comfyui_memory,
+            find_face,
+            draw_expression_frame,
+            configure_engines,
+            engine_status,
+            warm_up_engine,
+            stop_engine,
+            web_search,
+            read_web_page,
+            youtube_search,
+            youtube_transcript,
             generate_character_image,
+            generate_character_video,
+            render_speech_file,
             assemble_lora_dataset,
             train_character_lora,
+            pause_lora_training,
             lora_training_preflight,
             lora_file_exists,
             find_trained_lora,
             training_gpu_status
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if let (tauri::RunEvent::Exit, Some(manager)) = (event, engines::manager()) {
+                manager.stop_all();
+            }
+        });
 }

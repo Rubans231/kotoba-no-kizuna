@@ -49,11 +49,16 @@ intact.
    `src-tauri/src/main.rs`.
 
 To start over with an empty database instead, run `./scripts/reset-dev-db.sh`. It keeps
-the old one as a backup.
+the old one as a backup. If the app still opens, **Settings → Reset all progress** does the
+same.
 
 ## Character art
 
-**"Couldn't reach ComfyUI"**: start it with `comfy launch`, then restart the app.
+**"Couldn't start ..."**: the message ends with the last lines of the engine's log and says
+where the rest is. Check the paths in [Configuration](configuration.md#engines-started-by-the-app).
+
+**"Couldn't reach ComfyUI"**: let the app start it (**Settings > Engines**), or start it with `comfy launch`, then press **Try again** in the
+Studio or restart the app.
 If it uses another address, set `COMFYUI_BASE_URL`.
 
 **"ComfyUI rejected the workflow"**: a node, option or model is missing. With ComfyUI
@@ -64,6 +69,9 @@ python setup_comfyui.py --check
 ```
 
 Then run `python setup_comfyui.py` to install it, and restart ComfyUI.
+
+**Errors mentioning KotobaCombineReferences**: run `python setup_comfyui.py` to copy the
+app's own node into ComfyUI, then restart ComfyUI.
 
 **"Node 'Anima IP-Adapter Loader (SigLIP2)' not found"**: install the IP-Adapter pack,
 its model and SigLIP2 by running `python setup_comfyui.py`, then restart ComfyUI and the
@@ -90,6 +98,9 @@ ComfyUI's output folder.
 
 **"Couldn't isolate the character" after 3 attempts**: restart the app to try again.
 
+**No sprite or splash art**: approve the companion's design and images in the
+[Studio](art-and-lora.md#studio).
+
 **Out of memory**: the model server and ComfyUI share the GPU. Use a smaller chat
 model or stop the server while art generates.
 
@@ -112,7 +123,7 @@ less GPU memory and is slower. Then restart the app.
 app trains it again. To use a backup instead, put the file back in `ComfyUI/models/loras/`
 and restart the app.
 
-**Nothing happens**: look for a failed companion in the **Log** panel and for
+**Nothing happens**: check that training is turned on in **Settings** and not paused. Then look for a failed companion in the **Log** panel and for
 `training.log` in her folder under `lora_datasets/`
 ([location](configuration.md#file-locations)). Failed companions are retried when the app
 starts.
@@ -137,16 +148,16 @@ xattr -dr com.apple.quarantine "/Applications/kotoba-no-kizuna.app"
 
 ```bash
 GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 kotoba-no-kizuna     # installed
-GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run tauri dev    # from source
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri dev    # from source
 ```
 
 ## Development
 
-**Buttons do nothing in the browser**: `npm run dev` has no backend. Use
-`npm run tauri dev`.
+**Buttons do nothing in the browser**: `pnpm dev` has no backend. Use
+`pnpm tauri dev`.
 
 **AppImage build fails with "failed to run linuxdeploy"**: run
-`npm run tauri build -- --verbose --bundles appimage` to see the cause.
+`pnpm tauri build --verbose --bundles appimage` to see the cause.
 
 | Cause | Fix |
 |---|---|

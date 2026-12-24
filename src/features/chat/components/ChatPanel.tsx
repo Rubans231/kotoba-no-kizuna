@@ -1,243 +1,96 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
-import { useCompanionChat } from '../hooks/useCompanionChat';
-import { usePersona } from '../../../lib/personaResolver';
-import type { VocabIntroduced } from '../../../core/types/companion';
+import { IDLE } from '../../../store/slices/createChatSlice';
+import { conversationId } from '../../../core/types/chat';
+import type { Subject } from '../../../core/types/subject';
+import { TEACHING_STYLES } from '../../../data/teachingStyles';
 import { getCurrentActivity } from '../../../lib/companionStatus';
+import { usePersona } from '../../../lib/personaResolver';
 import { overallBondLevel } from '../../../lib/relationship';
+import { useCompanionArt } from '../../../lib/useCompanionArt';
+import { CharacterSprite } from './CharacterSprite';
+import { Conversation } from './Conversation';
+import { CompanionChats } from './CompanionChats';
+import { ChatSwitches } from './ChatSwitches';
+import { useReadingAids } from '../useReadingAids';
 import { RelationshipBars } from './RelationshipBars';
-import { artSrc } from '../../../lib/artUrl';
-import './chatStage.css';
+import './chat.css';
 
-interface ChatPanelProps {
-  instanceId: string;
-}
-
-function parseVocab(japaneseTokens: string | undefined): VocabIntroduced[] {
-  if (!japaneseTokens) return [];
-  try {
-    const parsed = JSON.parse(japaneseTokens);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function VocabCallout({ items }: { items: VocabIntroduced[] }) {
-  if (items.length === 0) return null;
-  return (
-    <div
-      style={{
-        alignSelf: 'flex-start',
-        maxWidth: '85%',
-        background: '#15202b',
-        border: '1px solid #274050',
-        borderRadius: 10,
-        padding: '8px 12px',
-        fontSize: 13,
-      }}
-    >
-      <div style={{ color: '#7fd1b9', fontSize: 11, marginBottom: 4 }}>NEW WORDS</div>
-      {items.map((v, i) => (
-        <div key={i} style={{ marginBottom: i < items.length - 1 ? 8 : 0 }}>
-          <div>
-            <strong>{v.word}</strong>
-            <span style={{ color: '#999' }}> ({v.reading})</span> — {v.meaning}
-          </div>
-          {v.nuance && <div style={{ color: '#bbb', marginTop: 2 }}>{v.nuance}</div>}
-          {v.mnemonic && (
-            <div style={{ color: '#ffd166', marginTop: 2 }}>💡 {v.mnemonic}</div>
-          )}
-          {v.related_words.length > 0 && (
-            <div style={{ color: '#888', marginTop: 2 }}>
-              Related: {v.related_words.join(', ')}
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function ChatPanel({ instanceId }: ChatPanelProps) {
+/** The chat with one companion about one subject, in front of her scene. */
+export function ChatPanel({ instanceId, subject }: { instanceId: string; subject: Subject }) {
   const [showBond, setShowBond] = useState(false);
   const instance = useBoundStore((s) => s.companions[instanceId]);
-  const messages = useBoundStore((s) => s.conversations[instanceId] || []);
-  const draft = useBoundStore((s) => s.drafts[instanceId] ?? '');
-  const setDraft = useBoundStore((s) => s.setDraft);
-  const persona = usePersona(instance?.characterId ?? '');
-  const { sendMessage, isSending, error } = useCompanionChat(instanceId);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const characterId = instance?.characterId ?? '';
+  const persona = usePersona(characterId);
+  const first = conversationId(subject.id, instanceId);
+  const id = useBoundStore((s) => s.settings.collection.chats.current[first]) ?? first;
+  const messageCount = useBoundStore((s) => s.conversations[id]?.length ?? 0);
+  const busy = useBoundStore((s) => (s.activity[id] ?? IDLE).busy);
+  const network = useBoundStore((s) => s.settings.network);
+  const lastExpression = useBoundStore((s) => s.conversations[id]?.findLast((m) => m.sender === 'companion')?.details.expression);
+  const speaking = useBoundStore((s) => s.speaking?.state === 'playing' && Boolean(s.conversations[id]?.some((m) => m.id === s.speaking?.id)));
+  const { scene, sprite } = useCompanionArt(characterId);
+  const aids = useReadingAids(subject);
 
-  // Generated art for this companion (see lib/artQueue.ts) - all optional.
-  const art = useBoundStore((s) => s.characterArt[instance?.characterId ?? '']);
-  const backgroundSrc = artSrc(art?.chatBackgroundImagePath);
-  const spriteSrc = artSrc(art?.spriteImagePath);
-
-  // Sprite "talks" (a short bounce) when a new companion message lands. The
-  // first run for a conversation only records the last message id, so
-  // opening a chat or switching companions doesn't trigger it.
+  // The sprite bounces when a reply lands, but not when a chat is opened.
   const [talking, setTalking] = useState(false);
-  const talkTimer = useRef<number | undefined>(undefined);
-  const lastSeen = useRef<{ instanceId: string; messageId: string | null } | null>(null);
+  const seen = useRef({ id, busy });
   useEffect(() => {
-    const last = messages[messages.length - 1];
-    const messageId = last?.messageId ?? null;
-    const prev = lastSeen.current;
-    lastSeen.current = { instanceId, messageId };
-    if (!prev || prev.instanceId !== instanceId || prev.messageId === messageId) return;
-    if (last?.sender !== 'companion') return;
+    const before = seen.current;
+    seen.current = { id, busy };
+    if (before.id !== id || !before.busy || busy) return;
     setTalking(true);
-    window.clearTimeout(talkTimer.current);
-    talkTimer.current = window.setTimeout(() => setTalking(false), 1500);
-  }, [instanceId, messages]);
-  useEffect(() => () => window.clearTimeout(talkTimer.current), []);
+    const timer = window.setTimeout(() => setTalking(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [id, busy, messageCount]);
 
-  // Scroll to the most recent message whenever the conversation grows or
-  // the active companion changes - matches "chat opens at the bottom by
-  // default". Tab-switch-and-back scroll *position* preservation is
-  // handled separately by keeping ChatPanel mounted across tabs (see
-  // App.tsx) rather than here - this effect intentionally does NOT fire
-  // on unrelated re-renders, only on new messages or a companion switch.
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ block: 'end' });
-  }, [instanceId, messages.length]);
-
-  if (!instance) return <div style={{ padding: 24, color: '#888' }}>Loading companion...</div>;
-  if (!persona) return <div style={{ padding: 24, color: '#888' }}>Loading persona...</div>;
-
-  const handleSend = async () => {
-    if (!draft.trim() || isSending) return;
-    const text = draft;
-    setDraft(instanceId, '');
-    await sendMessage(text);
-  };
-
-  const spriteMood = isSending
-    ? 'chat-stage__sprite--thinking'
-    : talking
-      ? 'chat-stage__sprite--talking'
-      : '';
+  if (!instance || !persona) return null;
+  const japanese = subject.language === 'ja';
 
   return (
     <div className="chat-stage">
-      {backgroundSrc && <img className="chat-stage__bg" src={backgroundSrc} alt="" draggable={false} />}
-      {backgroundSrc && <div className="chat-stage__scrim" />}
-      {spriteSrc && (
-        <img
-          className={`chat-stage__sprite ${spriteMood}`}
-          src={spriteSrc}
-          alt={persona.displayName}
-          draggable={false}
-        />
-      )}
-      <div
-        className={`chat-stage__column ${backgroundSrc || spriteSrc ? 'chat-stage__column--with-art' : 'chat-stage__column--centered'}`}
-      >
-        <button
-          onClick={() => setShowBond((v) => !v)}
-          style={{
-            textAlign: 'left',
-            padding: '12px 16px',
-            background: 'transparent',
-            border: 'none',
-            borderBottom: '1px solid #333',
-            color: 'inherit',
-            cursor: 'pointer',
-            width: '100%',
-            flexShrink: 0,
-          }}
-        >
-          <div>
-            <strong>{persona.displayName}</strong>
-            <span style={{ marginLeft: 8, color: '#888', fontSize: 13 }}>
-              {persona.specialty} · Bond Lv.{overallBondLevel(instance.relationshipStats)}
+      {scene && <img className="chat-stage__bg" src={scene} alt="" draggable={false} />}
+      {scene && <div className="chat-stage__scrim" />}
+      <CharacterSprite
+        characterId={characterId}
+        fallback={sprite}
+        expression={busy ? 'thinking' : (lastExpression ?? 'neutral')}
+        speaking={speaking}
+        justReplied={talking}
+        className="chat-stage__sprite"
+        alt={persona.displayName}
+      />
+      <div className={`chat-stage__column ${scene || sprite ? 'chat-stage__column--with-art' : 'chat-stage__column--centered'}`}>
+        <header className="chat-header">
+          <button onClick={() => setShowBond((v) => !v)} aria-expanded={showBond}>
+            <span>
+              <strong>{persona.displayName}</strong>{' '}
+              <span className="muted chat-header__line" title={japanese ? persona.specialty : undefined}>
+                {japanese ? persona.specialty : `${subject.name}, ${TEACHING_STYLES[persona.archetype].short}`} · Bond Lv.
+                {overallBondLevel(instance.relationshipStats)}
+              </span>
             </span>
-          </div>
-          <div style={{ color: '#666', fontSize: 12, marginTop: 3, fontStyle: 'italic' }}>
-            {getCurrentActivity(persona.dailyRoutine)}
-          </div>
-        </button>
-
-        {showBond && (
-          <div style={{ flexShrink: 0 }}>
-            <RelationshipBars stats={instance.relationshipStats} />
-          </div>
-        )}
-
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            padding: 16,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
-        >
-          {messages.length === 0 && (
-            <div style={{ color: '#666', fontStyle: 'italic' }}>
-              Say hello to {persona.displayName} to start your first lesson.
-            </div>
-          )}
-          {messages.map((m) => (
-            <div key={m.messageId} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div
-                style={{
-                  alignSelf: m.sender === 'player' ? 'flex-end' : 'flex-start',
-                  background: m.sender === 'player' ? '#007acc' : '#2a2a2a',
-                  color: '#fff',
-                  padding: '8px 12px',
-                  borderRadius: 12,
-                  maxWidth: '75%',
-                }}
-              >
-                {m.rawText}
-              </div>
-              {m.sender === 'companion' && <VocabCallout items={parseVocab(m.japaneseTokens)} />}
-            </div>
-          ))}
-          {isSending && (
-            <div style={{ color: '#888', fontStyle: 'italic' }}>
-              {persona.displayName} is typing...
-            </div>
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        {error && <div style={{ color: '#ff6b6b', padding: '0 16px 8px', flexShrink: 0 }}>{error}</div>}
-
-        <div style={{ display: 'flex', gap: 8, padding: 16, borderTop: '1px solid #333', flexShrink: 0 }}>
-          <input
-            value={draft}
-            onChange={(e) => setDraft(instanceId, e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder={`Talk to ${persona.displayName}...`}
-            style={{
-              flex: 1,
-              padding: 10,
-              borderRadius: 8,
-              border: '1px solid #444',
-              background: '#1a1a1a',
-              color: '#fff',
-            }}
-          />
-          <button
-            onClick={handleSend}
-            disabled={isSending}
-            style={{
-              padding: '10px 18px',
-              borderRadius: 8,
-              background: '#007acc',
-              color: '#fff',
-              border: 'none',
-              cursor: isSending ? 'default' : 'pointer',
-            }}
-          >
-            Send
+            <small className="chat-header__line" title={getCurrentActivity(persona.dailyRoutine)}>{getCurrentActivity(persona.dailyRoutine)}</small>
           </button>
-        </div>
+          <div className="chat-header__tools">
+            <CompanionChats subjectId={subject.id} instanceId={instanceId} current={id} />
+            <ChatSwitches subject={subject} />
+          </div>
+        </header>
+        {showBond && <RelationshipBars stats={instance.relationshipStats} />}
+        <Conversation
+          id={id}
+          name={persona.displayName}
+          subject={subject}
+          persona={persona}
+          aids={aids}
+          canLookUp={network.enabled && (network.web || network.youtube)}
+          empty={
+            <p className="muted">
+              Say hello to {persona.displayName} to start your first lesson in {subject.name}.
+            </p>
+          }
+        />
       </div>
     </div>
   );

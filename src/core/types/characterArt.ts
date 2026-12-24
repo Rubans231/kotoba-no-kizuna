@@ -1,10 +1,10 @@
 /**
  * Which identity source produced an image. Ranked none < prompt < ipadapter
- * < lora: a character has no LoRA until her training finishes, so art made
- * earlier is "provisional" and gets regenerated once a better source exists.
+ * < lora: art made before a better source existed is "provisional" and gets
+ * regenerated.
  *  - prompt:    text description only (visualDesignPrompt)
- *  - ipadapter: her base reference image via the single_ipa workflow
- *  - lora:      her trained character LoRA
+ *  - ipadapter: her reference images via IP-Adapter (the default)
+ *  - lora:      her trained character LoRA (experimental, off by default)
  */
 export type ArtSource = 'none' | 'prompt' | 'ipadapter' | 'lora';
 

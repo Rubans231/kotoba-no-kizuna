@@ -8,7 +8,10 @@ use lindera::tokenizer::Tokenizer;
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TokenResult {
     pub surface: String,
+    /// Part of speech, e.g. 動詞.
     pub feature: String,
+    /// Its first subdivision, e.g. 非自立 or 接続助詞.
+    pub detail: String,
     pub reading: Option<String>,
     pub base_form: Option<String>,
 }
@@ -38,11 +41,12 @@ impl NlpAnalyzer {
             for token in tokens.iter_mut() {
             let surface = token.surface.to_string();
 
-            let (feature, reading, base_form) = {
+            let (feature, detail, reading, base_form) = {
                 let details = token.details();
 
                 (
                     details.first().copied().unwrap_or("*").to_string(),
+                    details.get(1).copied().unwrap_or("*").to_string(),
                     details.get(7).map(|s| s.to_string()),
                     details.get(6).map(|s| s.to_string()),
                 )
@@ -51,6 +55,7 @@ impl NlpAnalyzer {
             results.push(TokenResult {
                 surface,
                 feature,
+                detail,
                 reading,
                 base_form,
             });

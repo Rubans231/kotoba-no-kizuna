@@ -1,0 +1,84 @@
+.summon {
+  position: fixed; inset: 0; z-index: 90;
+  display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(ellipse at center, #1c1b3a 0%, #0a0a16 75%);
+  color: #fff; cursor: pointer; user-select: none;
+}
+.summon--board { background: radial-gradient(ellipse at center, #1f3a2e 0%, #08140f 75%); }
+.summon--lights { background: radial-gradient(ellipse at center, #3a2a1f 0%, #140c08 75%); }
+.summon--roulette { background: radial-gradient(ellipse at center, #3a1f2c 0%, #14080e 75%); }
+.summon__skip { position: absolute; right: 20px; bottom: 20px; }
+.summon__stage { display: flex; flex-direction: column; align-items: center; gap: 22px; animation: summon-in 0.35s ease-out; }
+.summon__glyph { font-size: 96px; line-height: 1; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5)); animation: summon-bob 0.9s ease-in-out infinite alternate; }
+.summon__caption { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: 0.02em; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.summon__dots { display: flex; gap: 8px; }
+.summon__dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); transition: background 0.3s; }
+.summon__dot--on { background: #fff; }
+
+/* Board game */
+.summon__board { display: flex; gap: 6px; }
+.summon__tile { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.35); font-size: 26px; transition: transform 0.25s; }
+.summon__tile--3 { background: #35508a; }
+.summon__tile--4 { background: #6f3f9b; }
+.summon__tile--5 { background: #a87a12; }
+.summon__tile--here { transform: translateY(-10px) scale(1.15); border-color: #fff; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5); }
+
+/* Red light, green light */
+.summon__track { display: flex; align-items: center; gap: 24px; width: min(640px, 86vw); }
+.summon__light { flex: none; width: 56px; height: 56px; border-radius: 50%; transition: background 0.2s, box-shadow 0.2s; }
+.summon__light--green { background: #2ecc71; box-shadow: 0 0 28px #2ecc71; }
+.summon__light--red { background: #e74c3c; box-shadow: 0 0 28px #e74c3c; }
+.summon__lane { position: relative; flex: 1; height: 56px; border-bottom: 4px dashed rgba(255, 255, 255, 0.4); }
+.summon__runner { position: absolute; bottom: 4px; font-size: 38px; transition: left 0.7s ease-out; }
+.summon__finish { position: absolute; right: 0; bottom: 4px; font-size: 34px; }
+
+/* Roulette */
+.summon__chamber { position: relative; width: 120px; height: 120px; border-radius: 50%; border: 4px solid rgba(255, 255, 255, 0.5); background: #2b2b33; transition: transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.summon__round { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: #0c0c10; }
+.summon__round--loaded { background: #e8b84a; box-shadow: 0 0 10px #e8b84a; }
+
+
+@keyframes summon-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes summon-bob { to { transform: translateY(-12px) rotate(4deg); } }
+@keyframes summon-pop { from { transform: scale(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* 3D: the canvas fills the overlay; what is on top of it stays DOM. */
+.summon > [aria-hidden] canvas { pointer-events: none; }
+.summon__stage--over3d { position: relative; z-index: 2; padding: 26px 40px; border-radius: 18px; background: rgba(8, 10, 22, 0.55); border: 1px solid rgba(127, 224, 200, 0.45); box-shadow: 0 0 40px rgba(127, 224, 200, 0.25); backdrop-filter: blur(6px); animation: summon-pop 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 0.25s both; }
+.summon__skip { z-index: 3; }
+
+/* A 3D scene's caption and dots, over it at the bottom. */
+.summon__hud3d { position: absolute; left: 0; right: 0; bottom: 9vh; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; }
+.summon__hud3d .summon__caption { padding: 6px 26px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); font-size: 30px; letter-spacing: 0.04em; animation: summon-pop 0.35s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.summon__caption--green { color: #b9ffd2; text-shadow: 0 0 18px rgba(61, 255, 138, 0.8), 0 2px 6px #000; }
+.summon__caption--red { color: #ffc2c7; text-shadow: 0 0 18px rgba(255, 43, 58, 0.85), 0 2px 6px #000; }
+
+/* The reveal: silhouettes on a reel, then her splash art. */
+.reveal { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.reveal__flat { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--fx) 28%, #0b0b26) 0%, #05050f 70%); }
+.reveal__stage { position: absolute; inset: 6vh 0 10vh; display: grid; place-items: center; pointer-events: none; }
+.reveal__silhouette {
+  max-height: 78vh; max-width: 70vw; object-fit: contain;
+  /* Black, with the rarity's light round its edge. */
+  filter: brightness(0) drop-shadow(0 0 2px var(--fx)) drop-shadow(0 0 18px color-mix(in srgb, var(--fx) 70%, transparent));
+  animation: reveal-tick 0.16s ease-out;
+}
+.reveal__silhouette--slow { animation: reveal-tick-slow 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.reveal__silhouette--locked { animation: reveal-lock 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); filter: brightness(0) drop-shadow(0 0 3px #fff) drop-shadow(0 0 30px var(--fx)) drop-shadow(0 0 60px var(--fx)); }
+.reveal__silhouette--filled { filter: brightness(1) drop-shadow(0 0 14px var(--fx)); transition: filter 0.45s ease-out; }
+.reveal__splash { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; animation: reveal-splash 0.6s cubic-bezier(0.2, 0.9, 0.3, 1); }
+/* Her splash, filling the screen: blurred behind, whole in front. */
+.reveal__splash-bg { position: absolute; inset: -4%; width: 108%; height: 108%; object-fit: cover; filter: blur(28px) brightness(0.5) saturate(1.2); }
+.reveal__splash-art { position: relative; height: 100%; max-width: 100%; object-fit: contain; box-shadow: 0 0 80px rgba(0, 0, 0, 0.6); animation: reveal-art 4s ease-out forwards; }
+.reveal__splash-art--figure { height: 70%; filter: brightness(0) drop-shadow(0 0 20px var(--fx)); }
+.reveal__card { position: absolute; left: 0; right: 0; bottom: 8vh; display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: 0 2px 12px #000; }
+.reveal__stars { color: var(--fx); font-size: 54px; letter-spacing: 0.12em; filter: drop-shadow(0 0 14px var(--fx)); animation: summon-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 0.25s both; }
+.reveal__name { padding: 4px 26px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); border: 1px solid color-mix(in srgb, var(--fx) 60%, transparent); font-size: 30px; font-weight: 700; letter-spacing: 0.05em; animation: summon-in 0.5s ease-out 0.45s both; }
+.reveal__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes reveal-tick { from { transform: scale(1.05); opacity: 0.55; } to { transform: none; opacity: 1; } }
+@keyframes reveal-tick-slow { from { transform: scale(0.92) translateY(8px); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes reveal-lock { 0% { transform: scale(1.18); } 100% { transform: none; } }
+@keyframes reveal-splash { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
+@keyframes reveal-art { from { transform: scale(1.0); } to { transform: scale(1.04); } }
+
+@media (prefers-reduced-motion: reduce) { .summon *, .summon { animation: none !important; transition: none !important; } }

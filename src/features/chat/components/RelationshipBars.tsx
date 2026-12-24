@@ -15,8 +15,8 @@ export function RelationshipBars({ stats }: { stats: RelationshipStats }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 16px' }}>
       {LABELS.map(({ key, label, color }) => (
         <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ width: 72, fontSize: 11, color: '#999' }}>{label}</div>
-          <div style={{ flex: 1, background: '#2a2a2a', borderRadius: 4, height: 6, overflow: 'hidden' }}>
+          <div style={{ width: 72, fontSize: 11, color: 'var(--muted)' }}>{label}</div>
+          <div style={{ flex: 1, background: 'var(--surface-2)', borderRadius: 4, height: 6, overflow: 'hidden' }}>
             <div
               style={{
                 width: `${Math.min(100, stats[key])}%`,
@@ -26,7 +26,7 @@ export function RelationshipBars({ stats }: { stats: RelationshipStats }) {
               }}
             />
           </div>
-          <div style={{ width: 24, fontSize: 11, color: '#999', textAlign: 'right' }}>{stats[key]}</div>
+          <div style={{ width: 24, fontSize: 11, color: 'var(--muted)', textAlign: 'right' }}>{stats[key]}</div>
         </div>
       ))}
     </div>

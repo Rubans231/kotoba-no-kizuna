@@ -1,0 +1,44 @@
+.commissions {
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commission {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+
+.commission p {
+  margin: 2px 0 8px;
+}
+
+.commission--claimed {
+  opacity: 0.6;
+}
+
+.commission__gems {
+  color: var(--gold);
+}
+
+.commission__reward {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  min-width: 92px;
+}
+
+.commissions-button {
+  position: relative;
+}
+
+.commissions-button > .nav-item__dot {
+  top: -2px;
+  right: 2px;
+}

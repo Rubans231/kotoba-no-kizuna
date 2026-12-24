@@ -1,0 +1,8 @@
+.tour { display: flex; flex-direction: column; gap: 12px; max-width: 460px; text-align: left; }
+.tour h3 { margin: 0; font-size: 20px; }
+.tour p { margin: 0; line-height: 1.6; white-space: pre-line; }
+.tour__head { display: flex; justify-content: space-between; align-items: center; }
+.tour__dots { display: flex; gap: 6px; justify-content: center; }
+.tour__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); }
+.tour__dot--on { background: var(--accent); }
+.tour__foot { display: flex; justify-content: space-between; gap: 8px; }
