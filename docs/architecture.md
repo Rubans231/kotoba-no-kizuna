@@ -61,7 +61,7 @@ src-tauri/src/
 | `pause_lora_training` | Save the running training and free the GPU |
 | `lora_training_preflight` | Check that the training script exists |
 | `training_gpu_status` | Report free GPU memory, stopping idle engines if needed |
-| `prepare_speech`, `play_speech`, `stop_speech`, `play_chime` | Sound. Played here because the webview on Linux needs extra packages for it |
+| `prepare_speech`, `speak_lines` (a text, gapless), `play_speech` (one line), `stop_speech`, `play_chime` | Sound. Played here because the webview on Linux needs extra packages for it |
 | `configure_engines`, `engine_status`, `warm_up_engine`, `stop_engine` | Settings > Engines |
 | `lora_file_exists`, `find_trained_lora` | Look for trained LoRA files |
 | `tokenize_japanese_text` | Split Japanese text into words |

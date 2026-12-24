@@ -138,6 +138,100 @@ pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64, on_level: &dyn F
     Ok(())
 }
 
+/// Quieter than this (of full scale) is silence, at the ends of a spoken part.
+const SILENCE: f32 = 0.012;
+/// Kept of a part's silence at each end, so a word's breath isn't clipped.
+const KEEP_MS: u32 = 40;
+/// Between two parts of one text: a breath, not a stop.
+const BETWEEN_MS: u32 = 90;
+
+/// The samples of an interleaved buffer to keep: from the first sound to the
+/// last, with `keep_ms` either side, on frame boundaries. Empty if all silence.
+pub fn trim_silence(samples: &[f32], channels: usize, rate: u32, threshold: f32, keep_ms: u32) -> std::ops::Range<usize> {
+    let channels = channels.max(1);
+    let frames = samples.len() / channels;
+    let loud = |frame: usize| samples[frame * channels..(frame + 1) * channels].iter().any(|s| s.abs() > threshold);
+    let Some(first) = (0..frames).find(|&f| loud(f)) else { return 0..0 };
+    let last = (0..frames).rev().find(|&f| loud(f)).unwrap_or(first);
+    let keep = (rate as usize * keep_ms as usize) / 1000;
+    first.saturating_sub(keep) * channels..(last + 1 + keep).min(frames) * channels
+}
+
+/// One spoken part, decoded and without the silence the voice model pads it with.
+fn trimmed(wav: Vec<u8>) -> Result<rodio::buffer::SamplesBuffer, String> {
+    let sound = Decoder::new_wav(Cursor::new(wav)).map_err(|e| format!("The voice server sent sound that can't be read: {e}"))?;
+    let (channels, rate) = (sound.channels(), sound.sample_rate());
+    let samples: Vec<rodio::Sample> = sound.collect();
+    let keep = trim_silence(&samples, channels.get() as usize, rate.get(), SILENCE, KEEP_MS);
+    Ok(rodio::buffer::SamplesBuffer::new(channels, rate, samples[keep].to_vec()))
+}
+
+/// Plays the parts of one text as they arrive, one after another on one
+/// device, with only a breath between them: no device opened and closed, no
+/// padding, between parts. Ends when `parts` is closed and all is played, or
+/// on a stop. Blocks. Levels as `play_voice`.
+pub fn play_voice_parts(parts: std::sync::mpsc::Receiver<Vec<u8>>, volume: f32, stops_before: u64, on_level: &dyn Fn(f32)) -> Result<(), String> {
+    use std::sync::mpsc::TryRecvError;
+    // Nothing is opened until the first part is there: the wait for it is silent anyway.
+    let first = match parts.recv() {
+        Ok(wav) => wav,
+        Err(_) => return Ok(()),
+    };
+    let device = open_device()?;
+    let player = Arc::new(Player::connect_new(device.mixer()));
+    player.set_volume(volume.clamp(0.0, 1.0));
+    {
+        let mut speaking = SPEAKING.lock().unwrap_or_else(|e| e.into_inner());
+        if stop_count() != stops_before {
+            return Ok(());
+        }
+        if let Some(before) = speaking.replace(player.clone()) {
+            before.stop();
+        }
+    }
+    let _playing = Playing::start();
+    let level = Arc::new(AtomicU32::new(0));
+    let mut appended = 0usize;
+    let mut append = |wav: Vec<u8>| -> Result<(), String> {
+        let part = trimmed(wav)?;
+        if appended > 0 {
+            let (channels, rate) = (part.channels(), part.sample_rate());
+            let gap = vec![0.0; (rate.get() as usize * BETWEEN_MS as usize / 1000) * channels.get() as usize];
+            player.append(rodio::buffer::SamplesBuffer::new(channels, rate, gap));
+        }
+        player.append(Metered::new(part, level.clone()));
+        appended += 1;
+        Ok(())
+    };
+    append(first)?;
+    let mut open = true;
+    loop {
+        if stop_count() != stops_before {
+            break;
+        }
+        if open {
+            match parts.try_recv() {
+                Ok(wav) => append(wav)?,
+                Err(TryRecvError::Disconnected) => open = false,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        if !open && player.empty() {
+            break;
+        }
+        on_level(f32::from_bits(level.load(Ordering::Relaxed)));
+        std::thread::sleep(LEVEL_EVERY);
+    }
+    let stops_now = stop_count();
+    let mut left = DEVICE_TAIL;
+    while left > Duration::ZERO && stop_count() == stops_now {
+        std::thread::sleep(LEVEL_EVERY);
+        left = left.saturating_sub(LEVEL_EVERY);
+    }
+    on_level(0.0);
+    Ok(())
+}
+
 /// How long the sound device needs to play what it was given.
 const DEVICE_TAIL: Duration = Duration::from_millis(350);
 
@@ -188,6 +282,21 @@ pub fn chime() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trims_the_silence_round_a_spoken_part() {
+        // 1 kHz mono: 100 ms silence, 50 ms sound, 200 ms silence.
+        let mut samples = vec![0.001f32; 100];
+        samples.extend(std::iter::repeat(0.5).take(50));
+        samples.extend(std::iter::repeat(-0.002).take(200));
+        let keep = trim_silence(&samples, 1, 1000, 0.012, 10);
+        assert_eq!(keep, 90..160);
+        // Stereo stays on frame boundaries.
+        let stereo: Vec<f32> = samples.iter().flat_map(|&s| [s, s]).collect();
+        let keep = trim_silence(&stereo, 2, 1000, 0.012, 10);
+        assert_eq!((keep.start % 2, keep.end % 2), (0, 0));
+        assert_eq!(trim_silence(&[0.0; 30], 1, 1000, 0.012, 10), 0..0);
+    }
 
     fn silence(ms: usize) -> Vec<u8> {
         let data = vec![0; 24 * ms * 2];

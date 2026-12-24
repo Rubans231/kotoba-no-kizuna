@@ -154,6 +154,30 @@ fn play_sfx(name: String, volume: f32) -> Result<(), String> {
     Ok(())
 }
 
+/// Speaks a text's parts without a pause between them: each part is made
+/// while the one before plays, and all play on one device, trimmed of the
+/// silence the voice model pads them with. Returns when done or stopped.
+#[tauri::command]
+async fn speak_lines(app: tauri::AppHandle, lines: Vec<ai::voice::Line>, volume: f32) -> Result<(), String> {
+    let stops = audio::stop_count();
+    let (parts, arriving) = std::sync::mpsc::channel::<Vec<u8>>();
+    let making = tauri::async_runtime::spawn(async move {
+        for line in lines {
+            if audio::stop_count() != stops {
+                break;
+            }
+            let wav = ai::voice::speak(&line).await?;
+            if parts.send(wav).is_err() {
+                break;
+            }
+        }
+        Ok::<(), String>(())
+    });
+    let played = run_blocking(move || audio::play_voice_parts(arriving, volume, stops, &|level| drop(app.emit("voice-level", level)))).await;
+    let made = making.await.map_err(|e| e.to_string())?;
+    played.and(made)
+}
+
 #[tauri::command]
 fn stop_speech() {
     audio::stop_voice();
@@ -1031,6 +1055,7 @@ fn main() {
             play_speech,
             stop_speech,
             play_sfx,
+            speak_lines,
             play_chime,
             start_listening,
             finish_listening,

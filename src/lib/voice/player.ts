@@ -42,25 +42,15 @@ export async function speak({ id, text, voice, language, delivery = '' }: Speech
   if (lines.length === 0) return;
   setSpeaking({ id, state: 'preparing' });
   try {
-    // Lines are made ahead of the one playing, so that a slow one doesn't leave a gap.
-    const ready: (Promise<void> | undefined)[] = [];
-    const start = (i: number) => {
-      if (i >= lines.length || ready[i]) return;
-      ready[i] = prepare(lines[i]);
-      // Reported when it is its turn.
-      ready[i].catch(() => {});
-    };
-    start(0);
-    start(1);
-    for (const [i, line] of lines.entries()) {
-      await ready[i];
-      if (turn !== mine) return;
-      start(i + 1);
-      start(i + 2);
-      setSpeaking({ id, state: 'playing' });
-      await invoke('play_speech', { line, volume: useBoundStore.getState().settings.voice.volume });
-      if (turn !== mine) return;
-    }
+    // The first part ready (and the second on its way), then the whole text plays in one go:
+    // the backend makes each next part while one plays, with no pause between them.
+    const first = prepare(lines[0]);
+    if (lines[1]) prepare(lines[1]).catch(() => {});
+    await first;
+    if (turn !== mine) return;
+    setSpeaking({ id, state: 'playing' });
+    await invoke('speak_lines', { lines, volume: useBoundStore.getState().settings.voice.volume });
+    if (turn !== mine) return;
     setSpeaking(null);
   } catch (err) {
     if (turn !== mine) return;
