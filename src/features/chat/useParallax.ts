@@ -8,12 +8,13 @@ const FIGURE = { x: 7, y: 3 };
 const FOLLOW = 5;
 
 /**
- * Depth on the chat stage: the scene and the companion drift apart as the
- * pointer moves. One animation frame loop, running only while they move,
+ * Depth on the chat stage: the scene (and a figure, if given) drift as the
+ * pointer moves. The companion on the chat stage isn't moved: her `translate`
+ * is her voice's nods. One animation frame loop, running only while they move,
  * writes translate3d to the two layers (compositor-only, nothing is
  * re-laid out or re-painted); the pointer only sets where they head.
  */
-export function useParallax(stage: RefObject<HTMLElement | null>, layers: { scene: string; figure: string }, on: boolean): void {
+export function useParallax(stage: RefObject<HTMLElement | null>, layers: { scene: string; figure?: string }, on: boolean): void {
   const target = useRef({ x: 0, y: 0 });
   useEffect(() => {
     const root = stage.current;
@@ -22,7 +23,7 @@ export function useParallax(stage: RefObject<HTMLElement | null>, layers: { scen
     let frame = 0;
     let last = 0;
     const scene = () => root.querySelector<HTMLElement>(layers.scene);
-    const figure = () => root.querySelector<HTMLElement>(layers.figure);
+    const figure = () => (layers.figure ? root.querySelector<HTMLElement>(layers.figure) : null);
     const step = (time: number) => {
       const dt = last ? Math.min(0.05, (time - last) / 1000) : 1 / 60;
       last = time;

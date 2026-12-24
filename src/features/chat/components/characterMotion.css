@@ -4,76 +4,68 @@
  * expression and holds it, and when she talks her head nods with the stress
  * of her voice. Nothing hops. (src/lib/characterMotion.ts picks the posture.)
  *
- * Every movement is its own registered custom property, so each can be
- * animated or eased on its own and they all add up in one transform:
- *   --breath, --sway   loop forever, at periods that never line up
- *   --pose-*           the posture of the expression, eased into over ~1 s
- *   --glance           a look aside now and then
- *   --talk             0..1, the loudness of her voice, smoothed (set from code)
- *   --jolt             a one-off start (a surprise, a new expression)
- * --amp (0 to 1, Settings > Appearance > Character motion) scales it all.
+ * Built for the compositor: each kind of movement owns one transform
+ * property, and the ones that never stop are plain keyframes on it, which
+ * the graphics card runs by itself without restyling or repainting her:
+ *   scale      breathing (a loop)
+ *   rotate     her weight shifting (a loop, at a period that never lines up with the breath)
+ *   transform  the posture of her expression, eased into over about a second
+ *   translate  a glance, a start, a nod (one-offs), and while she talks, the
+ *              nods of her voice (written by CharacterSprite)
+ * --amp (0 to 1, Settings > Appearance > Character motion) scales the postures;
+ * Subtle has its own, smaller loops.
  */
-@property --breath { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --sway { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --glance { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --jolt { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --pose-x { syntax: '<length>'; inherits: false; initial-value: 0px; }
-@property --pose-y { syntax: '<length>'; inherits: false; initial-value: 0px; }
-@property --pose-r { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-@property --pose-s { syntax: '<number>'; inherits: false; initial-value: 1; }
-
 .sprite {
   --amp: 1;
-  --talk: 0;
-  --breath-time: 5.2s;
   transform-origin: 50% 100%;
-  transform:
-    translateX(calc((var(--pose-x) + var(--glance) * -6px + var(--sway) * 1.5px) * var(--amp)))
-    translateY(calc((var(--pose-y) - var(--talk) * 3px - var(--breath) * 1.5px + var(--jolt) * -5px) * var(--amp)))
-    rotate(calc((var(--pose-r) + var(--sway) * 0.45deg + var(--glance) * 1.2deg + var(--talk) * 0.6deg) * var(--amp)))
-    scale(calc(1 + (var(--pose-s) - 1 + var(--jolt) * 0.012) * var(--amp)), calc(1 + (var(--pose-s) - 1 + var(--breath) * 0.009 + var(--jolt) * 0.012) * var(--amp)));
-  /* Postures are eased into, like a person shifting, not snapped. */
-  transition: --pose-x 1s cubic-bezier(0.35, 0, 0.25, 1), --pose-y 1s cubic-bezier(0.35, 0, 0.25, 1), --pose-r 1.1s cubic-bezier(0.35, 0, 0.25, 1), --pose-s 1s cubic-bezier(0.35, 0, 0.25, 1);
+  transition: transform 1s cubic-bezier(0.35, 0, 0.25, 1);
   animation:
-    sprite-breath var(--breath-time) ease-in-out infinite,
+    sprite-breath 5.2s ease-in-out infinite,
     sprite-sway 7.3s ease-in-out infinite alternate,
-    var(--a-glance, none),
-    var(--a-jolt, none);
-  will-change: transform;
+    var(--a-once, none);
+  will-change: transform, scale, rotate, translate;
+}
+html[data-character-motion='subtle'] .sprite {
+  animation:
+    sprite-breath-soft 5.2s ease-in-out infinite,
+    sprite-sway-soft 7.3s ease-in-out infinite alternate,
+    var(--a-once, none);
 }
 
 /* Postures (src/lib/characterMotion.ts: BODY_POSE). Small: she stays in her place. */
-.sprite--idle { --pose-x: 0px; --pose-y: 0px; --pose-r: 0deg; --pose-s: 1; }
+.sprite--idle { transform: none; }
 /* Happy: a little taller, leaning in. */
-.sprite--perk { --pose-x: 0px; --pose-y: -4px; --pose-r: 0.6deg; --pose-s: 1.012; --breath-time: 4.2s; }
-/* Sad: sunk a little, turned away, breathing slowly. */
-.sprite--slump { --pose-x: 3px; --pose-y: 6px; --pose-r: -0.8deg; --pose-s: 0.985; --breath-time: 6.8s; }
-/* Surprised: drawn back and up, holding her breath. */
-.sprite--recoil { --pose-x: 2px; --pose-y: -3px; --pose-r: -0.5deg; --pose-s: 1.008; --breath-time: 3.4s; }
+.sprite--perk { transform: translateY(calc(var(--amp) * -4px)) rotate(calc(var(--amp) * 0.6deg)) scale(calc(1 + var(--amp) * 0.012)); }
+/* Sad: sunk a little, turned away. */
+.sprite--slump { transform: translate(calc(var(--amp) * 3px), calc(var(--amp) * 6px)) rotate(calc(var(--amp) * -0.8deg)) scale(calc(1 - var(--amp) * 0.015)); }
+/* Surprised: drawn back and up. */
+.sprite--recoil { transform: translate(calc(var(--amp) * 2px), calc(var(--amp) * -3px)) rotate(calc(var(--amp) * -0.5deg)) scale(calc(1 + var(--amp) * 0.008)); }
 /* Thinking: her head tilted, weight on one side. */
-.sprite--lean { --pose-x: -7px; --pose-y: 1px; --pose-r: -1.8deg; --pose-s: 1; }
+.sprite--lean { transform: translate(calc(var(--amp) * -7px), calc(var(--amp) * 1px)) rotate(calc(var(--amp) * -1.8deg)); }
 /* Embarrassed: shrinking, turned a little away. */
-.sprite--shy { --pose-x: 5px; --pose-y: 3px; --pose-r: 1.4deg; --pose-s: 0.985; --breath-time: 3.8s; }
+.sprite--shy { transform: translate(calc(var(--amp) * 5px), calc(var(--amp) * 3px)) rotate(calc(var(--amp) * 1.4deg)) scale(calc(1 - var(--amp) * 0.015)); }
 /* Annoyed: squared up, leaning towards you. */
-.sprite--huff { --pose-x: -2px; --pose-y: -1px; --pose-r: -0.3deg; --pose-s: 1.022; --breath-time: 3.6s; }
+.sprite--huff { transform: translate(calc(var(--amp) * -2px), calc(var(--amp) * -1px)) rotate(calc(var(--amp) * -0.3deg)) scale(calc(1 + var(--amp) * 0.022)); }
 
-/* A new expression: one small start, then the posture eases in. Surprise starts harder. */
-.sprite--settling { --a-jolt: sprite-jolt 0.5s cubic-bezier(0.3, 0, 0.3, 1) 1; }
-.sprite--settling.sprite--recoil { --a-jolt: sprite-jolt-big 0.55s cubic-bezier(0.2, 0, 0.3, 1) 1; }
-.sprite--glance { --a-glance: sprite-glance 1.6s ease-in-out 1; }
+/* One-offs, on translate. A new expression: a small start; a surprise, a bigger one. */
+.sprite--settling { --a-once: sprite-start 0.5s cubic-bezier(0.3, 0, 0.3, 1) 1; }
+.sprite--settling.sprite--recoil { --a-once: sprite-start-big 0.55s cubic-bezier(0.2, 0, 0.3, 1) 1; }
+.sprite--glance { --a-once: sprite-glance 1.6s ease-in-out 1; }
 /* A reply without a voice: one nod, as someone who has said her piece. */
-.sprite--replied { --a-jolt: sprite-nod 0.7s ease-in-out 1; }
+.sprite--replied { --a-once: sprite-nod 0.7s ease-in-out 1; }
 
-@keyframes sprite-breath { 0%, 100% { --breath: 0; } 45% { --breath: 1; } }
-@keyframes sprite-sway { from { --sway: -1; } to { --sway: 1; } }
-@keyframes sprite-glance { 0%, 100% { --glance: 0; } 30%, 70% { --glance: 1; } }
-@keyframes sprite-jolt { 0% { --jolt: 0; } 30% { --jolt: 0.6; } 100% { --jolt: 0; } }
-@keyframes sprite-jolt-big { 0% { --jolt: 0; } 18% { --jolt: 1.6; } 100% { --jolt: 0; } }
-@keyframes sprite-nod { 0%, 100% { --jolt: 0; } 35% { --jolt: -0.7; } 65% { --jolt: 0.25; } }
+@keyframes sprite-breath { 0%, 100% { scale: 1 1; } 45% { scale: 1.003 1.01; } }
+@keyframes sprite-breath-soft { 0%, 100% { scale: 1 1; } 45% { scale: 1.0015 1.005; } }
+@keyframes sprite-sway { from { rotate: -0.45deg; } to { rotate: 0.45deg; } }
+@keyframes sprite-sway-soft { from { rotate: -0.2deg; } to { rotate: 0.2deg; } }
+@keyframes sprite-start { 0%, 100% { translate: 0 0; } 30% { translate: 0 -3px; } }
+@keyframes sprite-start-big { 0%, 100% { translate: 0 0; } 18% { translate: 0 -8px; } }
+@keyframes sprite-glance { 0%, 100% { translate: 0 0; } 30%, 70% { translate: -6px 0; } }
+@keyframes sprite-nod { 0%, 100% { translate: 0 0; } 35% { translate: 0 4px; } 65% { translate: 0 -1.5px; } }
 
 html.reduce-motion .sprite,
 html[data-character-motion='off'] .sprite {
   animation: none;
   transition: none;
-  --talk: 0 !important;
+  translate: none !important;
 }

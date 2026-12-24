@@ -11,7 +11,7 @@ export function SpriteLab() {
   const [expression, setExpression] = useState<Expression>('neutral');
   const [speaking, setSpeaking] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
-  useParallax(stage, { scene: '.chat-stage__bg', figure: '.chat-stage__sprite' }, true);
+  useParallax(stage, { scene: '.chat-stage__bg' }, true);
   useEffect(() => {
     if (!speaking) return;
     // Syllables: a level that rises and falls four or five times a second, louder on stressed ones.

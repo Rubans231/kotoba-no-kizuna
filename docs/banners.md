@@ -150,7 +150,7 @@ with the language model and ComfyUI:
   memory at 1440p); Low: no post-processing or shadows, fewer particles, up to 1.3 megapixels
   (under 30 MB)
 - If frames come slower than about 38 per second, a High scene drops to Low by itself
-- The board on the page draws at 24 frames per second while nothing moves, and not at all when
+- The board on the page draws at 10 frames per second while nothing moves, and not at all when
   scrolled away or hidden
 
 The silhouettes are each companion's splash art cut out of its background with SAM2, made in

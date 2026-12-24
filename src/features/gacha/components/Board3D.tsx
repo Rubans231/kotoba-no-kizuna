@@ -48,7 +48,7 @@ export function Board3D({ quality, tiles, position, generous, characterId, displ
   );
   return (
     <div className={`board3d ${generous ? 'board3d--generous' : ''}`} role="group" aria-label="The summon board">
-      <Scene3D quality={quality} load={loadBoard} params={params} options={{ clearColor: null, idleFps: 24, fov: 40 }} onFail={onFail} />
+      <Scene3D quality={quality} load={loadBoard} params={params} options={{ clearColor: null, idleFps: 10, fov: 40 }} onFail={onFail} />
       <p className="sr-only" aria-live="polite">
         On tile {position + 1} of {tiles.length}: {rewardLabel(tiles[position])}
       </p>

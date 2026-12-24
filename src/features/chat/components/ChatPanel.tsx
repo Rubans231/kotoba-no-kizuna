@@ -17,7 +17,8 @@ import { RelationshipBars } from './RelationshipBars';
 import { useAutoTalk } from '../useAutoTalk';
 import { useParallax } from '../useParallax';
 
-const PARALLAX_LAYERS = { scene: '.chat-stage__bg', figure: '.chat-stage__sprite' };
+// Only the scene drifts: her `translate` is her voice's nods.
+const PARALLAX_LAYERS = { scene: '.chat-stage__bg' };
 import { changeSettings } from '../../../lib/settings';
 import { Radio } from 'lucide-react';
 import './chat.css';

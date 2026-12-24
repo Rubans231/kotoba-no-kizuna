@@ -10,6 +10,7 @@ export function formatClock(ms: number): string {
 export function usePomodoroLeft(): number {
   const endsAt = useBoundStore((s) => s.pomodoroEndsAt);
   const left = useBoundStore((s) => s.pomodoroLeftMs);
-  const now = useNow(500);
+  // Only while it runs: a stopped or paused timer has nothing to count.
+  const now = useNow(endsAt === null ? 0 : 500);
   return endsAt === null ? left : endsAt - now;
 }
