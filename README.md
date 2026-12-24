@@ -73,6 +73,7 @@ Ollama needs three settings:
 
 - [Development](docs/development.md)
 - [Architecture](docs/architecture.md)
+- [Building and publishing, step by step](docs/building.md)
 - [Releasing](docs/releasing.md)
 
 ## Built with

@@ -5,6 +5,8 @@ src-tauri/gen/
 *.log
 .env
 *.db
+# ...but not the vendored crates' own files: cargo checks every one of them.
+!src-tauri/vendor/**/*.db
 *.db-journal
 .DS_Store
 Thumbs.db

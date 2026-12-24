@@ -1,5 +1,8 @@
 # Releasing
 
+New to it? [Building and publishing, step by step](building.md) walks through all of it
+from a fresh CachyOS/Arch install.
+
 Pushing a version tag makes GitHub Actions build every installer and attach them
 to a draft release. You review the draft and publish it.
 
