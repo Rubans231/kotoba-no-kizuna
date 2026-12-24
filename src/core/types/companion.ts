@@ -73,6 +73,8 @@ export interface RelationshipDelta {
 }
 
 export interface CompanionReply {
+  /** How the player's last message treats her; older replies lack it. */
+  player_tone?: PlayerTone;
   speech: string;
   /** How she says it, in English. */
   delivery: string;
@@ -147,6 +149,12 @@ function subjectBlock({ subject, references }: PromptContext): string {
 
 const EXPRESSION_RULE = `the face you make while saying it, one of ${EXPRESSIONS.join(', ')}; neutral unless the moment clearly calls for another`;
 
+/** Judged before she speaks, so that what she says and the face she makes follow from it (src/lib/conduct.ts). */
+export const PLAYER_TONES = ['kind', 'neutral', 'playful', 'rude', 'hostile', 'lewd', 'apologetic'] as const;
+export type PlayerTone = (typeof PLAYER_TONES)[number];
+const PLAYER_TONE_RULE =
+  "how the player's last message treats you: kind, neutral, playful (friendly teasing), rude (insults, swearing at you, contempt, e.g. \"bonjour bitch\"), hostile (threats, cruelty), lewd (sexual remarks about you), or apologetic (they say sorry for how they treated you)";
+
 /** Measured, so never guessed: unclear is the answer whenever their words don't show it. */
 const PLAYER_STATE_RULE =
   "how the player's last message shows them to be: unclear, engaged, pleased, confused, frustrated or bored. Unclear unless their words clearly show it (\"I don't get it\" is confused, \"ugh, again?\" frustrated, \"oh, that's cool!\" pleased); a short or plain message is unclear";
@@ -155,7 +163,7 @@ const ANSWER_CHECK_RULE =
 
 const DELIVERY_EXAMPLES = "'delighted, almost laughing' or 'gentle and reassuring'";
 
-const REPLY_SHAPE = `{"speech": "", "delivery": "", "expression": "neutral", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}, "player_state": "unclear", "answer_check": "none"}`;
+const REPLY_SHAPE = `{"player_tone": "neutral", "expression": "neutral", "speech": "", "delivery": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}, "player_state": "unclear", "answer_check": "none"}`;
 
 /** The same person teaching something else: another language, or any other subject. */
 function buildSubjectPrompt(persona: CompanionPersona, ctx: PromptContext): string {
@@ -180,9 +188,10 @@ LEVEL: ${subject.level || 'beginner'}.${known}${subjectBlock(ctx)}${ctx.learnerB
 ONE TURN: teach one idea, in 2 to 6 sentences, then let the player respond, often with a question that makes them use it. Correct mistakes kindly and say what was right about them.
 
 REPLY with only this JSON: ${REPLY_SHAPE}
+- player_tone (judge it first): ${PLAYER_TONE_RULE}
+- expression: ${EXPRESSION_RULE} It follows from player_tone: never happy at an insult.
 - speech: what you say, ${language ? `mostly in ${language} that fits the level` : 'in English'}. Plain text without markdown.
 - delivery: how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}.
-- expression: ${EXPRESSION_RULE}
 - translation: ${language ? 'the speech in natural English' : 'an empty string'}.
 - vocab_introduced: 0 to 3 ${item} that you really taught in this turn and that are worth a flashcard. word: the ${language ? 'word' : 'term'}. reading: ${language ? 'its pronunciation if the script needs it, else empty' : 'an empty string'}. meaning: a short definition in English. nuance: ${deep ? 'when it applies, or what it is easily confused with' : 'an empty string'}. mnemonic: ${deep ? 'a memory hook' : 'an empty string'}.
 - relationship_delta: small integers, mostly 0; at most two of them 1 or 2 when the moment deserves it.
@@ -238,11 +247,12 @@ TEACHING DEPTH: ${teachingDepthInstruction(persona.rarity, forceDeep)}${abilitie
 
 LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${ctx.learnerBlock}
 
-RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape:
+RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape (judge player_tone first; your expression and speech follow from it):
 {
+  "player_tone": "${PLAYER_TONE_RULE}",
+  "expression": "${EXPRESSION_RULE}",
   "speech": "your in-character Japanese dialogue (a little English is fine if it fits your personality)",
   "delivery": "how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}",
-  "expression": "${EXPRESSION_RULE}",
   "translation": "a natural English translation of the speech",
   "vocab_introduced": [
     {

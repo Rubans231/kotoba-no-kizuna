@@ -9,6 +9,7 @@ import { addProducer, requestGeneration } from './queue';
 import { shopPictures } from './shopPictures';
 import { splashCutouts } from './splashCutouts';
 import { stories } from '../story/producer';
+import { diaries } from '../life';
 import { videoClips } from './videoClips';
 
 let started = false;
@@ -32,6 +33,8 @@ export async function startGeneration(): Promise<void> {
     // Quick, and without ComfyUI: SAM2 on the CPU.
     addProducer(splashCutouts);
     addProducer(expressionFrames);
+    // Their days: a few lines each, so they have lived while you were away.
+    addProducer(diaries);
     // Stories and moments: written, drawn, found and voiced ahead.
     addProducer(stories);
     // Last: a video holds the card for minutes.

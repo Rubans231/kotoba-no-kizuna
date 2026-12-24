@@ -180,7 +180,7 @@ export function Conversation({ id, name, subject, persona, aids, canLookUp, empt
         }}
       >
         {messages.length === 0 && <div className="conversation__empty">{empty}</div>}
-        {messages.map((message) => (
+        {messages.filter((message) => !message.details.hidden).map((message) => (
           <MessageBubble
             key={message.id}
             message={message}

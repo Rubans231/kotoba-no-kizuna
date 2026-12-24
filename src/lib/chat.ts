@@ -1,4 +1,8 @@
 import { maybeMoment } from './story/moments';
+import { changeSettings } from './settings';
+import { CONDUCT_RULES, enforceConduct, grudgeBlock, nextGrudge } from './conduct';
+import { diaryOf, lastTalkedAt, lifeBlock } from './life';
+import { BRACKET_RULES } from './autoTalk';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
@@ -73,6 +77,15 @@ export async function sendDraft(conversation: string, options: { lookUp: boolean
   store.setDraft(conversation, '');
   store.setQuote(conversation, null);
   await reply(conversation, options);
+}
+
+/**
+ * A note of what is happening, not said by the player (silence, coming back:
+ * src/lib/autoTalk.ts), and her reply to it. Not shown in the chat.
+ */
+export async function sendNote(conversation: string, note: string): Promise<void> {
+  putMessage({ id: crypto.randomUUID(), conversationId: conversation, sender: 'player', text: note, translation: '', details: { hidden: true }, createdAt: new Date().toISOString() });
+  await reply(conversation, { lookUp: false });
 }
 
 /** Answers the last message. Also used to try again after an error. */
@@ -182,6 +195,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const last = messages[messages.length - 1];
   const question = [last.details.quote?.text, last.text].filter(Boolean).join('\n');
   const tokens = await contextTokens();
+  const now = new Date();
 
   const referenceChars = charsFor(tokens * REFERENCE_SHARE);
   const found = lookUp ? await research(question, subject, tokens, onStatus) : { sources: [], notes: '' };
@@ -207,7 +221,11 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     basePrompt +
     (replyLanguage({ chat: true }) ? `\n\n${replyLanguage({ chat: true })}` : '') +
     (teaching.length ? `\n\nYOUR OWN SKILLS (always do these):\n${teaching.map((l) => `- ${l}`).join('\n')}` : '') +
-    (earlier ? `\n\nEARLIER CHATS WITH THIS PLAYER (you remember them; do not repeat yourself):\n${earlier}` : '');
+    (earlier ? `\n\nEARLIER CHATS WITH THIS PLAYER (you remember them; do not repeat yourself):\n${earlier}` : '') +
+    `\n\n${CONDUCT_RULES}` +
+    grudgeBlock(store.settings.grudges[instance.instanceId] ?? null, now) +
+    lifeBlock(persona, now, lastTalkedAt(store.conversations, instance.instanceId, last.createdAt), diaryOf(instance.characterId)) +
+    `\n\n${BRACKET_RULES}`;
 
   const shared = sharedWith(last.id);
   const files = shared.flatMap((item) => (item.text ? [item.text] : []));
@@ -221,7 +239,15 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     userMessage,
     media: media.length > 0 ? media : null,
   });
-  const parsed = tidy(parseModelJson<CompanionReply>(raw), subject.language);
+  // An insult never gets a smile, and it costs (src/lib/conduct.ts).
+  const parsed = enforceConduct(tidy(parseModelJson<CompanionReply>(raw), subject.language));
+  const grudge = nextGrudge(store.settings.grudges[instance.instanceId] ?? null, parsed.player_tone, now);
+  if (grudge !== (store.settings.grudges[instance.instanceId] ?? null)) {
+    const grudges = { ...useBoundStore.getState().settings.grudges };
+    if (grudge) grudges[instance.instanceId] = grudge;
+    else delete grudges[instance.instanceId];
+    changeSettings({ grudges });
+  }
   putMessage({
     id: crypto.randomUUID(),
     conversationId: conversation,
@@ -238,8 +264,9 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     createdAt: new Date().toISOString(),
   });
   for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);
-  recordObservations(observe(messages, parsed, { subjectId: subject.id, characterId: instance.characterId }, new Date()));
-  recordLesson(instance.instanceId, parsed);
+  // A note of silence says nothing about how the player learns, and isn't talking with her.
+  if (!last.details.hidden) recordObservations(observe(messages, parsed, { subjectId: subject.id, characterId: instance.characterId }, new Date()));
+  recordLesson(instance.instanceId, parsed, !last.details.hidden);
 }
 
 function tidy(reply: CompanionReply, language = ''): CompanionReply {
@@ -260,7 +287,7 @@ function recordObservations(seen: Observation[]): void {
 }
 
 /** Bond, abilities and commissions. */
-function recordLesson(instanceId: string, { relationship_delta: delta, vocab_introduced }: CompanionReply): void {
+function recordLesson(instanceId: string, { relationship_delta: delta, vocab_introduced }: CompanionReply, talked = true): void {
   const store = useBoundStore.getState();
   const instanceNow = store.companions[instanceId];
   const bonus = instanceNow ? skillEffects(store.settings.collection, instanceNow.characterId).bondXp : 0;
@@ -277,7 +304,7 @@ function recordLesson(instanceId: string, { relationship_delta: delta, vocab_int
   const instance = useBoundStore.getState().companions[instanceId];
   if (instance) void upsertCompanion(instance);
   unlockEarnedAbilities();
-  void advanceCommission('daily_talk', 1);
+  if (talked) void advanceCommission('daily_talk', 1);
   if (vocab_introduced.length > 0) void advanceCommission('daily_learn_words', vocab_introduced.length);
 }
 

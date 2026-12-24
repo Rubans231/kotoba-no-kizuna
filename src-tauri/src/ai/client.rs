@@ -7,8 +7,9 @@ use serde_json::{json, Map, Value};
 // "just follow the format instruction," so this constrains sampling itself
 // rather than hoping the prompt is obeyed.
 const REPLY_GRAMMAR: &str = r#"
-root ::= "{" ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"expression\":" ws expression "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta "," ws "\"player_state\":" ws player-state "," ws "\"answer_check\":" ws answer-check ws "}"
+root ::= "{" ws "\"player_tone\":" ws player-tone "," ws "\"expression\":" ws expression "," ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta "," ws "\"player_state\":" ws player-state "," ws "\"answer_check\":" ws answer-check ws "}"
 relationship-delta ::= "{" ws "\"affection\":" ws integer "," ws "\"trust\":" ws integer "," ws "\"respect\":" ws integer "," ws "\"comfort\":" ws integer "," ws "\"friendship\":" ws integer "," ws "\"study_compatibility\":" ws integer "," ws "\"shared_memories\":" ws integer ws "}"
+player-tone ::= "\"kind\"" | "\"neutral\"" | "\"playful\"" | "\"rude\"" | "\"hostile\"" | "\"lewd\"" | "\"apologetic\""
 player-state ::= "\"unclear\"" | "\"engaged\"" | "\"pleased\"" | "\"confused\"" | "\"frustrated\"" | "\"bored\""
 answer-check ::= "\"none\"" | "\"correct\"" | "\"partly\"" | "\"wrong\""
 expression ::= "\"neutral\"" | "\"happy\"" | "\"sad\"" | "\"surprised\"" | "\"thinking\"" | "\"embarrassed\"" | "\"annoyed\""
@@ -103,6 +104,8 @@ fn english_schema() -> Value {
 const EXPRESSIONS: [&str; 7] = ["neutral", "happy", "sad", "surprised", "thinking", "embarrassed", "annoyed"];
 /// How the player's last message showed them to be, as in src/lib/learner/observations.ts. Unclear unless it clearly showed.
 const PLAYER_STATES: [&str; 6] = ["unclear", "engaged", "pleased", "confused", "frustrated", "bored"];
+/// How the player's last message treats her. Judged first, so the line she says, and her face, follow from it.
+const PLAYER_TONES: [&str; 7] = ["kind", "neutral", "playful", "rude", "hostile", "lewd", "apologetic"];
 /// Whether the player's last message answered a question the companion had asked, and how well.
 const ANSWER_CHECKS: [&str; 4] = ["none", "correct", "partly", "wrong"];
 
@@ -118,9 +121,10 @@ fn reply_schema() -> Value {
         ("related_words", json!({ "type": "array", "items": text() })),
     ]);
     object_schema(vec![
+        ("player_tone", json!({ "type": "string", "enum": PLAYER_TONES })),
+        ("expression", json!({ "type": "string", "enum": EXPRESSIONS })),
         ("speech", text()),
         ("delivery", english_schema()),
-        ("expression", json!({ "type": "string", "enum": EXPRESSIONS })),
         ("translation", english_schema()),
         ("vocab_introduced", json!({ "type": "array", "items": vocab_item })),
         (
@@ -500,7 +504,7 @@ mod tests {
 
     #[test]
     fn grammar_and_schema_allow_the_same_values() {
-        for (rule, values) in [("expression", &EXPRESSIONS[..]), ("player-state", &PLAYER_STATES[..]), ("answer-check", &ANSWER_CHECKS[..])] {
+        for (rule, values) in [("player-tone", &PLAYER_TONES[..]), ("expression", &EXPRESSIONS[..]), ("player-state", &PLAYER_STATES[..]), ("answer-check", &ANSWER_CHECKS[..])] {
             let line = REPLY_GRAMMAR.lines().find(|l| l.starts_with(&format!("{rule} ::="))).unwrap();
             let in_grammar: Vec<&str> = line.split("\\\"").skip(1).step_by(2).collect();
             assert_eq!(in_grammar, values);

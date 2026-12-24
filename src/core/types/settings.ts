@@ -1,3 +1,4 @@
+import type { Grudge } from '../../lib/conduct';
 import { DEFAULT_COLLECTION } from '../../lib/collection';
 import type { CollectionState } from '../../lib/collection';
 import type { BoardState } from '../../lib/board';
@@ -78,6 +79,10 @@ export interface AppSettings {
   setupDone: boolean;
   /** The player stopped the background generation; it waits until they start it again. */
   generationPaused: boolean;
+  /** Auto conversation: she goes on by herself, and chases an answer to her questions (src/lib/autoTalk.ts). */
+  autoTalk: boolean;
+  /** Companions still upset with the player, by instance ID (src/lib/conduct.ts). */
+  grudges: Record<string, Grudge>;
   /** Companions have little scenes of their own now and then in chat (src/lib/story/moments.ts). */
   moments: boolean;
   /** What was chosen in the first-run setup (or from a preset since): Restore downloads it again if it's gone. */
@@ -116,4 +121,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoFix: false,
   setupChoice: null,
   moments: true,
+  autoTalk: false,
+  grudges: {},
 };

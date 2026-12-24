@@ -74,3 +74,21 @@ different characters (`COLLECTION_LIMIT` in `src/lib/collection.ts`).
   chat starts with a short reminder of what you said in the others.
 
 These are kept in `settings.collection`.
+
+## Feelings, time, and conversations that go on
+
+- **How she's treated.** Before she says anything, the model judges your message
+  (`player_tone`: kind, neutral, playful, rude, hostile, lewd, apologetic), so her line and her
+  face follow from it. Rude, hostile or lewd: she reacts as someone with her personality would
+  (hurt, cold, offended, sharp), doesn't teach that turn, and the bond drops. She stays cooler
+  until you apologize, or for a day (`src/lib/conduct.ts`); the app makes sure an insult never
+  gets a smile. Friendly teasing is fine.
+- **Time passes for her.** She knows the time, how long since you talked, and what she did
+  meanwhile: a diary of a few lines a day per companion, written in the background (group
+  "Their days"), each day following on from the last, with a storyline of her own that moves
+  along (`src/lib/life.ts`). After a long time away she greets you first, in her own way.
+- **Auto** (the switch in the chat header). You don't have to answer every line: when you're
+  quiet, once she has finished speaking and you aren't typing or talking, she goes on by
+  herself a few steps; after a question she asks again, then more firmly, then shows she's
+  annoyed at being ignored and waits (`src/lib/autoTalk.ts`). These notes of silence are sent
+  to the model in [brackets] and never shown in the chat.

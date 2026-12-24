@@ -40,6 +40,8 @@ export interface ChatMessage {
     delivery?: string;
     /** The player said it, and speech recognition wrote it down. */
     spoken?: boolean;
+    /** Not said by the player: a note of what is happening (silence, coming back), for the model only (src/lib/autoTalk.ts). */
+    hidden?: boolean;
     /** The face the companion made while saying it. */
     expression?: Expression;
     sources?: Source[];

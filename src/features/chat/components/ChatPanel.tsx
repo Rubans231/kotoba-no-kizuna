@@ -14,6 +14,9 @@ import { CompanionChats } from './CompanionChats';
 import { ChatSwitches } from './ChatSwitches';
 import { useReadingAids } from '../useReadingAids';
 import { RelationshipBars } from './RelationshipBars';
+import { useAutoTalk } from '../useAutoTalk';
+import { changeSettings } from '../../../lib/settings';
+import { Radio } from 'lucide-react';
 import './chat.css';
 
 /** The chat with one companion about one subject, in front of her scene. */
@@ -31,6 +34,9 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
   const speaking = useBoundStore((s) => s.speaking?.state === 'playing' && Boolean(s.conversations[id]?.some((m) => m.id === s.speaking?.id)));
   const { scene, sprite } = useCompanionArt(characterId);
   const aids = useReadingAids(subject);
+  const activeTab = useBoundStore((s) => s.activeTab);
+  const autoTalk = useBoundStore((s) => s.settings.autoTalk);
+  useAutoTalk(id, activeTab === 'chat');
 
   // The sprite bounces when a reply lands, but not when a chat is opened.
   const stage = useRef<HTMLDivElement>(null);
@@ -82,6 +88,14 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
             <small className="chat-header__line" title={getCurrentActivity(persona.dailyRoutine)}>{getCurrentActivity(persona.dailyRoutine)}</small>
           </button>
           <div className="chat-header__tools">
+            <button
+              className={`btn btn--small chat-auto ${autoTalk ? 'chat-auto--on' : ''}`}
+              aria-pressed={autoTalk}
+              title="Auto: she goes on by herself when you're quiet, and chases an answer to her questions"
+              onClick={() => changeSettings({ autoTalk: !autoTalk })}
+            >
+              <Radio size={13} /> Auto
+            </button>
             <CompanionChats subjectId={subject.id} instanceId={instanceId} current={id} />
             <ChatSwitches subject={subject} />
           </div>
