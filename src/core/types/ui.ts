@@ -47,6 +47,8 @@ export interface UiSettings {
   barPos: { x: number; y: number } | null;
   /** The same, for the card that shows what the Studio is drawing. */
   studioBarPos: { x: number; y: number } | null;
+  /** The background progress cards: shown, shrunk to a pill, or not at all. */
+  floatingCards: 'shown' | 'minimized' | 'hidden';
   sidebar: SidebarMode;
   /** Gone until shown again with the same key. */
   sidebarHidden: boolean;
@@ -71,6 +73,7 @@ export const DEFAULT_UI: UiSettings = {
   effects3d: 'auto',
   barPos: null,
   studioBarPos: null,
+  floatingCards: 'shown',
   sidebar: 'auto',
   sidebarHidden: false,
   navOrder: [],

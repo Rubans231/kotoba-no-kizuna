@@ -103,6 +103,17 @@ export function AppearanceSettings() {
         <Toggle label="Summon sounds" hint="Sound effects while a summon plays." checked={ui.summonSound} onChange={(summonSound) => changeUi({ summonSound })} />
         <label className="setting">
           <span>
+            Background progress cards
+            <small>The floating cards that show what is being drawn or made. Small: a ring in the corner, a click shows the card.</small>
+          </span>
+          <select className="field" value={ui.floatingCards} onChange={(e) => changeUi({ floatingCards: e.target.value as 'shown' | 'minimized' | 'hidden' })}>
+            <option value="shown">Shown</option>
+            <option value="minimized">Small</option>
+            <option value="hidden">Hidden</option>
+          </select>
+        </label>
+        <label className="setting">
+          <span>
             Summon effects
             <small>3D scenes for the summons and farewells. Low is lighter on the graphics card, for slower machines or while a model is busy on it. Off uses the flat 2D ones.</small>
           </span>
