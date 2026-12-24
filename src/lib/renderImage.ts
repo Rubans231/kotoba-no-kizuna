@@ -48,6 +48,8 @@ export async function renderImage(request: RenderRequest): Promise<string> {
     referenceStrength: request.referenceStrength ?? null,
     background: request.background ?? false,
   });
+  // Nothing back is a failure, not a picture: what waits for it would otherwise ask again forever.
+  if (!path) throw new Error('ComfyUI gave no image');
   const image = {
     path,
     characterId: request.characterId,

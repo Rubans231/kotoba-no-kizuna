@@ -7,6 +7,8 @@ export interface Notification {
   title: string;
   text?: string;
   action?: { label: string; run: () => void };
+  /** Work going on: how far it is, 0 to 1. Stays until it is replaced or dismissed. */
+  progress?: number;
 }
 
 export interface NotificationSlice {

@@ -17,6 +17,7 @@ import { bestRarity } from '../../../lib/summon/slides';
 import type { BoardMove, SummonKind, SummonOutcome } from '../../../lib/summon/slides';
 import { useBannerArt } from '../../../lib/useBannerArt';
 import { RandomBannerScreen } from '../../randomBanner/components/RandomBannerScreen';
+import { onSitDown, wantsSitDown } from '../../../lib/barStage';
 import { SplashArt } from '../../art/components/SplashArt';
 import { BoardView } from '../../summon/BoardView';
 import { ChibiPawn } from './ChibiPawn';
@@ -307,7 +308,9 @@ function SeasonalPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
 
 export function GachaScreen() {
   const profile = useBoundStore((s) => s.profile);
-  const [tab, setTab] = useState<Tab>('standard');
+  const [tab, setTab] = useState<Tab>(() => (wantsSitDown() ? 'random' : 'standard'));
+  // "Sit down" on the notification that the bar is ready: to the Random banner.
+  useEffect(() => onSitDown(() => setTab('random')), []);
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [results, setResults] = useState<Claimed[]>([]);
   const [error, setError] = useState<string | null>(null);

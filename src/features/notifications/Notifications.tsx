@@ -13,14 +13,15 @@ const SHOWN_LONG_MS = 12_000;
 function Toast({ notification }: { notification: Notification }) {
   const dismiss = useBoundStore((s) => s.dismissNotification);
   const [held, setHeld] = useState(false);
-  const { id, kind, title, text, action } = notification;
+  const { id, kind, title, text, action, progress } = notification;
   const Icon = ICONS[kind];
 
   useEffect(() => {
-    if (held) return;
+    // Work going on stays in sight until it's done.
+    if (held || progress !== undefined) return;
     const timer = window.setTimeout(() => dismiss(id), action || kind === 'error' ? SHOWN_LONG_MS : SHOWN_MS);
     return () => window.clearTimeout(timer);
-  }, [held, notification, id, kind, action, dismiss]);
+  }, [held, notification, id, kind, action, dismiss, progress]);
 
   return (
     <div
@@ -34,6 +35,11 @@ function Toast({ notification }: { notification: Notification }) {
       <div className="toast__text">
         <strong>{title}</strong>
         {text && <p>{text}</p>}
+        {progress !== undefined && (
+          <i className="toast__progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+            <b style={{ width: `${Math.round(progress * 100)}%` }} />
+          </i>
+        )}
       </div>
       {action && (
         <button

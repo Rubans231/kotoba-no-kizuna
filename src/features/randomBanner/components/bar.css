@@ -191,3 +191,8 @@ html.reduce-motion .bar__notes, html.reduce-motion .bar__sparks { display: none;
 @keyframes bar-nod { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(1.5%) rotate(-1.5deg); } }
 .bar__body--slow-sway { animation: bar-slow-sway 4s ease-in-out infinite alternate; }
 @keyframes bar-slow-sway { from { transform: rotate(-3deg) translateX(-8px); } to { transform: rotate(4deg) translate(10px, 2%); } }
+
+/* The bar isn't ready: what is left. */
+.bar-ready__steps { margin: 8px 0 16px; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.bar-ready__steps li { display: flex; justify-content: space-between; gap: 12px; }
+.bar-ready__steps small { color: var(--muted); }
