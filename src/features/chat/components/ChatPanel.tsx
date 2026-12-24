@@ -15,6 +15,9 @@ import { ChatSwitches } from './ChatSwitches';
 import { useReadingAids } from '../useReadingAids';
 import { RelationshipBars } from './RelationshipBars';
 import { useAutoTalk } from '../useAutoTalk';
+import { useParallax } from '../useParallax';
+
+const PARALLAX_LAYERS = { scene: '.chat-stage__bg', figure: '.chat-stage__sprite' };
 import { changeSettings } from '../../../lib/settings';
 import { Radio } from 'lucide-react';
 import './chat.css';
@@ -34,12 +37,15 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
   const speaking = useBoundStore((s) => s.speaking?.state === 'playing' && Boolean(s.conversations[id]?.some((m) => m.id === s.speaking?.id)));
   const { scene, sprite } = useCompanionArt(characterId);
   const aids = useReadingAids(subject);
+  const stage = useRef<HTMLDivElement>(null);
   const activeTab = useBoundStore((s) => s.activeTab);
   const autoTalk = useBoundStore((s) => s.settings.autoTalk);
   useAutoTalk(id, activeTab === 'chat');
+  const motion = useBoundStore((s) => !s.settings.ui.reduceMotion && s.settings.ui.characterMotion !== 'off');
+  // Depth: the scene and she drift apart as the pointer moves, as if seen from where you sit.
+  useParallax(stage, PARALLAX_LAYERS, motion && activeTab === 'chat' && Boolean(instance && persona));
 
   // The sprite bounces when a reply lands, but not when a chat is opened.
-  const stage = useRef<HTMLDivElement>(null);
   const [talking, setTalking] = useState(false);
   const seen = useRef({ id, busy });
   useEffect(() => {
@@ -53,17 +59,10 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
 
   if (!instance || !persona) return null;
   const japanese = subject.language === 'ja';
-  // Depth: the scene and she drift apart a little as the pointer moves, as if seen from where you are.
-  const lookAround = (e: React.PointerEvent<HTMLDivElement>) => {
-    const node = stage.current;
-    if (!node) return;
-    const box = node.getBoundingClientRect();
-    node.style.setProperty('--px', (((e.clientX - box.left) / box.width) * 2 - 1).toFixed(3));
-    node.style.setProperty('--py', (((e.clientY - box.top) / box.height) * 2 - 1).toFixed(3));
-  };
+
 
   return (
-    <div className="chat-stage" ref={stage} onPointerMove={lookAround} onPointerLeave={() => (stage.current?.style.setProperty('--px', '0'), stage.current?.style.setProperty('--py', '0'))}>
+    <div className="chat-stage" ref={stage}>
       {scene && <img className="chat-stage__bg" src={scene} alt="" draggable={false} />}
       {scene && <div className="chat-stage__scrim" />}
       <CharacterSprite

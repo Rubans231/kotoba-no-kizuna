@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useParallax } from '../features/chat/useParallax';
 import { useBoundStore } from '../store/useBoundStore';
 import { EXPRESSIONS } from '../core/types/expression';
 import type { Expression } from '../core/types/expression';
@@ -9,6 +10,8 @@ import '../features/chat/components/chatStage.css';
 export function SpriteLab() {
   const [expression, setExpression] = useState<Expression>('neutral');
   const [speaking, setSpeaking] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  useParallax(stage, { scene: '.chat-stage__bg', figure: '.chat-stage__sprite' }, true);
   useEffect(() => {
     if (!speaking) return;
     // Syllables: a level that rises and falls four or five times a second, louder on stressed ones.
@@ -31,7 +34,7 @@ export function SpriteLab() {
           talking
         </button>
       </div>
-      <div className="chat-stage" style={{ height: 560, width: 900 }}>
+      <div className="chat-stage" ref={stage} style={{ height: 560, width: 900 }}>
         <img className="chat-stage__bg" src="/characters/aoi_grammar/scene.webp" alt="" />
         <CharacterSprite characterId="aoi_grammar" fallback="/characters/aoi_grammar/sprite.webp" expression={expression} speaking={speaking} justReplied={false} className="chat-stage__sprite" alt="Aoi" />
       </div>

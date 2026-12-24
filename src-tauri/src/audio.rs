@@ -138,6 +138,68 @@ pub fn play_voice(wav: Vec<u8>, volume: f32, stops_before: u64, on_level: &dyn F
     Ok(())
 }
 
+/// The longest pause kept inside a spoken part: the voice model stops for
+/// half a second or more at commas and full stops, longer than people do.
+const MAX_PAUSE_MS: u32 = 260;
+/// Loudness (RMS of full scale) under which a 10 ms window counts as pause.
+const PAUSE_LEVEL: f32 = 0.012;
+
+/// Shortens every pause inside speech that is longer than `max_ms` to `max_ms`,
+/// keeping its start and end (the breath out and in) and crossfading where the
+/// middle is cut, so it never clicks. Found in 10 ms windows of loudness, so
+/// quiet sounds in words (an "s", an "f") aren't taken for pauses.
+pub fn compress_pauses(samples: &[f32], channels: usize, rate: u32, level: f32, max_ms: u32) -> Vec<f32> {
+    let channels = channels.max(1);
+    let window = (rate as usize / 100).max(1);
+    let frames = samples.len() / channels;
+    let windows = frames / window;
+    let quiet: Vec<bool> = (0..windows)
+        .map(|w| {
+            let range = w * window * channels..(w + 1) * window * channels;
+            let energy: f32 = samples[range.clone()].iter().map(|s| s * s).sum::<f32>() / range.len() as f32;
+            energy.sqrt() < level
+        })
+        .collect();
+    let keep = (max_ms as usize * rate as usize / 1000 / window).max(2);
+    let fade = window;
+    let mut out: Vec<f32> = Vec::with_capacity(samples.len());
+    let mut from = 0usize; // frame up to which samples are copied
+    let mut w = 0;
+    while w < windows {
+        if !quiet[w] {
+            w += 1;
+            continue;
+        }
+        let start = w;
+        while w < windows && quiet[w] {
+            w += 1;
+        }
+        let length = w - start;
+        // Only pauses between sounds: not the ends of the part, which are trimmed elsewhere.
+        if length <= keep || start == 0 || w >= windows {
+            continue;
+        }
+        // Keep the first and last halves of `keep`; cut the middle.
+        let cut_from = (start + keep / 2) * window;
+        let cut_to = (w - keep / 2) * window;
+        out.extend_from_slice(&samples[from * channels..cut_from * channels]);
+        // Crossfade the end of the kept start into the start of the kept end.
+        let n = fade.min(out.len() / channels).min(frames - cut_to);
+        let base = out.len() - n * channels;
+        for i in 0..n {
+            let t = (i + 1) as f32 / (n + 1) as f32;
+            for c in 0..channels {
+                let a = out[base + i * channels + c];
+                let b = samples[(cut_to + i) * channels + c];
+                out[base + i * channels + c] = a * (1.0 - t) + b * t;
+            }
+        }
+        from = cut_to + n;
+    }
+    out.extend_from_slice(&samples[from * channels..]);
+    out
+}
+
 /// Speech played faster or slower without changing its pitch (WSOLA: the sound
 /// cut into overlapping windows, each laid where it joins the last most
 /// smoothly, spaced further apart or closer together). `samples` are
@@ -229,7 +291,8 @@ fn trimmed(wav: Vec<u8>, speed: f32) -> Result<rodio::buffer::SamplesBuffer, Str
     let (channels, rate) = (sound.channels(), sound.sample_rate());
     let samples: Vec<rodio::Sample> = sound.collect();
     let keep = trim_silence(&samples, channels.get() as usize, rate.get(), SILENCE, KEEP_MS);
-    let spoken = time_stretch(&samples[keep], channels.get() as usize, rate.get(), speed);
+    let paced = compress_pauses(&samples[keep], channels.get() as usize, rate.get(), PAUSE_LEVEL, MAX_PAUSE_MS);
+    let spoken = time_stretch(&paced, channels.get() as usize, rate.get(), speed);
     Ok(rodio::buffer::SamplesBuffer::new(channels, rate, spoken))
 }
 
@@ -371,6 +434,25 @@ mod tests {
             assert!(jump < 0.1, "{speed}: a jump of {jump}");
         }
         assert_eq!(time_stretch(&tone, 1, rate as u32, 1.0).len(), tone.len());
+    }
+
+    #[test]
+    fn shortens_long_pauses_inside_speech_only() {
+        let rate = 1000u32;
+        let tone = |ms: usize| -> Vec<f32> { (0..ms).map(|i| (i as f32 * 0.9).sin() * 0.4).collect() };
+        let silence = |ms: usize| vec![0.0f32; ms];
+        // sound, a long pause (a full stop), sound, a short pause (a comma), sound
+        let speech: Vec<f32> = [tone(300), silence(900), tone(300), silence(150), tone(300)].concat();
+        let out = compress_pauses(&speech, 1, rate, 0.012, 260);
+        // The long pause is now about 260 ms; the short one untouched.
+        let removed = speech.len() - out.len();
+        assert!((620..=660).contains(&removed), "removed {removed} ms");
+        // The sound is all still there.
+        let loud = |v: &[f32]| v.iter().filter(|s| s.abs() > 0.2).count();
+        assert!(loud(&out) >= loud(&speech) - 20);
+        // Silence at the ends isn't touched here (trim_silence does that).
+        let padded: Vec<f32> = [silence(800), tone(200), silence(800)].concat();
+        assert_eq!(compress_pauses(&padded, 1, rate, 0.012, 260).len(), padded.len());
     }
 
     #[test]
