@@ -2,19 +2,12 @@ import { useState } from 'react';
 import { BookOpen, Loader2, Play, Sparkles } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { mediaSrc } from '../../lib/artUrl';
-import { STORIES_GROUP, allStories, askForStory, openStory, storiesAsked, storyBlocker } from '../../lib/story/producer';
+import { STORIES_GROUP, allStories, askForStory, openStory, retryStories, storiesAsked, storyBlocker, storyHold } from '../../lib/story/producer';
 import { resumeGeneration } from '../../lib/generation/queue';
 import { notify } from '../../lib/notify';
-import type { Story } from '../../lib/story/story';
+import { madeShare } from '../../lib/story/story';
 import './story.css';
 
-/** How far along a story still being made is, 0..1. */
-function made(story: Story): number {
-  const lines = story.scenes.flatMap((s) => s.beats).filter((b) => b.kind === 'line');
-  const steps = story.places.length + story.props.length + lines.length;
-  const done = story.places.filter((p) => p.image !== undefined).length + story.props.filter((p) => p.image !== undefined).length + lines.filter((b) => b.kind === 'line' && b.audio).length;
-  return steps ? done / steps : 0;
-}
 
 /**
  * Stories your companions act out about what you study, made in the
@@ -51,6 +44,13 @@ export function StoriesPage() {
         : generation.running
           ? `Next in line, after: ${generation.current || generation.group}`
           : 'Starting...';
+  /** What is happening to a story being made, from the queue. */
+  const progressOf = (title: string) => {
+    if (paused) return 'Paused: background generation is paused.';
+    if (generation.running && generation.current.includes(`"${title}"`)) return `${generation.current.replace(`"${title}": `, '')}...`;
+    if (generation.running) return 'Waiting its turn...';
+    return 'Waiting to go on...';
+  };
   const list = allStories()
     .filter((s) => s.kind === 'story')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -87,6 +87,14 @@ export function StoriesPage() {
           )}
         </p>
       )}
+      {list.some((s) => s.status !== 'ready') && !writingNow && !paused && (
+        <p className="muted" style={{ marginTop: 0 }}>
+          A story stuck?{' '}
+          <button className="btn btn--small" onClick={() => { retryStories(); notify({ kind: 'done', title: 'Going on with the stories', text: 'What stopped them is tried again now.' }); }}>
+            Try again
+          </button>
+        </p>
+      )}
       {list.length === 0 && <p className="muted">None yet. The first is written as soon as the language model is free; it needs a subject and a companion with a picture.</p>}
       <div className="stories__list">
         {(waiting || writingNow) && storiesAsked() > 0 && (
@@ -103,15 +111,18 @@ export function StoriesPage() {
         {list.map((story) => {
           const cover = story.places.find((p) => p.image)?.image;
           const ready = story.status === 'ready';
+          const hold = ready ? null : storyHold(story);
           return (
             <button key={story.id} className="stories__card" disabled={!ready} onClick={() => openStory(story)}>
               <div className="stories__cover" style={cover ? { backgroundImage: `url("${mediaSrc(cover) ?? ''}")` } : undefined}>
-                {ready ? <Play size={30} /> : <span>{Math.round(made(story) * 100)}%</span>}
+                {ready ? <Play size={30} /> : <span>{Math.round(madeShare(story) * 100)}%</span>}
               </div>
               <div className="stories__text">
                 <strong>{story.title}</strong>
                 <small className="muted">{subjects.find((s) => s.id === story.subjectId)?.name ?? ''}</small>
-                <small>{ready ? (story.seen ? 'Watched' : 'New') : 'Being made...'}</small>
+                <small className={hold ? 'stories__hold' : undefined} title={hold ?? undefined}>
+                  {ready ? (story.seen ? 'Watched' : 'New') : (hold ?? progressOf(story.title))}
+                </small>
               </div>
             </button>
           );

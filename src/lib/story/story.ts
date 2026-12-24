@@ -38,7 +38,7 @@ export type Beat =
       mood: Expression;
       /** A prop that appears with this line. */
       show?: string;
-      /** Her voice, made ahead; none without a voice. */
+      /** Her voice, made ahead; none without a voice. Empty: it couldn't be made, the line is shown as text. */
       audio?: string;
     }
   | { kind: 'quiz'; question: string; choices: string[]; answer: number; why: string };
@@ -175,13 +175,21 @@ export function stageOf(beats: Beat[]): Record<string, Slot> {
 }
 
 /** What is left to make before a story can be played, in the order it is made. */
+/** How far along a story still being made is, 0..1. Narration has no voice to make. Pure. */
+export function madeShare(story: Story): number {
+  const lines = story.scenes.flatMap((s) => s.beats).filter((b) => b.kind === 'line' && b.who !== NARRATOR);
+  const steps = story.places.length + story.props.length + lines.length;
+  const done = [...story.places, ...story.props].filter((p) => p.image !== undefined).length + lines.filter((b) => b.kind === 'line' && b.audio !== undefined).length;
+  return steps ? done / steps : 0;
+}
+
 export function nextToMake(story: Story, canVoice: boolean): { kind: 'place'; place: Place } | { kind: 'prop'; prop: Prop } | { kind: 'voice'; scene: number; beat: number } | null {
   // An empty image was tried and can't be had (no ComfyUI, no photo): shown without it.
   for (const place of story.places) if (place.image === undefined) return { kind: 'place', place };
   for (const prop of story.props) if (prop.image === undefined) return { kind: 'prop', prop };
   if (canVoice)
     for (const [s, scene] of story.scenes.entries())
-      for (const [b, beat] of scene.beats.entries()) if (beat.kind === 'line' && !beat.audio && beat.who !== NARRATOR) return { kind: 'voice', scene: s, beat: b };
+      for (const [b, beat] of scene.beats.entries()) if (beat.kind === 'line' && beat.audio === undefined && beat.who !== NARRATOR) return { kind: 'voice', scene: s, beat: b };
   return null;
 }
 

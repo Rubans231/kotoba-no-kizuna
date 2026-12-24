@@ -76,3 +76,11 @@
 .stories__spin { animation: stories-spin 1.1s linear infinite; }
 @keyframes stories-spin { to { transform: rotate(360deg); } }
 .stories__card--pending { cursor: default; border-style: dashed; }
+
+.stories__hold {
+  color: #e0a43a;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

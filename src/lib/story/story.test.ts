@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NARRATOR, nextToMake, normalizeStory, stageOf } from './story';
+import { NARRATOR, madeShare, nextToMake, normalizeStory, stageOf } from './story';
 
 const cast = [
   { id: 'aoi_grammar', name: 'Aoi' },
@@ -76,6 +76,18 @@ describe('a story from what the model wrote', () => {
     // Tried and not to be had: shown without it, not tried again.
     story.props[0].image = '';
     expect(nextToMake(story, false)).toBeNull();
+    // A line whose voice couldn't be made is shown as text: the story goes on past it.
+    const first = story.scenes[0].beats[0];
+    if (first.kind === 'line') first.audio = '';
+    expect(nextToMake(story, true)).not.toEqual({ kind: 'voice', scene: 0, beat: 0 });
+  });
+
+  it('counts how far along it is, without narration', () => {
+    const story = normalizeStory(draft, cast, meta)!;
+    expect(madeShare(story)).toBe(0);
+    for (const thing of [...story.places, ...story.props]) thing.image = '';
+    for (const beat of story.scenes.flatMap((s) => s.beats)) if (beat.kind === 'line' && beat.who !== NARRATOR) beat.audio = '/a.wav';
+    expect(madeShare(story)).toBe(1);
   });
 });
 

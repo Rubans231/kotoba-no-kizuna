@@ -222,6 +222,54 @@ async function voiceLine(story: Story, sceneIndex: number, beatIndex: number): P
   await saveStory(story);
 }
 
+/**
+ * Why a story being made is standing still, by its key: waiting for an
+ * engine, or an error. Shown on its card. Cleared when it moves again.
+ */
+const holds = new Map<string, string>();
+export const storyHold = (story: Story) => holds.get(storyKey(story)) ?? null;
+
+/** An engine that isn't there: waiting is better than making the story without it. */
+const engineDown = (message: string) => /couldn't (reach|start|connect)|isn't (running|set up)|not running|connection refused|error sending request/i.test(message);
+
+/**
+ * One step of a story, made so that one bad step can't hold the story up
+ * for good: tried twice, then the story goes on without it (a place without
+ * a painting, a prop by its name, a line as text). Unless an engine is down:
+ * then the story waits for it, and its card says so.
+ */
+function step(story: Story, key: string, label: string, make: () => Promise<void>, without: () => void): GenerationTask {
+  const story_ = storyKey(story);
+  return {
+    key,
+    label,
+    run: async () => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await make();
+          holds.delete(story_);
+          return;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (engineDown(message)) {
+            holds.set(story_, `Waiting: ${message}`);
+            throw err;
+          }
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+            continue;
+          }
+          console.warn(`[stories] ${label}: ${message}; going on without it`);
+          without();
+          holds.delete(story_);
+          await saveStory(story);
+          return;
+        }
+      }
+    },
+  };
+}
+
 /** The next thing to make for a story, if it can be made now. */
 function stepFor(story: Story): GenerationTask | null {
   const next = nextToMake(story, canVoice());
@@ -232,17 +280,38 @@ function stepFor(story: Story): GenerationTask | null {
       label: `"${story.title}" is ready`,
       run: async () => {
         story.status = 'ready';
+        holds.delete(storyKey(story));
         await saveStory(story);
         if (story.kind === 'story') notify({ kind: 'done', title: 'A new story is ready', text: story.title, action: { label: 'Watch', run: () => openStory(story) } });
       },
     };
   }
   if (next.kind === 'place') {
-    if (!canDraw()) return null;
-    return { key: `${key}place:${next.place.id}`, label: `"${story.title}": painting ${next.place.id.replace(/_/g, ' ')}`, run: () => drawPlace(story, next.place.id) };
+    const place = next.place;
+    if (!canDraw()) {
+      // No ComfyUI at all: the place is a glow. Set up but not working: the story waits for it.
+      if (useBoundStore.getState().engines.comfy) {
+        holds.set(storyKey(story), "Waiting for ComfyUI to paint the places: it isn't working right now (see Settings > Models).");
+        return null;
+      }
+      return { key: `${key}place:${place.id}`, label: `"${story.title}": ${place.id}`, run: async () => ((place.image = ''), saveStory(story)) };
+    }
+    return step(story, `${key}place:${place.id}`, `"${story.title}": painting ${place.id.replace(/_/g, ' ')}`, () => drawPlace(story, place.id), () => (place.image = ''));
   }
-  if (next.kind === 'prop') return { key: `${key}prop:${next.prop.id}`, label: `"${story.title}": ${next.prop.name}`, run: () => makeProp(story, next.prop.id) };
-  return { key: `${key}voice:${next.scene}:${next.beat}`, label: `"${story.title}": voicing a line`, run: () => voiceLine(story, next.scene, next.beat) };
+  if (next.kind === 'prop') {
+    const prop = next.prop;
+    return step(story, `${key}prop:${prop.id}`, `"${story.title}": ${prop.name}`, () => makeProp(story, prop.id), () => (prop.image = ''));
+  }
+  const beat = story.scenes[next.scene].beats[next.beat];
+  return step(story, `${key}voice:${next.scene}:${next.beat}`, `"${story.title}": voicing a line`, () => voiceLine(story, next.scene, next.beat), () => {
+    if (beat.kind === 'line') beat.audio = '';
+  });
+}
+
+/** Tries again what stopped the stories being made: after an engine came back, say. */
+export function retryStories(): void {
+  holds.clear();
+  hurry(STORIES_GROUP, 'story:');
 }
 
 /** Why a story can't be written now, with what to do about it; null if it can. */
@@ -270,7 +339,8 @@ export function openStory(story: Story): void {
 
 export const stories: Producer = {
   group: STORIES_GROUP,
-  available: canWrite,
+  // Painting and voicing what is written doesn't need the language model; only writing does.
+  available: () => true,
   missing: () => {
     const tasks: GenerationTask[] = [];
     const known = allStories();
@@ -280,6 +350,7 @@ export const stories: Producer = {
       if (step) tasks.push(step);
     }
     const unwatched = known.filter((s) => s.kind === 'story' && !s.seen).length;
+    if (!canWrite()) return tasks;
     if (unwatched < STORIES_WANTED + asked && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
     for (const persona of castable().slice(0, 3)) {
       const waiting = known.filter((s) => s.kind === 'moment' && s.cast[0] === persona.characterId && !s.seen).length;
