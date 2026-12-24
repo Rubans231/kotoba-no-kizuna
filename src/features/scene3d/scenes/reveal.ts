@@ -152,7 +152,8 @@ export const revealScene: SceneFactory<RevealParams> = (stage, { rarity }) => {
   scene.add(wave2.mesh);
   const rays = createRays(final, rarity === 5 ? 18 : 12);
   rays.mesh.scale.setScalar(34);
-  rays.mesh.position.set(0, 2.6, -10);
+  rays.material.uniforms.uUpper.value = 1;
+  const behind = new THREE.Vector3();
   scene.add(rays.mesh);
 
   const scale = rarity === 5 ? 1 : rarity === 4 ? 0.6 : rarity === 3 ? 0.35 : 0.25;
@@ -334,6 +335,10 @@ export const revealScene: SceneFactory<RevealParams> = (stage, { rarity }) => {
     camera.fov = fired ? 40 + (1 - easeOutCubic(clamp01(after / 0.7))) * 14 : 40 - charge * 4;
     camera.updateProjectionMatrix();
     camera.lookAt(target.x, fired ? lerp(1.5, 2.1, easeOutCubic(clamp01(after))) : target.y, target.z);
+    // The rays stay behind the pillar from wherever the camera is.
+    behind.set(-camera.position.x, 0, -camera.position.z).normalize().multiplyScalar(10);
+    rays.mesh.position.set(behind.x, 1.2, behind.z);
+    rays.mesh.lookAt(camera.position.x, 1.2, camera.position.z);
 
     dust.update(now);
     implode.update(now);

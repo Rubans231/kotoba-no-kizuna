@@ -394,13 +394,15 @@ export function createShockwave(color: THREE.ColorRepresentation) {
 /** Rays of light turning slowly behind something: a plane facing the camera. */
 export function createRays(color: THREE.ColorRepresentation, count = 14) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0 }, uCount: { value: count } },
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0 }, uCount: { value: count }, uUpper: { value: 0 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform vec3 uColor;
       uniform float uOpacity;
       uniform float uCount;
+      /** 1: only the upper half of the fan, for rays rising from a horizon. */
+      uniform float uUpper;
       varying vec2 vUv;
       void main() {
         vec2 p = vUv - 0.5;
@@ -409,7 +411,8 @@ export function createRays(color: THREE.ColorRepresentation, count = 14) {
         float rays = pow(0.5 + 0.5 * sin(a * uCount + uTime * 0.35), 6.0);
         float rays2 = pow(0.5 + 0.5 * sin(a * uCount * 0.5 - uTime * 0.22 + 1.7), 10.0);
         float fall = (1.0 - smoothstep(0.0, 1.0, r)) * smoothstep(0.0, 0.12, r);
-        gl_FragColor = vec4(uColor, (rays * 0.7 + rays2 * 0.5) * fall * uOpacity);
+        float upper = mix(1.0, smoothstep(0.47, 0.56, vUv.y), uUpper);
+        gl_FragColor = vec4(uColor, (rays * 0.7 + rays2 * 0.5) * fall * upper * uOpacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
