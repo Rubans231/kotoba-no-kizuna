@@ -22,6 +22,7 @@ import { followHearing } from './lib/voice/hearing';
 import { followVoiceLevel, stopSpeaking } from './lib/voice/player';
 import { followSetup } from './lib/models';
 import { withTestingCurrency } from './lib/testing';
+import { MissingArtDialog } from './features/shell/MissingArtDialog';
 import { startGeneration } from './lib/generation';
 import { WINDOW_DAYS } from './lib/learner/findings';
 import { SetupWizard } from './features/setup/SetupWizard';
@@ -270,6 +271,7 @@ function App() {
       <GenerationBar />
       <StudioBar />
       <RoomGuard />
+      {ready && <MissingArtDialog />}
       {!setupDone && <SetupWizard />}
       <Tour />
     </div>

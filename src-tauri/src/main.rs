@@ -390,6 +390,13 @@ async fn download_sam2(app: tauri::AppHandle) -> Result<(), String> {
     ai::sam2::check_model(&dir)
 }
 
+/// Of these paths, the ones with no file: pictures deleted by hand, say,
+/// which the app then offers to make again (src/lib/artCheck.ts).
+#[tauri::command]
+async fn missing_files(paths: Vec<String>) -> Result<Vec<String>, String> {
+    run_blocking_value(move || paths.into_iter().filter(|path| !std::path::Path::new(path).is_file()).collect()).await
+}
+
 #[tauri::command]
 fn cancel_download(id: String) {
     net::download::cancel(&id);
@@ -966,6 +973,7 @@ fn main() {
             find_models,
             download_model,
             download_sam2,
+            missing_files,
             cancel_download,
             install_comfyui,
             cancel_comfyui_install,

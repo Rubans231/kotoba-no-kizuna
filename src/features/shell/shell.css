@@ -523,3 +523,8 @@ button.deck-row__toggle {
 .fix__explain { margin: 0; font-size: 12px; }
 .fix__bar { height: 6px; border-radius: 3px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
 .fix__bar i { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
+
+/* The startup check for pictures deleted from disk. */
+.missing-art h3 { display: flex; align-items: center; gap: 8px; margin-top: 0; }
+.missing-art ul { margin: 0 0 12px; padding-left: 20px; }
+.missing-art li { margin: 4px 0; }

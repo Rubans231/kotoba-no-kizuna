@@ -10,10 +10,14 @@ import { shopPictures } from './shopPictures';
 import { videoClips } from './videoClips';
 
 let started = false;
+let loaded: () => void = () => {};
+/** Settles once what was made before has been loaded (the startup art check waits for it). */
+export const generatedAssetsLoaded = new Promise<void>((resolve) => (loaded = resolve));
 
 /** Loads what was made before and starts making what is missing. Call once the app is ready. */
 export async function startGeneration(): Promise<void> {
   useBoundStore.getState().setGeneratedAssets(await loadGeneratedAssets());
+  loaded();
   if (!started) {
     started = true;
     // Companions first: a pull waits for them, while pictures are decoration.

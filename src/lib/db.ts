@@ -246,6 +246,12 @@ export async function saveGeneratedAsset(key: string, value: string): Promise<vo
   );
 }
 
+/** One generated asset, by its exact key. */
+export async function deleteGeneratedAsset(key: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM generated_assets WHERE key = ?', [key]);
+}
+
 export async function deleteGeneratedAssets(keyPrefix: string): Promise<void> {
   const db = await getDb();
   await db.execute('DELETE FROM generated_assets WHERE key LIKE ?', [`${keyPrefix}%`]);
