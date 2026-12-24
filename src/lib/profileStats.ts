@@ -14,6 +14,8 @@ export interface StatInput {
   conversations: ChatMessage[][];
   today: string;
   restDay: boolean;
+  /** Talent ranks awakened, all companions together. */
+  talentRanks?: number;
 }
 
 export interface ProfileStat {
@@ -46,7 +48,7 @@ export const PROFILE_STATS: ProfileStat[] = [
   { id: 'messages', label: 'Messages sent', value: ({ conversations }) => number(conversations.reduce((n, chat) => n + chat.filter((m) => m.sender === 'player').length, 0)) },
   { id: 'companions', label: 'Companions', value: ({ companions }) => String(companions.length) },
   { id: 'topBond', label: 'Highest bond', value: ({ companions }) => (companions.length ? `Lv ${Math.max(...companions.map((c) => overallBondLevel(c.relationshipStats)))}` : '–') },
-  { id: 'abilities', label: 'Abilities unlocked', value: ({ profile }) => String(profile.unlockedAbilities.length) },
+  { id: 'abilities', label: 'Talent ranks awakened', value: ({ talentRanks }) => String(talentRanks ?? 0) },
   { id: 'gems', label: 'Gems', value: ({ profile }) => number(profile.gems) },
   { id: 'shards', label: 'Shards', value: ({ profile }) => number(profile.shards) },
   { id: 'since', label: 'Playing since', value: ({ profile }) => (profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('en', { month: 'short', year: 'numeric' }) : '–') },

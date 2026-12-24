@@ -2,7 +2,6 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { COMPANIONS } from '../../data/companions';
 import { STANDARD_BANNER } from '../../data/gachaBanner';
 import type { SeasonEvent } from '../../data/calendar';
-import { unlockEarnedAbilities } from '../abilityUnlocks';
 import { saveProfile, upsertCompanion } from '../db';
 import { pickCharacterOfRarity } from '../gacha';
 import { addCopy } from '../collectionActions';
@@ -75,7 +74,6 @@ async function claimBuiltIn(rarity: 3 | 4 | 5): Promise<Claimed> {
   };
   store.setCompanions([...Object.values(useBoundStore.getState().companions), instance]);
   await upsertCompanion(instance);
-  unlockEarnedAbilities();
   return { ...base, reward: { kind: 'companion', rarity }, detail: `${persona.specialty}. +${shards} shards.` };
 }
 

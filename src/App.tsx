@@ -1,3 +1,4 @@
+import { convertOldProgress } from './lib/talentActions';
 import { useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
 import { SubjectSuggestion } from './features/subjects/SubjectSuggestion';
@@ -33,7 +34,6 @@ import { GenerationBar, StudioBar } from './features/generation/GenerationBar';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { defaultRelationshipStats } from './lib/relationship';
-import { unlockEarnedAbilities } from './lib/abilityUnlocks';
 import { processStudio } from './lib/studioQueue';
 import { processLoraTraining, statesAtStart } from './lib/loraTraining';
 import { queueMissingArt } from './lib/artQueue';
@@ -145,6 +145,8 @@ function App() {
         // First, because the settings say when a day starts.
         const settings = await db.loadSettings();
         patchSettings(settings);
+        // Skills and abilities of the old rules become resonance for talents, once.
+        convertOldProgress();
         await applyNetworkSettings(settings.network);
         await followEngines(settings.engines);
         await followHearing();
@@ -174,7 +176,6 @@ function App() {
 
         // Catch any abilities that already qualify from existing save data
         // (e.g. a bond level reached before this feature existed).
-        unlockEarnedAbilities();
 
         setReady(true);
         void startGeneration();

@@ -63,7 +63,7 @@ Ollama needs three settings:
 - [Teaching in chat](docs/teaching.md)
 - [How the app learns about you](docs/learning.md)
 - [Companions](docs/companions.md)
-- [Abilities](docs/abilities.md)
+- [Talents](docs/talents.md)
 - [Banners and currency](docs/banners.md)
 - [Shop](docs/shop.md)
 - [Daily commissions](docs/commissions.md)

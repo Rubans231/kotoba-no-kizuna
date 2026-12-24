@@ -1,6 +1,5 @@
 import { useBoundStore } from '../store/useBoundStore';
 import type { ShopEffect } from '../data/shop';
-import { unlockEarnedAbilities } from './abilityUnlocks';
 import { loadShopPurchases, recordShopPurchase, saveProfile, upsertCompanion } from './db';
 import { adoptGeneratedCompanion } from './generatedCompanions';
 import { resolvePersona } from './personaResolver';
@@ -59,11 +58,9 @@ export async function apply(effect: ShopEffect, giftTo: string | null): Promise<
     case 'gift':
       if (!giftTo) throw new Error('Choose who it is for.');
       give(giftTo, effect);
-      unlockEarnedAbilities();
       return `${nameOf(giftTo)} was delighted.`;
     case 'giftAll':
       for (const instanceId of Object.keys(store.companions)) give(instanceId, effect);
-      unlockEarnedAbilities();
       return 'Every companion was delighted.';
     case 'extraNew': {
       const subject = activeSubject();

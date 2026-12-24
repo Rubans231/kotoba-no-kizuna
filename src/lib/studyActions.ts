@@ -9,6 +9,7 @@ import { subtreeIds } from './study/decks';
 import type { StudyData } from './study/queue';
 import { advanceCommission } from './commissions';
 import { notify } from './notify';
+import { reviewedWith } from './talentActions';
 import { today } from './today';
 
 /** Everything that changes decks and cards: first in the store, then in the database. */
@@ -217,6 +218,8 @@ export function recordReview(card: StudyCard, rating: Rating, durationMs: number
     notify({ id: 'level', kind: 'reward', title: `Level ${profile.accountLevel}`, text: 'Your reviews add up.' });
   }
   void advanceCommission('daily_review', 1);
+  // Studying with her grows her talents (practice doesn't count).
+  if (after) reviewedWith();
   return entry;
 }
 

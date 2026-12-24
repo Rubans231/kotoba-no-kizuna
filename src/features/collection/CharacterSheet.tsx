@@ -1,6 +1,8 @@
 import { MessageCircle, Sparkles, Tag, Volume2, X } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
-import { copiesOf, skillPoints, SKILLS } from '../../lib/collection';
+import { copiesOf } from '../../lib/collection';
+import { talentsFor } from '../../lib/talentActions';
+import { rankOf } from '../../lib/talents';
 import { quote } from '../../lib/collectionActions';
 import { usePersona } from '../../lib/personaResolver';
 import { useCompanionArt } from '../../lib/useCompanionArt';
@@ -53,8 +55,8 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
 
   const picture = art.splash ?? art.sprite ?? art.avatar;
   const copies = copiesOf(collection, characterId);
-  const points = skillPoints(collection, characterId);
-  const learned = (collection.skills[characterId] ?? []).flatMap((id) => SKILLS.find((s) => s.id === id) ?? []);
+  const resonance = collection.talents.resonance[characterId] ?? 0;
+  const talents = talentsFor(characterId);
   const days = diaryOf(characterId).slice(-3).reverse();
   const arc = days[0]?.arc;
   const routine = persona.dailyRoutine;
@@ -102,7 +104,7 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
               </button>
             )}
             <button className="btn btn--small" onClick={onSkills}>
-              <Sparkles size={14} /> Skills{points > 0 ? ` (${points})` : ''}
+              <Sparkles size={14} /> Talents
             </button>
             <button className="btn btn--small btn--danger" onClick={onSell}>
               <Tag size={14} /> Sell for {quote(characterId, 1)}
@@ -172,19 +174,18 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
           )}
 
           <section>
-            <h4>In your collection</h4>
-            <p>
-              {copies} cop{copies === 1 ? 'y' : 'ies'} · {points} skill point{points === 1 ? '' : 's'} to spend
+            <h4>Her talents · {resonance} resonance</h4>
+            <ul className="csheet__talents">
+              {talents.map((t) => (
+                <li key={t.kind} title={t.description}>
+                  <b>{t.name}</b> <small className="muted">{t.kind}</small>
+                  <span className="csheet__rank">{'★'.repeat(rankOf(collection.talents, characterId, t.kind))}{'☆'.repeat(5 - rankOf(collection.talents, characterId, t.kind))}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="muted">
+              {copies} cop{copies === 1 ? 'y' : 'ies'} in your collection
             </p>
-            {learned.length > 0 && (
-              <ul className="csheet__skills">
-                {learned.map((s) => (
-                  <li key={s.id} title={s.description}>
-                    {s.name}
-                  </li>
-                ))}
-              </ul>
-            )}
           </section>
         </div>
       </div>

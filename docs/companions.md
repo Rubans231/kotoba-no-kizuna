@@ -54,10 +54,8 @@ The **Collection** page (More menu, or the palette) lists every character. You c
 different characters (`COLLECTION_LIMIT` in `src/lib/collection.ts`).
 
 - **Copies.** Pulling a character you already have in the Standard Summon gives a copy, and
-  the shards as before. Every copy after the first is a **skill point** in her skill tree:
-  warm-hearted (+15% bond), show don't tell (an extra example per word), patient teacher,
-  practice makes perfect, and devoted (+25% bond, +20% sell value). Skills are things she does:
-  they are added to her prompt. Selling copies takes the latest skills back.
+  the shards as before. Every copy after the first gives her 200 **resonance**, which grows her
+  own talents (see [Talents](talents.md)).
 - **Selling.** Select any number of characters and sell them for shards. A spare copy pays
   more the more copies there are (up to double); the last copy pays the base: ★3 40, ★4 120,
   ★5 400. The sale is a widescreen farewell on a rainy street at night: a figure in a long

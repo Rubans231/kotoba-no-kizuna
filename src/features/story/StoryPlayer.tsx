@@ -14,6 +14,8 @@ import { saveStory } from '../../lib/story/producer';
 import { newCard, saveCards } from '../../lib/studyActions';
 import { saveProfile } from '../../lib/db';
 import { playSfx } from '../../lib/summon/sfx';
+import { effectsFor, giveResonance } from '../../lib/talentActions';
+import { RESONANCE } from '../../lib/talents';
 import { stopSpeaking } from '../../lib/voice/player';
 import { CharacterSprite } from '../chat/components/CharacterSprite';
 import './story.css';
@@ -114,7 +116,13 @@ export function StoryPlayer() {
     setSkipped(skipping);
     if (!story.seen && !skipping) {
       void saveStory({ ...story, seen: true });
-      if (story.kind === 'story') giveGems(STORY_GEMS + right * QUIZ_GEMS);
+      if (story.kind === 'story') {
+        // Her stories grow her talents, and a story fortune pays more.
+        const host = story.host ?? story.cast[0];
+        const bonus = host ? effectsFor(host).storyBonus : 0;
+        giveGems(Math.round((STORY_GEMS + right * QUIZ_GEMS) * (1 + bonus)));
+        for (const who of story.cast) giveResonance(who, (who === host ? RESONANCE.storyHost : RESONANCE.storyGuest) + right * RESONANCE.storyAnswer);
+      }
     }
     // A moment just ends: the app comes back.
     if (moment) window.setTimeout(close, 900);
@@ -266,7 +274,7 @@ export function StoryPlayer() {
               ))}
             </p>
           )}
-          {!story.seen && !skipped && <p className="story__reward">+{STORY_GEMS + right * QUIZ_GEMS} gems</p>}
+          {!story.seen && !skipped && <p className="story__reward">+{Math.round((STORY_GEMS + right * QUIZ_GEMS) * (1 + (story.host ?? story.cast[0] ? effectsFor(story.host ?? story.cast[0]).storyBonus : 0)))} gems</p>}
           <div className="row" style={{ justifyContent: 'center' }}>
             {story.takeaways.length > 0 && story.subjectId && (
               <button className="btn" disabled={kept} onClick={keep}>

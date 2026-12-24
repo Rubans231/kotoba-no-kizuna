@@ -1,5 +1,7 @@
 import type { ChatMessage } from '../core/types/chat';
 import type { Rarity } from '../core/types/companion';
+import { DEFAULT_TALENTS } from './talents';
+import type { TalentState } from './talents';
 
 /*
  * Pure rules of the collection: how many characters fit, what a sale pays,
@@ -13,8 +15,12 @@ export const COLLECTION_LIMIT = 30;
 export interface CollectionState {
   /** Copies owned of a character; absent means one. */
   copies: Record<string, number>;
-  /** Skills bought, by character. */
+  /** Skills bought under the old rules, by character: turned into resonance once (src/lib/talentActions.ts). */
   skills: Record<string, string[]>;
+  /** Resonance and the ranks of each companion's talents (src/lib/talents.ts). */
+  talents: TalentState;
+  /** Whether the old skills and abilities have been turned into resonance. */
+  talentsFrom?: 'old-rules';
   /** Characters sold the moment they arrive. */
   autoSell: string[];
   /** The player closed the "make room" notice, and is not asked again until the count changes. */
@@ -26,6 +32,7 @@ export interface CollectionState {
 export const DEFAULT_COLLECTION: CollectionState = {
   copies: {},
   skills: {},
+  talents: DEFAULT_TALENTS,
   autoSell: [],
   dismissedAt: null,
   chats: { current: {}, names: {} },

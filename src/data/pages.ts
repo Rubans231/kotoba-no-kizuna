@@ -37,7 +37,7 @@ export const PAGE_INFO: PageInfo[] = [
   { tab: 'settings', label: 'Settings', place: 'main', essential: true, widget: null },
   { tab: 'commissions', label: 'Commissions', place: 'more', widget: 'page:commissions' },
   { tab: 'collection', label: 'Collection', place: 'more', widget: 'page:collection' },
-  { tab: 'abilities', label: 'Abilities', place: 'more', widget: 'page:abilities' },
+  { tab: 'abilities', label: 'Talents', place: 'more', widget: 'page:abilities' },
   { tab: 'studio', label: 'Studio', place: 'more', widget: 'page:studio' },
   { tab: 'archive', label: 'Archive', place: 'more', widget: 'page:archive' },
   { tab: 'sandbox', label: 'Sandbox', place: 'more', widget: 'page:sandbox' },

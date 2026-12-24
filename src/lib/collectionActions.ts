@@ -1,5 +1,7 @@
 import { useBoundStore } from '../store/useBoundStore';
-import { COLLECTION_LIMIT, copiesOf, firstChatId, isChatWith, newCompanionChatId, saleValue, skillEffects, skillsAfterSale } from './collection';
+import { COLLECTION_LIMIT, copiesOf, firstChatId, isChatWith, newCompanionChatId, saleValue, skillsAfterSale } from './collection';
+import { effectsFor, giveResonance } from './talentActions';
+import { RESONANCE } from './talents';
 import type { CollectionState } from './collection';
 import { deleteCompanion, saveProfile } from './db';
 import { resolvePersona } from './personaResolver';
@@ -30,20 +32,16 @@ export function quote(characterId: string, count: number): number {
   const persona = resolvePersona(characterId, useBoundStore.getState().proceduralCharacters);
   if (!persona) return 0;
   const state = collection();
-  return saleValue(persona.rarity, copiesOf(state, characterId), count, skillEffects(state, characterId).sellBonus);
+  return saleValue(persona.rarity, copiesOf(state, characterId), count, effectsFor(characterId).sellBonus);
 }
 
-/** A copy of someone already owned: a skill point. */
+/** A copy of someone already owned: resonance for her talents, and a spare to sell. */
 export function addCopy(characterId: string): number {
   const state = collection();
   const copies = copiesOf(state, characterId) + 1;
   patch({ copies: { ...state.copies, [characterId]: copies } });
+  giveResonance(characterId, RESONANCE.copy);
   return copies;
-}
-
-export function buySkill(characterId: string, skillId: string): void {
-  const state = collection();
-  patch({ skills: { ...state.skills, [characterId]: [...(state.skills[characterId] ?? []), skillId] } });
 }
 
 export function setAutoSell(characterId: string, on: boolean): void {

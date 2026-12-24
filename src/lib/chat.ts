@@ -8,13 +8,13 @@ import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
 import type { CompanionReply } from '../core/types/companion';
 import { conversationId } from '../core/types/chat';
-import { earlierChatsWith, skillEffects } from './collection';
+import { earlierChatsWith } from './collection';
+import { effectsFor, giveResonance } from './talentActions';
+import { RESONANCE } from './talents';
 import { isHeadmasterChat } from './headmasterChats';
 import { currentHeadmasterChat, openHeadmasterChat } from './headmasterActions';
 import type { ChatMessage, Source } from '../core/types/chat';
 import type { Subject } from '../core/types/subject';
-import { ABILITY_DEFINITIONS } from '../data/abilities';
-import { unlockEarnedAbilities } from './abilityUnlocks';
 import { advanceCommission } from './commissions';
 import { insertObservation, upsertCompanion } from './db';
 import { currentFindings, findingsForPrompt } from './learner/known';
@@ -214,16 +214,16 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
       .map((card) => card.front),
     subject,
     references: [...notes, ...material],
-    enabledEffects: (store.profile?.enabledAbilities ?? []).flatMap((id) => ABILITY_DEFINITIONS.find((d) => d.abilityId === id)?.effect ?? []),
+    enabledEffects: effectsFor(instance.characterId).globalEffects,
     learnerBlock: findingsForPrompt(currentFindings()),
   });
-  // Her skills are things she does; and she is the same in every chat, so a new one starts with what she knows of the player.
-  const { teaching } = skillEffects(store.settings.collection, instance.characterId);
+  // Her talents are things she does; and she is the same in every chat, so a new one starts with what she knows of the player.
+  const { teaching } = effectsFor(instance.characterId);
   const earlier = earlierChatsWith(store.conversations, subject.id, instance.instanceId, conversation, 1200);
   const systemPrompt =
     basePrompt +
     (replyLanguage({ chat: true }) ? `\n\n${replyLanguage({ chat: true })}` : '') +
-    (teaching.length ? `\n\nYOUR OWN SKILLS (always do these):\n${teaching.map((l) => `- ${l}`).join('\n')}` : '') +
+    (teaching.length ? `\n\nYOUR TALENTS (do these as often as they say):\n${teaching.map((l) => `- ${l}`).join('\n')}` : '') +
     (earlier ? `\n\nEARLIER CHATS WITH THIS PLAYER (you remember them; do not repeat yourself):\n${earlier}` : '') +
     `\n\n${CONDUCT_RULES}` +
     grudgeBlock(store.settings.grudges[instance.instanceId] ?? null, now) +
@@ -293,7 +293,7 @@ function recordObservations(seen: Observation[]): void {
 function recordLesson(instanceId: string, { relationship_delta: delta, vocab_introduced }: CompanionReply, talked = true): void {
   const store = useBoundStore.getState();
   const instanceNow = store.companions[instanceId];
-  const bonus = instanceNow ? skillEffects(store.settings.collection, instanceNow.characterId).bondXp : 0;
+  const bonus = instanceNow ? effectsFor(instanceNow.characterId).bondXp : 0;
   store.updateAffection(instanceId, delta.affection > 0 ? Math.round(delta.affection * (1 + bonus)) : delta.affection);
   store.updateRelationshipStats(instanceId, {
     affection: delta.affection,
@@ -306,7 +306,8 @@ function recordLesson(instanceId: string, { relationship_delta: delta, vocab_int
   });
   const instance = useBoundStore.getState().companions[instanceId];
   if (instance) void upsertCompanion(instance);
-  unlockEarnedAbilities();
+  // Time spent with her grows her talents.
+  if (talked && instanceNow) giveResonance(instanceNow.characterId, RESONANCE.reply);
   if (talked) void advanceCommission('daily_talk', 1);
   if (vocab_introduced.length > 0) void advanceCommission('daily_learn_words', vocab_introduced.length);
 }

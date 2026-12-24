@@ -1,100 +1,98 @@
+import { useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
-import { ABILITY_DEFINITIONS } from '../../../data/abilities';
-import { COMPANIONS } from '../../../data/companions';
-import { overallBondLevel } from '../../../lib/relationship';
 import { saveProfile } from '../../../lib/db';
+import { resolvePersona } from '../../../lib/personaResolver';
+import { talentsFor } from '../../../lib/talentActions';
+import { MAX_RANK, globalTalentId, rankEffect, rankOf } from '../../../lib/talents';
+import { useCompanionArt } from '../../../lib/useCompanionArt';
+import { TalentTree } from '../../collection/TalentTree';
+import '../../collection/collection.css';
 
+function Face({ characterId }: { characterId: string }) {
+  const art = useCompanionArt(characterId);
+  const face = art.avatar ?? art.sprite;
+  return face ? <img className="talents-page__face" src={face} alt="" draggable={false} /> : <span className="talents-page__face" />;
+}
+
+/**
+ * Everyone's talents: each companion's three, how far they have grown, and
+ * the signatures every companion has taken on (which can be switched off).
+ */
 export function AbilitiesPanel() {
   const profile = useBoundStore((s) => s.profile);
   const companions = useBoundStore((s) => s.companions);
+  const state = useBoundStore((s) => s.settings.collection.talents);
+  const generated = useBoundStore((s) => s.proceduralCharacters);
+  useBoundStore((s) => s.generatedAssets);
   const toggleAbility = useBoundStore((s) => s.toggleAbility);
-
+  const [open, setOpen] = useState<string | null>(null);
   if (!profile) return null;
 
-  const ownedByCharacterId: Record<string, (typeof companions)[string]> = {};
-  for (const instance of Object.values(companions)) {
-    ownedByCharacterId[instance.characterId] = instance;
-  }
-
-  const handleToggle = (abilityId: string) => {
-    toggleAbility(abilityId);
+  const ids = [...new Set(Object.values(companions).map((c) => c.characterId))].sort((a, b) => (state.earned[b] ?? 0) - (state.earned[a] ?? 0));
+  const shared = ids.flatMap((id) => {
+    const signature = talentsFor(id).find((t) => t.kind === 'signature');
+    return signature && rankOf(state, id, 'signature') >= MAX_RANK ? [{ id, signature }] : [];
+  });
+  const toggle = (id: string) => {
+    toggleAbility(id);
     const updated = useBoundStore.getState().profile;
     if (updated) void saveProfile(updated);
   };
 
   return (
-    <div style={{ maxWidth: 560, margin: '0 auto', padding: 24 }}>
-      <h2 style={{ marginTop: 0, fontSize: 18 }}>Abilities</h2>
-      <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 20 }}>
-        Each companion has one signature ability. Reach the bond level shown while you own her to
-        unlock it permanently - once unlocked, it applies to every companion's teaching, and you
-        can toggle it on or off any time.
-      </div>
+    <div className="talents-page">
+      <h2>Talents</h2>
+      <p className="muted">
+        Every companion has three talents of her own: her signature way of teaching, her heart, and her fortune. They grow over five ranks with resonance, which only
+        time with her gives: talking, studying while she&rsquo;s your companion, her stories, copies of her. It takes a long time; a fully awakened signature is
+        taken on by every companion.
+      </p>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {ABILITY_DEFINITIONS.map((def) => {
-          const persona = COMPANIONS[def.characterId];
-          const owned = ownedByCharacterId[def.characterId];
-          const bondLevel = owned ? overallBondLevel(owned.relationshipStats) : 0;
-          const isUnlocked = profile.unlockedAbilities.includes(def.abilityId);
-          const isEnabled = profile.enabledAbilities.includes(def.abilityId);
+      {shared.length > 0 && (
+        <section className="card">
+          <h3>Taken on by everyone</h3>
+          {shared.map(({ id, signature }) => {
+            const on = profile.enabledAbilities.includes(globalTalentId(id));
+            return (
+              <label key={id} className="setting">
+                <span>
+                  {signature.name} <small>{resolvePersona(id, generated)?.displayName}: {rankEffect(signature, MAX_RANK)}</small>
+                </span>
+                <input type="checkbox" checked={on} onChange={() => toggle(globalTalentId(id))} />
+              </label>
+            );
+          })}
+        </section>
+      )}
 
+      <div className="talents-page__list">
+        {ids.map((id) => {
+          const persona = resolvePersona(id, generated);
+          if (!persona) return null;
           return (
-            <div
-              key={def.abilityId}
-              style={{
-                background: 'var(--surface)',
-                border: `1px solid ${isUnlocked ? '#3a7' : 'var(--border)'}`,
-                borderRadius: 10,
-                padding: 14,
-                opacity: isUnlocked ? 1 : 0.75,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <strong>{def.name}</strong>
-                  <span style={{ marginLeft: 8, color: 'var(--muted)', fontSize: 12 }}>
-                    {persona?.displayName ?? def.characterId}
-                  </span>
-                </div>
-                {isUnlocked ? (
-                  <button
-                    onClick={() => handleToggle(def.abilityId)}
-                    style={{
-                      padding: '4px 12px',
-                      borderRadius: 12,
-                      border: 'none',
-                      fontSize: 12,
-                      background: isEnabled ? '#4caf50' : 'var(--border)',
-                      color: '#fff',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {isEnabled ? 'On' : 'Off'}
-                  </button>
-                ) : (
-                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-                    {owned ? `Bond Lv.${bondLevel}/${def.requiredBondLevel}` : 'Not owned'}
-                  </span>
-                )}
-              </div>
-              <div style={{ color: 'var(--text-2)', fontSize: 13, marginTop: 6 }}>{def.description}</div>
-              {!isUnlocked && owned && (
-                <div style={{ marginTop: 8, background: 'var(--surface-2)', borderRadius: 4, height: 6, overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      width: `${Math.min(100, (bondLevel / def.requiredBondLevel) * 100)}%`,
-                      height: '100%',
-                      background: '#3a7',
-                      transition: 'width 0.3s',
-                    }}
-                  />
-                </div>
-              )}
-            </div>
+            <button key={id} className="talents-page__row" onClick={() => setOpen(id)}>
+              <Face characterId={id} />
+              <span className="talents-page__who">
+                <strong>{persona.displayName}</strong>
+                <small className="muted">{state.resonance[id] ?? 0} resonance</small>
+              </span>
+              <span className="talents-page__talents">
+                {talentsFor(id).map((t) => {
+                  const rank = rankOf(state, id, t.kind);
+                  return (
+                    <span key={t.kind} className={`talents-page__talent ${rank ? '' : 'muted'}`} title={t.description}>
+                      {t.name}
+                      <small>{rank ? `rank ${rank}` : t.kind}</small>
+                    </span>
+                  );
+                })}
+              </span>
+            </button>
           );
         })}
+        {ids.length === 0 && <p className="muted">No companions yet.</p>}
       </div>
+      {open && <TalentTree characterId={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

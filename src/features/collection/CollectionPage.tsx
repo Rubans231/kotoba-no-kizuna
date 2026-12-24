@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useBoundStore } from '../../store/useBoundStore';
-import { COLLECTION_LIMIT, copiesOf, skillPoints } from '../../lib/collection';
+import { COLLECTION_LIMIT, copiesOf } from '../../lib/collection';
 import { ownedCount, quote, setAutoSell } from '../../lib/collectionActions';
 import { usePersona } from '../../lib/personaResolver';
 import { useCompanionArt } from '../../lib/useCompanionArt';
 import { SellDialog } from './SellDialog';
-import { SkillTree } from './SkillTree';
+import { TalentTree } from './TalentTree';
 import { CharacterSheet } from './CharacterSheet';
 import './collection.css';
 
@@ -15,7 +15,7 @@ function Card({ characterId, picked, onPick, onSkills, onOpen }: { characterId: 
   const collection = useBoundStore((s) => s.settings.collection);
   const copies = copiesOf(collection, characterId);
   const auto = collection.autoSell.includes(characterId);
-  const points = skillPoints(collection, characterId);
+  const resonance = useBoundStore((s) => s.settings.collection.talents.resonance[characterId] ?? 0);
   if (!persona) return null;
   const image = avatar ?? sprite;
   return (
@@ -31,11 +31,11 @@ function Card({ characterId, picked, onPick, onSkills, onOpen }: { characterId: 
       </button>
       <div className="ccard__meta muted">
         <span>Sells for {quote(characterId, 1)}</span>
-        <span>{points > 0 ? `${points} skill point${points === 1 ? '' : 's'}` : ''}</span>
+        <span>{resonance > 0 ? `${resonance} resonance` : ''}</span>
       </div>
       <div className="ccard__actions">
         <button className="btn btn--small" onClick={onSkills}>
-          Skills
+          Talents
         </button>
       </div>
       <label className="row" style={{ cursor: 'pointer', fontSize: 12 }} title="Whenever she is pulled again she is sold at once for shards">
@@ -74,7 +74,7 @@ export function CollectionPage() {
         </span>
       </div>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Pulling someone you already have gives a copy: a skill point for her, and a spare to sell. Selling pays shards, more for each spare copy.
+        Each companion has talents of her own that grow with time spent with her. Pulling someone you already have gives a copy: resonance for her talents, and a spare to sell. Selling pays shards, more for each spare copy.
       </p>
       <div className="collection__grid">
         {ids.map((id) => (
@@ -100,7 +100,7 @@ export function CollectionPage() {
           onSell={() => setSelling([open])}
         />
       )}
-      {skills && <SkillTree characterId={skills} onClose={() => setSkills(null)} />}
+      {skills && <TalentTree characterId={skills} onClose={() => setSkills(null)} />}
     </div>
   );
 }

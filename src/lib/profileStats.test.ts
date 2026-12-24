@@ -24,7 +24,7 @@ describe('profile stats', () => {
     expect(statById('streak')!.value(input)).toBe('0 days');
     expect(statById('retention')!.value(input)).toBe('–');
     expect(statById('topBond')!.value(input)).toBe('–');
-    expect(statById('abilities')!.value(input)).toBe('2');
+    expect(statById('abilities')!.value({ ...input, talentRanks: 2 })).toBe('2');
   });
   it('writes time', () => {
     expect(hours(42)).toBe('42 min');

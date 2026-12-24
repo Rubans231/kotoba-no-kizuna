@@ -268,6 +268,7 @@ export function ProfilePage() {
   const reviews = useBoundStore((s) => s.reviews);
   const companions = useBoundStore((s) => s.companions);
   const conversations = useBoundStore((s) => s.conversations);
+  const ranks = useBoundStore((s) => s.settings.collection.talents.ranks);
   const splashFor = settings.background.startsWith('splash:') ? settings.background.slice(7) : '';
   const splash = useCompanionArt(splashFor).splash;
 
@@ -281,8 +282,9 @@ export function ProfilePage() {
         conversations: Object.values(conversations),
         today: today(),
         restDay,
+        talentRanks: Object.values(ranks).reduce((sum, own) => sum + Object.values(own).reduce((a, b) => a + (b ?? 0), 0), 0),
       },
-    [user, cards, reviews, companions, conversations, restDay],
+    [user, cards, reviews, companions, conversations, restDay, ranks],
   );
   if (!user || !input) return null;
 

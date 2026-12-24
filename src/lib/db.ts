@@ -83,6 +83,7 @@ export async function loadSettings(): Promise<AppSettings> {
       ...DEFAULT_SETTINGS.collection,
       ...saved.collection,
       chats: { ...DEFAULT_SETTINGS.collection.chats, ...saved.collection?.chats },
+      talents: { ...DEFAULT_SETTINGS.collection.talents, ...saved.collection?.talents },
     },
   };
 }

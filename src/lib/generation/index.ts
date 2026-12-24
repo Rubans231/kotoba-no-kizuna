@@ -10,6 +10,7 @@ import { shopPictures } from './shopPictures';
 import { splashCutouts } from './splashCutouts';
 import { stories } from '../story/producer';
 import { diaries } from '../life';
+import { talentWriter } from '../talentActions';
 import { videoClips } from './videoClips';
 import { barVoices } from '../barScript';
 import { barStage } from '../barStage';
@@ -41,6 +42,8 @@ export async function startGeneration(): Promise<void> {
     addProducer(expressionFrames);
     // Their days: a few lines each, so they have lived while you were away.
     addProducer(diaries);
+    // Each generated companion's own talents.
+    addProducer(talentWriter);
     // Stories and moments: written, drawn, found and voiced ahead.
     addProducer(stories);
     // Last: a video holds the card for minutes.
