@@ -14,3 +14,5 @@ AGENTS.md
 # Fetched by scripts/fetch-engines.py, and models put there by hand
 src-tauri/engines/
 /models/
+src-tauri/vendor/
+src-tauri/.cargo/
