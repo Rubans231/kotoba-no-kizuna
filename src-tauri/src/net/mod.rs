@@ -25,8 +25,17 @@ use url::{Host, Url};
 pub struct Policy {
     pub web: bool,
     pub youtube: bool,
-    /// Base URL of the player's own SearXNG server; empty uses DuckDuckGo.
+    /// Where searches go: "exa" (the default; DuckDuckGo until there is a
+    /// key), "searxng" or "duckduckgo".
+    #[serde(default)]
+    pub search_provider: String,
+    #[serde(default)]
+    pub exa_api_key: String,
+    /// Base URL of the player's own SearXNG server.
     pub searxng_url: String,
+    /// Tools from MCP servers the player added.
+    #[serde(default)]
+    pub mcp: bool,
 }
 
 static POLICY: RwLock<Option<Policy>> = RwLock::new(None);
@@ -39,7 +48,7 @@ fn policy() -> Policy {
     POLICY.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
 }
 
-fn require(allowed: impl Fn(&Policy) -> bool, what: &str) -> Result<Policy, String> {
+pub(crate) fn require(allowed: impl Fn(&Policy) -> bool, what: &str) -> Result<Policy, String> {
     let policy = policy();
     if allowed(&policy) {
         Ok(policy)
@@ -172,6 +181,6 @@ mod tests {
 
     #[test]
     fn is_off_by_default() {
-        assert!(!Policy::default().web && !Policy::default().youtube);
+        assert!(!Policy::default().web && !Policy::default().youtube && !Policy::default().mcp);
     }
 }

@@ -12,6 +12,8 @@ import type { ModelMessage, Tool } from './harness/loop';
 import { askModel, contextTokens } from './harness/model';
 import { webTools } from './harness/webTools';
 import type { Page } from './harness/webTools';
+import { loadMcpTools } from './harness/mcpTools';
+import type { McpServerTools } from './harness/mcpTools';
 import { resolvePersona } from './personaResolver';
 import { describeSlot } from './schedule';
 import { findDuplicates, newCard, saveCards } from './studyActions';
@@ -81,7 +83,7 @@ Answer briefly, in plain text without markdown. Don't introduce yourself.${reply
 }
 
 /** The tools he has, for one answer. What he proposes and reads is collected. */
-function headmasterTools(conversation: string, message: ChatMessage, proposals: Proposal[], sources: Source[]): Tool[] {
+function headmasterTools(conversation: string, message: ChatMessage, proposals: Proposal[], sources: Source[], mcp: McpServerTools[]): Tool[] {
   const { settings, conversations } = useBoundStore.getState();
   const pages = new Map<string, Page>();
   const propose = (proposal: Proposal) => {
@@ -177,7 +179,7 @@ function headmasterTools(conversation: string, message: ChatMessage, proposals: 
   }
 
   const playerText = (conversations[conversation] ?? []).filter((m) => m.sender === 'player').slice(-6).map((m) => m.text).join('\n');
-  const web = webTools({ network: settings.network, question: message.text, language: '', playerText, sources, onPage: (page) => pages.set(page.url, page) });
+  const web = webTools({ network: settings.network, question: message.text, language: '', playerText, sources, mcp, onPage: (page) => pages.set(page.url, page) });
   if (web.length > 0) {
     tools.push(...web, {
       name: 'propose_material',
@@ -258,7 +260,7 @@ export async function askHeadmaster(conversation: string, onStatus: (status: str
   const last = messages[messages.length - 1];
   const proposals: Proposal[] = [];
   const sources: Source[] = [];
-  const tools = headmasterTools(conversation, last, proposals, sources);
+  const tools = headmasterTools(conversation, last, proposals, sources, await loadMcpTools(settings.network));
   const tokens = await contextTokens();
 
   const notes = [numbersFor(last.text), searchLearned(last.text, charsFor(tokens * NOTES_SHARE), conversation)].filter(Boolean).join('\n\n');

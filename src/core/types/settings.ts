@@ -19,8 +19,32 @@ export interface NetworkSettings {
   enabled: boolean;
   web: boolean;
   youtube: boolean;
-  /** The player's own SearXNG server; empty searches with DuckDuckGo. */
+  /** Where searches go. Exa needs a key; until there is one, DuckDuckGo. */
+  searchProvider: SearchProvider;
+  exaApiKey: string;
+  /** The player's own SearXNG server, for searchProvider 'searxng'. */
   searxngUrl: string;
+  /** Offer the model the tools of MCP servers. Off by default: small models handle extra tools poorly. */
+  mcpEnabled: boolean;
+  mcpServers: McpServerSettings[];
+}
+
+export type SearchProvider = 'exa' | 'searxng' | 'duckduckgo';
+
+/** An MCP server: a web address (Streamable HTTP) or a command started on this computer (stdio). */
+export interface McpServerSettings {
+  id: string;
+  name: string;
+  enabled: boolean;
+  transport: 'http' | 'stdio';
+  url: string;
+  /** "Name: value" lines, sent with each request. */
+  headers: string;
+  command: string;
+  /** "NAME=value" lines for the command. */
+  env: string;
+  /** Tools the player switched off. */
+  disabledTools: string[];
 }
 
 /** Reading aids in the chat, for languages. */
@@ -101,7 +125,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   restDay: true,
   extraNew: { day: '', decks: {} },
   subjectChoice: null,
-  network: { enabled: false, web: true, youtube: true, searxngUrl: '' },
+  network: { enabled: false, web: true, youtube: true, searchProvider: 'exa', exaApiKey: '', searxngUrl: '', mcpEnabled: false, mcpServers: [] },
   chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
   // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
   engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5, hearing: 5 }, models: {}, modelFolders: [], context: null },

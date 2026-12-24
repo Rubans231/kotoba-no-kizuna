@@ -23,6 +23,8 @@ export interface Tool {
   description: string;
   /** JSON schema properties; all are required. */
   parameters: Record<string, { type: string; description?: string; items?: unknown; enum?: string[] }>;
+  /** A whole JSON schema instead of `parameters` (tools from MCP servers come with one). */
+  schema?: unknown;
   /** Shown to the player while it runs. */
   status: (args: Record<string, unknown>) => string;
   run: (args: Record<string, unknown>, context: ToolContext) => Promise<string>;
@@ -51,7 +53,7 @@ export function toolSchema(tool: Tool): unknown {
     function: {
       name: tool.name,
       description: tool.description,
-      parameters: { type: 'object', properties: tool.parameters, required: Object.keys(tool.parameters) },
+      parameters: tool.schema ?? { type: 'object', properties: tool.parameters, required: Object.keys(tool.parameters) },
     },
   };
 }

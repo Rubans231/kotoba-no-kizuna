@@ -131,7 +131,10 @@ export async function applyNetworkSettings(network: NetworkSettings): Promise<vo
     policy: {
       web: network.enabled && network.web,
       youtube: network.enabled && network.youtube,
+      searchProvider: network.searchProvider,
+      exaApiKey: network.exaApiKey,
       searxngUrl: network.searxngUrl,
+      mcp: network.enabled && network.mcpEnabled,
     },
   });
 }

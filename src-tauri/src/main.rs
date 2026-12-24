@@ -3,6 +3,7 @@
 mod ai;
 mod audio;
 mod engines;
+mod mcp;
 mod microphone;
 mod models;
 mod net;
@@ -119,6 +120,22 @@ async fn web_search(query: String, count: usize) -> Result<Vec<net::SearchResult
 #[tauri::command]
 async fn read_web_page(url: String) -> Result<net::Page, String> {
     net::fetch_page(&url).await
+}
+
+/// The tools an MCP server offers (Settings > Network > MCP).
+#[tauri::command]
+async fn mcp_list_tools(server: mcp::ServerConfig) -> Result<Vec<mcp::McpTool>, String> {
+    mcp::list_tools(server).await
+}
+
+#[tauri::command]
+async fn mcp_call_tool(server: mcp::ServerConfig, name: String, arguments: serde_json::Value) -> Result<String, String> {
+    mcp::call_tool(server, name, arguments).await
+}
+
+#[tauri::command]
+async fn mcp_disconnect(id: String) {
+    mcp::disconnect(&id).await
 }
 
 #[tauri::command]
@@ -1115,6 +1132,9 @@ fn main() {
             warm_up_engine,
             stop_engine,
             web_search,
+            mcp_list_tools,
+            mcp_call_tool,
+            mcp_disconnect,
             read_web_page,
             youtube_search,
             youtube_transcript,

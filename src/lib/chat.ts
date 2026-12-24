@@ -24,6 +24,7 @@ import { charsFor, estimateTokens, newestThatFit } from './harness/budget';
 import { askModel, contextTokens, fittingContext } from './harness/model';
 import { runLoop } from './harness/loop';
 import { webTools } from './harness/webTools';
+import { loadMcpTools } from './harness/mcpTools';
 import { putMessage, rememberShared, sharedWith, textForModel } from './chatMessages';
 import { HEADMASTER_NAME, askHeadmaster } from './headmaster';
 import { parseModelJson } from './modelJson';
@@ -165,7 +166,8 @@ function findInMaterial(subject: Subject, question: string, maxChars: number): {
 async function research(question: string, subject: Subject, tokens: number, onStatus: (status: string | null) => void) {
   const { settings } = useBoundStore.getState();
   const sources: Source[] = [];
-  const tools = webTools({ network: settings.network, question, language: subject.language, playerText: question, sources });
+  const mcp = await loadMcpTools(settings.network);
+  const tools = webTools({ network: settings.network, question, language: subject.language, playerText: question, sources, mcp });
   if (tools.length === 0) return { sources, notes: '' };
   const notes = await runLoop({
     messages: [

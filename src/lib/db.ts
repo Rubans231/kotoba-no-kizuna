@@ -14,7 +14,7 @@ import { mergeUi } from '../core/types/ui';
 import { mergeVideo } from './video';
 import { mergeProfile } from '../core/types/profile';
 import { DEFAULT_SETTINGS } from '../core/types/settings';
-import type { AppSettings } from '../core/types/settings';
+import type { AppSettings, NetworkSettings } from '../core/types/settings';
 import { defaultRelationshipStats } from '../lib/relationship';
 
 // Must match the "sqlite:kotoba.db" identifier registered with the
@@ -64,7 +64,7 @@ export async function loadSettings(): Promise<AppSettings> {
     // Options added in a later version are missing from what was saved.
     study: { ...DEFAULT_SETTINGS.study, ...saved.study },
     pomodoro: { ...DEFAULT_SETTINGS.pomodoro, ...saved.pomodoro },
-    network: { ...DEFAULT_SETTINGS.network, ...saved.network },
+    network: mergeNetwork(saved.network),
     chatView: { ...DEFAULT_SETTINGS.chatView, ...saved.chatView },
     engines: {
       ...DEFAULT_SETTINGS.engines,
@@ -509,4 +509,14 @@ export async function upsertStudioState(state: StudioState): Promise<void> {
       state.errorMessage,
     ],
   );
+}
+
+/**
+ * Network settings saved by an older version: a SearXNG address entered
+ * before there was a choice of search keeps being used. Pure.
+ */
+export function mergeNetwork(saved: Partial<NetworkSettings> | undefined): NetworkSettings {
+  const merged = { ...DEFAULT_SETTINGS.network, ...saved };
+  if (saved && !saved.searchProvider && saved.searxngUrl?.trim()) merged.searchProvider = 'searxng';
+  return merged;
 }

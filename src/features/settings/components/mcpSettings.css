@@ -1,0 +1,59 @@
+.mcp-warning {
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border-left: 3px solid #e0a43a;
+  border-radius: 6px;
+  background: rgba(224, 164, 58, 0.1);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.mcp-server {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+}
+
+.mcp-server__name {
+  max-width: 260px;
+  font-weight: 600;
+}
+
+.mcp-server textarea.field {
+  resize: vertical;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.mcp-server__error {
+  color: #ff8a80;
+  font-size: 13px;
+}
+
+.mcp-server__cost {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mcp-server__cost--high {
+  color: #e0a43a;
+}
+
+.mcp-server__tools {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.mcp-tool {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 0;
+}
+
+.mcp-tool small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}

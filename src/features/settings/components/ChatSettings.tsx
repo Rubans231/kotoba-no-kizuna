@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { changeSettings } from '../../../lib/settings';
 import { changeNetworkSettings } from '../../../lib/subjectActions';
-import type { ChatViewSettings, NetworkSettings as Network } from '../../../core/types/settings';
+import type { ChatViewSettings, NetworkSettings as Network, SearchProvider } from '../../../core/types/settings';
+import { McpOptions } from './McpSettings';
 import '../../../panels.css';
 
 export function ChatViewOptions() {
@@ -45,6 +46,7 @@ export function ChatViewOptions() {
 export function NetworkOptions() {
   const network = useBoundStore((s) => s.settings.network);
   const [address, setAddress] = useState(network.searxngUrl);
+  const [key, setKey] = useState(network.exaApiKey);
   const toggle = (key: 'web' | 'youtube', label: string, hint: string) => (
     <label className="setting">
       <span>
@@ -54,7 +56,9 @@ export function NetworkOptions() {
       <input type="checkbox" disabled={!network.enabled} checked={network[key]} onChange={(e) => changeNetworkSettings({ [key]: e.target.checked } as Partial<Network>)} />
     </label>
   );
+  const searching = network.enabled && network.web;
   return (
+    <>
     <section className="card">
       <h3>Internet</h3>
       <label className="setting">
@@ -71,19 +75,62 @@ export function NetworkOptions() {
       {toggle('youtube', 'YouTube', 'Finds videos and reads their transcripts. Needs yt-dlp to be installed.')}
       <label className="setting">
         <span>
-          Own search server
-          <small>Address of a SearXNG server, e.g. http://localhost:8888. Empty uses DuckDuckGo, which may refuse many searches in a row.</small>
+          Search with
+          <small>{SEARCH_HINTS[network.searchProvider]}</small>
         </span>
-        <input
-          className="field"
-          type="url"
-          disabled={!network.enabled}
-          value={address}
-          placeholder="DuckDuckGo"
-          onChange={(e) => setAddress(e.target.value)}
-          onBlur={() => changeNetworkSettings({ searxngUrl: address.trim() })}
-        />
+        <select className="field" disabled={!searching} value={network.searchProvider} onChange={(e) => changeNetworkSettings({ searchProvider: e.target.value as SearchProvider })}>
+          <option value="exa">Exa (recommended)</option>
+          <option value="searxng">Own SearXNG server</option>
+          <option value="duckduckgo">DuckDuckGo</option>
+        </select>
       </label>
+      {network.searchProvider === 'exa' && (
+        <label className="setting">
+          <span>
+            Exa API key
+            <small>
+              {network.exaApiKey.trim()
+                ? 'Saved on this computer with your other settings. Searches go to Exa.'
+                : 'No key yet: searches go to DuckDuckGo until you add one.'}
+            </small>
+          </span>
+          <input
+            className="field"
+            type="password"
+            autoComplete="off"
+            disabled={!searching}
+            value={key}
+            placeholder="Paste your key"
+            onChange={(e) => setKey(e.target.value)}
+            onBlur={() => changeNetworkSettings({ exaApiKey: key.trim() })}
+          />
+        </label>
+      )}
+      {network.searchProvider === 'searxng' && (
+        <label className="setting">
+          <span>
+            SearXNG address
+            <small>For example http://localhost:8888. Its settings must allow the json format (see docs/subjects.md).</small>
+          </span>
+          <input
+            className="field"
+            type="url"
+            disabled={!searching}
+            value={address}
+            placeholder="http://localhost:8888"
+            onChange={(e) => setAddress(e.target.value)}
+            onBlur={() => changeNetworkSettings({ searxngUrl: address.trim() })}
+          />
+        </label>
+      )}
     </section>
+    <McpOptions />
+    </>
   );
 }
+
+const SEARCH_HINTS: Record<SearchProvider, string> = {
+  exa: 'A search engine made for AI: it sends back the sentences that matter on each page, which suits small models. Needs a free key from exa.ai (a free allowance, then paid). If Exa is out of allowance or down, DuckDuckGo steps in.',
+  searxng: 'Your own metasearch server: free and private, but you run it yourself. Without an address, DuckDuckGo is used.',
+  duckduckgo: 'No key, nothing to set up, but it may refuse many searches in a row for a few minutes.',
+};

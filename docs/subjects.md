@@ -60,8 +60,26 @@ Off by default. **Settings → Network** allows web search, web pages and YouTub
 - The model stays on your computer. What is sent: search words, and requests for pages.
 - The model can only open links that came up in a search or that you wrote, and never
   addresses in your own network.
-- Searches go to DuckDuckGo, which may refuse many in a row. For heavy use, run
-  [SearXNG](https://docs.searxng.org/) with the `json` format allowed and enter its address.
+- **Search with** (Settings → Network):
+  - **Exa** (default): a search API made for AI that sends back the sentences that matter on
+    each page, which suits small models. Get a key at [exa.ai](https://exa.ai) (a free
+    allowance, then paid) and paste it in. Without a key, searches go to DuckDuckGo. If Exa is out
+    of allowance, busy or down, that search goes to DuckDuckGo instead; a wrong key is reported.
+    The key is saved with your other settings in the app's database on this computer.
+  - **Own SearXNG server**: free and private, but you run it yourself. Enter its address; its
+    `settings.yml` must allow the `json` format (`search: formats: [html, json]`) and, for a
+    server only on this computer, `server: limiter: false`.
+  - **DuckDuckGo**: nothing to set up, but it refuses many searches in a row for a few minutes.
+- **Extra tools (MCP)**, off by default: the tools of [MCP](https://modelcontextprotocol.io)
+  servers are offered to the model next to the built-in ones. A server is a web address
+  (Streamable HTTP; the older SSE-only servers are not supported) with optional headers for a
+  key, or a command started on this computer (stdio), like `npx -y some-mcp-server`, with
+  optional environment variables. **Connect and list its tools** shows what it offers, how much of
+  the model's context they take, and lets you switch tools off.
+  Meant for larger models: small ones such as Gemma E4B pick the wrong tool, make up arguments or
+  go round in circles more often with extra tools, and every tool's description is sent with every
+  look-up. Start with one server and few tools. A command server runs with your permissions: only
+  add ones you trust.
 - YouTube needs [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
 Looking things up needs room: start llama-server with `-c 16384` if your memory allows, and at

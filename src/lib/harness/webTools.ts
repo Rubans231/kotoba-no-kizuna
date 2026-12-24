@@ -3,6 +3,8 @@ import type { Source } from '../../core/types/chat';
 import type { NetworkSettings } from '../../core/types/settings';
 import { excerpt } from '../text/passages';
 import type { Tool } from './loop';
+import { mcpToolsFor } from './mcpTools';
+import type { McpServerTools } from './mcpTools';
 
 interface SearchResult {
   title: string;
@@ -39,6 +41,8 @@ export function webTools(options: {
   playerText: string;
   sources: Source[];
   onPage?: (page: Page) => void;
+  /** Tools from MCP servers (loadMcpTools). */
+  mcp?: McpServerTools[];
 }): Tool[] {
   const { network, question, language, sources } = options;
   if (!network.enabled) return [];
@@ -47,7 +51,7 @@ export function webTools(options: {
   const list = (results: SearchResult[]) => {
     for (const { url } of results) known.add(url);
     return results.length > 0
-      ? results.map(({ title, url, snippet }) => `${title}\n${url}\n${snippet.slice(0, 220)}`).join('\n\n')
+      ? results.map(({ title, url, snippet }) => `${title}\n${url}\n${snippet.slice(0, 400)}`).join('\n\n')
       : 'Nothing found.';
   };
   const query = { query: { type: 'string', description: 'a few keywords' } };
@@ -71,6 +75,7 @@ export function webTools(options: {
       run: async (args) => list(await invoke<SearchResult[]>('youtube_search', { query: String(args.query), count: RESULTS })),
     });
   }
+  tools.push(...mcpToolsFor(options.mcp ?? [], (links) => links.forEach((link) => known.add(link))));
   if (tools.length > 0) {
     tools.push({
       name: 'read_link',
