@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Shield, Shuffle, SkipForward } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { canUse, cardsLocked, isStrong, newGame, peek, playRound, PASS_OUT } from '../../../lib/barGame';
@@ -8,7 +8,12 @@ import type { Expression } from '../../../core/types/expression';
 import { useCompanionArt } from '../../../lib/useCompanionArt';
 import { playSfx } from '../../../lib/summon/sfx';
 import { CharacterSprite } from '../../chat/components/CharacterSprite';
+import { Scene3D } from '../../scene3d/Scene3D';
+import { use3d } from '../../scene3d/use3d';
+import type { BarParams, BarPulse } from '../../scene3d/scenes/bar';
 import './bar.css';
+
+const loadBar = () => import('../../scene3d/scenes/bar').then((m) => m.barScene);
 
 const CARDS: { id: Card; name: string; hint: string; icon: typeof Eye }[] = [
   { id: 'peek', name: 'Peek', hint: 'Look into one glass. What you see is true.', icon: Eye },
@@ -51,6 +56,11 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
   const [flash, setFlash] = useState<string | null>(null);
   const [shuffling, setShuffling] = useState(false);
   const finished = useRef(false);
+  const wanted3d = use3d();
+  const [flat, setFlat] = useState(false);
+  const q3d = flat ? null : wanted3d;
+  const [pulse, setPulse] = useState<BarParams['pulse']>(null);
+  const react3d = (kind: BarPulse) => setPulse({ id: Date.now() + Math.random(), kind });
   const wait = (ms: number) => sleep(reduceMotion ? Math.min(ms, 120) : ms);
 
   const label = opponent.name.toUpperCase().slice(0, 9);
@@ -80,6 +90,7 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     await wait(550);
     if (armed.swap) {
       playSfx('whoosh');
+      react3d('swap');
       setFlash('Swap!');
       await wait(700);
     }
@@ -89,6 +100,7 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     const hitYou = result.yours >= 20;
     const hitHer = result.hers >= 20;
     playSfx(hitYou ? 'red' : hitHer ? 'green' : 'miss');
+    react3d(hitYou ? 'hitYou' : hitHer ? 'hitHer' : 'miss');
     setGame(result.game);
     setFlash(hitYou ? `You +${result.yours}` : hitHer ? `${opponent.name} +${result.hers}` : null);
     const reaction = react(result.events);
@@ -102,11 +114,13 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
     if (result.game.loser) {
       setPhase('over');
       playSfx(result.game.loser === 'her' ? 'win' : 'caught');
+      react3d(result.game.loser === 'her' ? 'win' : 'lose');
       return;
     }
     if (result.game.bends.includes('shuffle')) {
       setShuffling(true);
       playSfx('spin');
+      react3d('shuffle');
       say(bendText('shuffle'), 'happy');
       await wait(900);
       setShuffling(false);
@@ -135,9 +149,10 @@ export function BarScene({ fate, opponent, stakes, onDone }: {
   };
 
   const seen = game.peeked;
+  const barParams = useMemo<BarParams>(() => ({ drunk: game.drunk, pulse }), [game.drunk, pulse]);
   return (
-    <div className="bar" role="dialog" aria-modal="true" aria-label="The duel">
-      <div className="bar__windows" aria-hidden />
+    <div className={`bar ${q3d ? 'bar--3d' : ''}`} role="dialog" aria-modal="true" aria-label="The duel">
+      {q3d ? <Scene3D quality={q3d} load={loadBar} params={barParams} onFail={() => setFlat(true)} style={{ zIndex: 0 }} /> : <div className="bar__windows" aria-hidden />}
       <header className="bar__head">
         <strong>{opponent.name}</strong>
         <span>{stakes}</span>

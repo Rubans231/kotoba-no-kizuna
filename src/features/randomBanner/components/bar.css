@@ -52,3 +52,8 @@
 .bar__house span { margin-top: 8px; font-size: 18px; letter-spacing: 0.08em; }
 @keyframes bar-flash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 .bar__finding { position: fixed; inset: 0; z-index: 89; display: grid; place-items: center; background: rgba(13, 2, 16, 0.85); color: #ffb3dc; font-size: 20px; font-style: italic; }
+
+/* In 3D the room is the canvas behind; the duel's controls sit over it. */
+.bar--3d { background: #0d0309; }
+.bar--3d .bar__glasses { background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.35)); backdrop-filter: blur(2px); }
+.bar--3d .bar__sprite { filter: drop-shadow(0 0 28px rgba(255, 60, 160, 0.45)) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6)); }
