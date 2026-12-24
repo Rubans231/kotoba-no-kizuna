@@ -58,6 +58,7 @@ Ollama needs three settings:
 - [Lectures and homework](docs/lectures.md)
 - [Getting started](docs/getting-started.md)
 - [Video (cutscenes)](docs/video.md)
+- [Stories and moments](docs/stories.md)
 - [Study: decks, cards and options](docs/study.md)
 - [Teaching in chat](docs/teaching.md)
 - [How the app learns about you](docs/learning.md)

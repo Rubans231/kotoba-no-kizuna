@@ -7,6 +7,7 @@ import '../../../panels.css';
 
 export function ChatViewOptions() {
   const view = useBoundStore((s) => s.settings.chatView);
+  const moments = useBoundStore((s) => s.settings.moments);
   const toggle = (key: keyof ChatViewSettings, label: string, hint: string) => (
     <label className="setting">
       <span>
@@ -21,11 +22,23 @@ export function ChatViewOptions() {
     </label>
   );
   return (
+    <>
     <section className="card">
       <h3>Reading aids in the chat</h3>
       {toggle('wordsSwitch', 'Show the Words switch', 'Colours words by kind and explains them when you point at them. Without the switch, this is off.')}
       {toggle('furiganaSwitch', 'Show the Furigana switch', 'Puts readings over kanji. Without the switch, this is off.')}
     </section>
+    <section className="card">
+      <h3>Moments</h3>
+      <label className="setting">
+        <span>
+          Little scenes of their own
+          <small>Now and then, after a reply, the app fades away and your companion has a short voiced scene: teasing you, fussing over you, showing you something. Made ahead in the background.</small>
+        </span>
+        <input type="checkbox" checked={moments} onChange={(e) => changeSettings({ moments: e.target.checked })} />
+      </label>
+    </section>
+    </>
   );
 }
 

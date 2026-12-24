@@ -13,3 +13,10 @@ export function artSrc(path: string | null | undefined): string | null {
   if (import.meta.env.DEV) return `/@fs/${path.replace(/\\/g, '/').replace(/^\/+/, '')}`;
   return convertFileSrc(path);
 }
+
+/** A picture that is either shipped with the app (a URL such as /characters/...) or a generated file. */
+export function mediaSrc(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (path.startsWith('/characters/') || path.startsWith('data:') || /^https?:/.test(path)) return path;
+  return artSrc(path);
+}

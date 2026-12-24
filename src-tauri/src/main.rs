@@ -178,6 +178,20 @@ async fn speak_lines(app: tauri::AppHandle, lines: Vec<ai::voice::Line>, volume:
     played.and(made)
 }
 
+/// Plays a voice made ahead (a story's line, from render_speech_file), with
+/// `voice-level` events for the lips. Only files in the app's generated_images.
+#[tauri::command]
+async fn play_voice_file(app: tauri::AppHandle, path: String, volume: f32) -> Result<(), String> {
+    let root = data_dir(&app)?.join("generated_images").canonicalize().map_err(|e| e.to_string())?;
+    let file = std::path::Path::new(&path).canonicalize().map_err(|e| format!("There is no voice at {path}: {e}"))?;
+    if !file.starts_with(&root) {
+        return Err("Only the app's own voices can be played.".into());
+    }
+    let sound = std::fs::read(&file).map_err(|e| e.to_string())?;
+    let stops = audio::stop_count();
+    run_blocking(move || audio::play_voice(sound, volume, stops, &|level| drop(app.emit("voice-level", level)))).await
+}
+
 #[tauri::command]
 fn stop_speech() {
     audio::stop_voice();
@@ -436,6 +450,15 @@ async fn cut_out_image(app: tauri::AppHandle, path: String) -> Result<String, St
         .await
         .map_err(|e| format!("The cutout stopped: {e}"))??;
     Ok(dest.to_string_lossy().into_owned())
+}
+
+/// A real photograph for something hard to draw, from Wikimedia Commons, for
+/// a story's props: saved under generated_images/story/photos, with its credit.
+/// Only with the web allowed in Settings > Network.
+#[tauri::command]
+async fn find_photo(app: tauri::AppHandle, query: String) -> Result<Option<net::commons::Photo>, String> {
+    let dir = data_dir(&app)?.join("generated_images").join("story").join("photos");
+    net::commons::find_photo(&query, &dir).await
 }
 
 /// ComfyUI's output and input folders: COMFYUI_OUTPUT_DIR (and the input beside
@@ -1056,6 +1079,7 @@ fn main() {
             stop_speech,
             play_sfx,
             speak_lines,
+            play_voice_file,
             play_chime,
             start_listening,
             finish_listening,
@@ -1067,6 +1091,7 @@ fn main() {
             download_model,
             download_sam2,
             missing_files,
+            find_photo,
             cut_out_image,
             scan_media,
             delete_media,

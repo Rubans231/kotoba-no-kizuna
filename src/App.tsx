@@ -23,6 +23,7 @@ import { followVoiceLevel, stopSpeaking } from './lib/voice/player';
 import { followSetup } from './lib/models';
 import { withTestingCurrency } from './lib/testing';
 import { MissingArtDialog } from './features/shell/MissingArtDialog';
+import { StoryPlayer } from './features/story/StoryPlayer';
 import { startGeneration } from './lib/generation';
 import { WINDOW_DAYS } from './lib/learner/findings';
 import { SetupWizard } from './features/setup/SetupWizard';
@@ -52,6 +53,7 @@ const FULL_HEIGHT_PAGES: AppTab[] = ['chat', 'headmaster'];
 
 function App() {
   const [ready, setReady] = useState(false);
+  const playingStory = useBoundStore((s) => s.playingStory);
   const [kept, setKept] = useState<AppTab[]>([]);
   const [initError, setInitError] = useState<string | null>(null);
 
@@ -252,7 +254,7 @@ function App() {
   const PAGES: Partial<Record<AppTab, ComponentType>> = { home: HomePage, ...OTHER_PAGES };
   const mounted = (Object.keys(PAGES) as AppTab[]).filter((tab) => tab === activeTab || kept.includes(tab));
   return (
-    <div className="shell">
+    <div className={`shell ${playingStory ? 'shell--story' : ''}`}>
       {!ui.sidebarHidden && <Sidebar narrow={ui.sidebar === 'auto' ? WIDE_PAGES.includes(activeTab) : ui.sidebar === 'compact'} />}
       <div className="shell__main">
         {(activeTab === 'add' || activeTab === 'headmaster') && <SubjectSuggestion />}
@@ -272,6 +274,7 @@ function App() {
       <StudioBar />
       <RoomGuard />
       {ready && <MissingArtDialog />}
+      {playingStory && <StoryPlayer key={playingStory} />}
       {!setupDone && <SetupWizard />}
       <Tour />
     </div>

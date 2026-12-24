@@ -1,0 +1,73 @@
+/* A story full screen: the place, the cast, props, the line, in letterbox. */
+.story { position: fixed; inset: 0; z-index: 300; overflow: hidden; background: #000; color: #fff; cursor: pointer; user-select: none; animation: story-in 0.9s ease 0.5s both; }
+@keyframes story-in { from { opacity: 0; } }
+.story__place { position: absolute; inset: 0; animation: story-fade 0.8s ease; }
+.story__place img { width: 108%; height: 108%; object-fit: cover; animation: story-pan 24s ease-in-out infinite alternate; }
+@keyframes story-pan { from { transform: translate(0, 0) scale(1); } to { transform: translate(-6%, -3%) scale(1.04); } }
+@keyframes story-fade { from { opacity: 0; filter: brightness(0); } }
+.story__glow { width: 100%; height: 100%; background: radial-gradient(ellipse at 50% 60%, #3b2745 0%, #0b0816 75%); }
+.story__bar { position: absolute; left: 0; right: 0; height: 7vh; background: #000; z-index: 5; }
+.story__bar--top { top: 0; }
+.story__bar--bottom { bottom: 0; }
+.story__title { position: absolute; left: 0; right: 0; top: 12vh; z-index: 6; text-align: center; font: 800 34px/1.2 Poppins, system-ui, sans-serif; letter-spacing: 0.04em; text-shadow: 0 2px 18px #000; animation: story-title 3.4s ease forwards; pointer-events: none; }
+@keyframes story-title { 0% { opacity: 0; transform: translateY(10px); } 15%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* The cast: the one speaking lit and a little nearer, the others in the dim. */
+.story__actor { position: absolute; bottom: 7vh; height: 78vh; width: 36vw; display: flex; align-items: flex-end; justify-content: center; transition: filter 0.35s, transform 0.35s; filter: brightness(0.55) saturate(0.8); transform: scale(0.97); transform-origin: 50% 100%; animation: story-enter 0.6s cubic-bezier(0.2, 0.9, 0.3, 1); z-index: 2; }
+.story__actor--left { left: 4vw; }
+.story__actor--center { left: 32vw; }
+.story__actor--right { right: 4vw; }
+.story__actor--active { filter: none; transform: scale(1.02); z-index: 3; }
+.story__sprite { max-height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5)); }
+.story__nobody { display: grid; place-items: center; width: 40%; aspect-ratio: 1 / 2.4; border-radius: 40% 40% 12px 12px; background: rgba(255, 255, 255, 0.12); font-size: 48px; }
+@keyframes story-enter { from { opacity: 0; transform: translateY(4%) scale(0.97); } }
+
+/* A prop as it comes up: framed, floating, with its credit if it is a photo. */
+.story__prop { position: absolute; left: 0; right: 0; top: 11vh; z-index: 4; margin: 0 auto; width: min(34vw, 420px); padding: 10px 10px 6px; border-radius: 14px; background: rgba(12, 10, 24, 0.78); border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6); animation: story-prop-in 0.7s cubic-bezier(0.2, 1.5, 0.4, 1), story-float 4s ease-in-out 0.7s infinite alternate; }
+.story__prop img { display: block; width: 100%; max-height: 34vh; object-fit: contain; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.story__prop-name { display: grid; place-items: center; height: 140px; font-size: 28px; font-weight: 700; }
+.story__prop figcaption { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 6px; font-weight: 600; }
+.story__prop small { font-weight: 400; font-size: 10px; opacity: 0.7; text-align: center; }
+@keyframes story-prop { from { opacity: 0; transform: translateX(-50%) scale(0.6) rotate(-4deg); } }
+@keyframes story-prop-in { from { opacity: 0; transform: scale(0.6) rotate(-4deg); } }
+@keyframes story-float { to { transform: translateY(-8px); } }
+
+/* The line. */
+.story__box { position: absolute; left: 8vw; right: 8vw; bottom: calc(7vh + 18px); z-index: 6; min-height: 110px; padding: 18px 26px; border-radius: 16px; background: linear-gradient(180deg, rgba(16, 12, 32, 0.82), rgba(8, 6, 18, 0.92)); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.story__box p { margin: 0; font-size: 21px; line-height: 1.5; }
+.story__box--narrator p { font-style: italic; opacity: 0.9; }
+.story__name { position: absolute; top: -16px; left: 22px; padding: 3px 16px; border-radius: 999px; background: var(--accent, #6cc6a0); color: #0b0b14; font-weight: 800; letter-spacing: 0.03em; }
+
+/* A question for the viewer, in the story. */
+.story__quiz { position: absolute; left: 50%; bottom: calc(7vh + 18px); z-index: 7; width: min(760px, 86vw); padding: 20px 24px; border-radius: 16px; background: rgba(10, 8, 22, 0.92); border: 1px solid var(--gold, #ffd166); transform: translateX(-50%); cursor: default; animation: story-prop 0.5s ease; }
+.story__question { margin: 0 0 14px; font-size: 20px; font-weight: 700; }
+.story__choices { display: grid; gap: 8px; }
+.story__choice { padding: 10px 16px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 16px; text-align: left; cursor: pointer; }
+.story__choice:hover:not(:disabled) { border-color: var(--gold, #ffd166); }
+.story__choice--right { border-color: #6cd98a; background: rgba(108, 217, 138, 0.22); }
+.story__choice--wrong { border-color: #ff6b6b; background: rgba(255, 107, 107, 0.2); }
+.story__why { margin: 12px 0 0; opacity: 0.9; }
+
+/* The end. */
+.story__end { position: absolute; left: 50%; top: 50%; z-index: 8; width: min(620px, 88vw); padding: 26px 30px; border-radius: 18px; background: rgba(10, 8, 22, 0.94); border: 1px solid rgba(255, 255, 255, 0.2); transform: translate(-50%, -50%); text-align: center; cursor: default; animation: story-prop 0.6s ease; }
+.story__end h2 { margin: 0 0 6px; }
+.story__end ul { text-align: left; margin: 12px 0; padding-left: 20px; }
+.story__lesson { opacity: 0.85; }
+.story__reward { color: var(--gold, #ffd166); font-weight: 700; }
+.story__controls { position: absolute; right: 14px; top: calc(7vh + 10px); z-index: 9; display: flex; gap: 6px; opacity: 0.75; }
+.story__controls:hover { opacity: 1; }
+
+/* A moment: no letterbox title, and it comes in softly over the fading app. */
+.story--moment { animation-delay: 1s; }
+
+/* While a story plays, the app fades away behind it. */
+.shell--story > :not(.story) { opacity: 0; transition: opacity 1s ease; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .story *, .story { animation: none !important; transition: none !important; } }
+
+/* The Stories page. */
+.stories__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.stories__card { display: flex; flex-direction: column; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-align: left; overflow: hidden; cursor: pointer; }
+.stories__card:disabled { cursor: default; opacity: 0.75; }
+.stories__card:hover:not(:disabled) { border-color: var(--accent); }
+.stories__cover { display: grid; place-items: center; aspect-ratio: 16 / 9; background: radial-gradient(ellipse at 50% 60%, #3b2745, #0b0816) center / cover; color: #fff; text-shadow: 0 2px 8px #000; }
+.stories__text { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }

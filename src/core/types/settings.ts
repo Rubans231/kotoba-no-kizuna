@@ -78,6 +78,8 @@ export interface AppSettings {
   setupDone: boolean;
   /** The player stopped the background generation; it waits until they start it again. */
   generationPaused: boolean;
+  /** Companions have little scenes of their own now and then in chat (src/lib/story/moments.ts). */
+  moments: boolean;
   /** What was chosen in the first-run setup (or from a preset since): Restore downloads it again if it's gone. */
   setupChoice: { tier: string; art: boolean; gpu: string } | null;
   /** Fix known problems (a missing model, say) by itself, downloading what is needed. Off until the player ticks it (src/lib/recover.ts). */
@@ -113,4 +115,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   generationPaused: false,
   autoFix: false,
   setupChoice: null,
+  moments: true,
 };

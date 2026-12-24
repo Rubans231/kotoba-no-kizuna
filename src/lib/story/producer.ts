@@ -1,0 +1,252 @@
+import { invoke } from '@tauri-apps/api/core';
+import { useBoundStore } from '../../store/useBoundStore';
+import { builtInArt } from '../../data/companionArt';
+import type { CompanionPersona } from '../../core/types/companion';
+import { askModel } from '../harness/model';
+import { parseModelJson } from '../modelJson';
+import { resolvePersona } from '../personaResolver';
+import { BASE_NEGATIVE } from '../renderImage';
+import { SCENE_SIZE } from '../characterArt';
+import { spokenLines } from '../voice/player';
+import { voiceOf } from '../voice/voices';
+import { notify } from '../notify';
+import { canDraw, recordAsset, waitToDraw } from '../generation/assets';
+import type { GenerationTask, Producer } from '../generation/queue';
+import { waitForQuiet } from '../generation/quiet';
+import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, storyPrompt } from './story';
+import type { Story } from './story';
+
+/**
+ * Makes stories and moments in the background, a step at a time, so that one
+ * is always ready: the script (language model), each place and prop (ComfyUI,
+ * or a photo from Wikimedia Commons for real things if the web is allowed),
+ * and each line in its speaker's voice. Kept in generated_assets as
+ * `story:<id>` and `moment:<characterId>:<id>`, updated after every step.
+ */
+
+/** Unwatched stories kept ready, and moments per companion. */
+const STORIES_WANTED = 2;
+const MOMENTS_WANTED = 1;
+
+export const storyKey = (story: Pick<Story, 'id' | 'kind' | 'cast'>) => (story.kind === 'story' ? `story:${story.id}` : `moment:${story.cast[0]}:${story.id}`);
+
+export function allStories(): Story[] {
+  return Object.entries(useBoundStore.getState().generatedAssets)
+    .filter(([key]) => key.startsWith('story:') || key.startsWith('moment:'))
+    .map(([, value]) => {
+      try {
+        return JSON.parse(value) as Story;
+      } catch {
+        return null;
+      }
+    })
+    .filter((s): s is Story => Boolean(s));
+}
+
+export const saveStory = (story: Story) => recordAsset(storyKey(story), JSON.stringify(story));
+
+const canWrite = () => {
+  const llm = useBoundStore.getState().engines.llm;
+  return Boolean(llm && (!llm.problem || llm.state === 'external'));
+};
+const canVoice = () => {
+  const voice = useBoundStore.getState().engines.voice;
+  return Boolean(voice && (!voice.problem || voice.state === 'external'));
+};
+const webAllowed = () => {
+  const { network } = useBoundStore.getState().settings;
+  return network.enabled && network.web;
+};
+
+/** Companions who can appear: owned, with a picture. The one chatted with first. */
+function castable(): CompanionPersona[] {
+  const { companions, activeCompanionId, proceduralCharacters, characterArt } = useBoundStore.getState();
+  return Object.values(companions)
+    .sort((a, b) => Number(b.instanceId === activeCompanionId) - Number(a.instanceId === activeCompanionId))
+    .map((c) => resolvePersona(c.characterId, proceduralCharacters))
+    .filter((p): p is CompanionPersona => Boolean(p && (builtInArt(p.characterId)?.sprite || characterArt[p.characterId]?.spriteImagePath)))
+    .filter((p, i, all) => all.findIndex((q) => q.characterId === p.characterId) === i);
+}
+
+function currentSubject() {
+  const { subjects, activeSubjectId } = useBoundStore.getState();
+  return subjects.find((s) => s.id === activeSubjectId) ?? subjects[0] ?? null;
+}
+
+/** The next topic of a subject that no story has been about yet, round and round. */
+function nextTopic(subject: { id: string; name: string; description: string; topics: string[] }): string {
+  const told = allStories().filter((s) => s.subjectId === subject.id).length;
+  const topics = subject.topics.length ? subject.topics : [subject.description || subject.name];
+  return topics[told % topics.length];
+}
+
+async function write(prompt: string): Promise<unknown> {
+  let lastError: unknown = null;
+  // Small models sometimes break the JSON: twice more, then give up until next time.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const reply = await askModel(
+        [
+          { role: 'system', content: prompt },
+          { role: 'user', content: 'Write it now, as JSON only.' },
+        ],
+        [],
+        3000,
+      );
+      return parseModelJson(reply.content ?? '');
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('The model wrote something that is not a story.');
+}
+
+async function writeStory(): Promise<void> {
+  await waitForQuiet();
+  const subject = currentSubject();
+  const cast = castable().slice(0, 2);
+  if (!subject || cast.length === 0) return;
+  const topic = nextTopic(subject);
+  const people = cast.map((p) => ({ id: p.characterId, name: p.displayName, personality: p.personality, speechStyle: p.speechStyle }));
+  const draft = await write(storyPrompt(subject, topic, people));
+  const story = normalizeStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString() });
+  if (!story) throw new Error('The model wrote a story with nothing to play');
+  await saveStory(story);
+}
+
+async function writeMoment(persona: CompanionPersona): Promise<void> {
+  await waitForQuiet();
+  const mood = MOMENT_MOODS[Math.floor(Math.random() * MOMENT_MOODS.length)];
+  const who = { id: persona.characterId, name: persona.displayName, personality: persona.personality, speechStyle: persona.speechStyle };
+  const recent = currentSubject()?.name ?? '';
+  const draft = (await write(momentPrompt(who, mood, recent))) as Record<string, unknown>;
+  // Her own room: the picture behind her in chat.
+  const room = builtInArt(persona.characterId)?.scene ?? useBoundStore.getState().characterArt[persona.characterId]?.chatBackgroundImagePath ?? '';
+  const moment = normalizeStory({ ...draft, places: [{ id: 'room', look: 'her room' }] }, [who], {
+    id: crypto.randomUUID().slice(0, 8),
+    kind: 'moment',
+    subjectId: null,
+    createdAt: new Date().toISOString(),
+  });
+  if (!moment) throw new Error('The model wrote a moment with nothing in it');
+  // Nothing to draw: her room is her chat scene, or a glow if that isn't drawn yet.
+  moment.places = [{ id: 'room', look: 'her room', image: room }];
+  await saveStory(moment);
+}
+
+async function drawPlace(story: Story, placeId: string): Promise<void> {
+  await waitToDraw();
+  const place = story.places.find((p) => p.id === placeId)!;
+  place.image = await invoke<string>('generate_character_image', {
+    kind: 't2i_base',
+    positivePrompt: `${place.look}, scenery, background art, no humans, anime style, detailed, soft lighting`,
+    negativePrompt: `${BASE_NEGATIVE}, people, person, character, girl, boy`,
+    referenceImagePaths: [],
+    inputImagePath: null,
+    maskPng: null,
+    loraName: null,
+    loraWeight: null,
+    width: SCENE_SIZE.width,
+    height: SCENE_SIZE.height,
+    cutout: false,
+    referenceStrength: null,
+    background: true,
+  });
+  await saveStory(story);
+}
+
+async function makeProp(story: Story, propId: string): Promise<void> {
+  const prop = story.props.find((p) => p.id === propId)!;
+  // A real thing: a real photo, when the player lets the app on the web.
+  if (prop.real && webAllowed()) {
+    const photo = await invoke<{ path: string; credit: string } | null>('find_photo', { query: prop.name }).catch(() => null);
+    if (photo) {
+      prop.image = photo.path;
+      prop.credit = photo.credit;
+      return saveStory(story);
+    }
+  }
+  if (!canDraw()) {
+    // Neither: shown as its name, so the story isn't held up.
+    prop.image = '';
+    return saveStory(story);
+  }
+  await waitToDraw();
+  prop.image = await invoke<string>('generate_character_image', {
+    kind: 't2i_base',
+    positivePrompt: `${prop.look}, a single object, centered, simple plain white background, no humans, clean illustration`,
+    negativePrompt: `${BASE_NEGATIVE}, people, person, multiple objects, busy background`,
+    referenceImagePaths: [],
+    inputImagePath: null,
+    maskPng: null,
+    loraName: null,
+    loraWeight: null,
+    width: 768,
+    height: 768,
+    cutout: true,
+    referenceStrength: null,
+    background: true,
+  });
+  await saveStory(story);
+}
+
+async function voiceLine(story: Story, sceneIndex: number, beatIndex: number): Promise<void> {
+  await waitForQuiet();
+  const beat = story.scenes[sceneIndex].beats[beatIndex];
+  if (beat.kind !== 'line') return;
+  const { settings, proceduralCharacters, subjects } = useBoundStore.getState();
+  const voice = voiceOf(beat.who, settings.voice.voices, proceduralCharacters);
+  const language = subjects.find((s) => s.id === story.subjectId)?.language ?? '';
+  const delivery = beat.mood === 'neutral' ? '' : `Sounding ${beat.mood}.`;
+  const [path] = await invoke<[string, number]>('render_speech_file', { lines: spokenLines(beat.say, voice, language, delivery) });
+  beat.audio = path;
+  await saveStory(story);
+}
+
+/** The next thing to make for a story, if it can be made now. */
+function stepFor(story: Story): GenerationTask | null {
+  const next = nextToMake(story, canVoice());
+  const key = `${storyKey(story)}:`;
+  if (!next) {
+    return {
+      key: `${key}ready`,
+      label: `"${story.title}" is ready`,
+      run: async () => {
+        story.status = 'ready';
+        await saveStory(story);
+        if (story.kind === 'story') notify({ kind: 'done', title: 'A new story is ready', text: story.title, action: { label: 'Watch', run: () => openStory(story) } });
+      },
+    };
+  }
+  if (next.kind === 'place') {
+    if (!canDraw()) return null;
+    return { key: `${key}place:${next.place.id}`, label: `"${story.title}": painting ${next.place.id.replace(/_/g, ' ')}`, run: () => drawPlace(story, next.place.id) };
+  }
+  if (next.kind === 'prop') return { key: `${key}prop:${next.prop.id}`, label: `"${story.title}": ${next.prop.name}`, run: () => makeProp(story, next.prop.id) };
+  return { key: `${key}voice:${next.scene}:${next.beat}`, label: `"${story.title}": voicing a line`, run: () => voiceLine(story, next.scene, next.beat) };
+}
+
+export function openStory(story: Story): void {
+  useBoundStore.getState().setPlayingStory(storyKey(story));
+}
+
+export const stories: Producer = {
+  group: 'Stories and moments',
+  available: canWrite,
+  missing: () => {
+    const tasks: GenerationTask[] = [];
+    const known = allStories();
+    // Finish what was started first.
+    for (const story of known.filter((s) => s.status === 'drawing')) {
+      const step = stepFor(story);
+      if (step) tasks.push(step);
+    }
+    const unwatched = known.filter((s) => s.kind === 'story' && !s.seen).length;
+    if (unwatched < STORIES_WANTED && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
+    for (const persona of castable().slice(0, 3)) {
+      const waiting = known.filter((s) => s.kind === 'moment' && s.cast[0] === persona.characterId && !s.seen).length;
+      if (waiting < MOMENTS_WANTED) tasks.push({ key: `moment:new:${persona.characterId}`, label: `A moment with ${persona.displayName}`, run: () => writeMoment(persona) });
+    }
+    return tasks;
+  },
+};

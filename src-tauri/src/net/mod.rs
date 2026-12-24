@@ -3,6 +3,7 @@
 //! function here checks it again. The exception is `download`, for models
 //! and engines, which only runs when the player presses Download.
 
+pub mod commons;
 pub mod download;
 mod page;
 mod search;

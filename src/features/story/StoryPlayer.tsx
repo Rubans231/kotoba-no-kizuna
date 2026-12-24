@@ -1,0 +1,276 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookmarkPlus, FastForward, Pause, Play, X } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
+import { useBoundStore } from '../../store/useBoundStore';
+import type { Expression } from '../../core/types/expression';
+import { mediaSrc } from '../../lib/artUrl';
+import { useCompanionArt } from '../../lib/useCompanionArt';
+import { resolvePersona } from '../../lib/personaResolver';
+import { NARRATOR, stageOf } from '../../lib/story/story';
+import type { Slot } from '../../lib/story/story';
+import type { Story } from '../../lib/story/story';
+import { saveStory } from '../../lib/story/producer';
+import { newCard, saveCards } from '../../lib/studyActions';
+import { saveProfile } from '../../lib/db';
+import { playSfx } from '../../lib/summon/sfx';
+import { stopSpeaking } from '../../lib/voice/player';
+import { CharacterSprite } from '../chat/components/CharacterSprite';
+import './story.css';
+
+/** What watching a story to the end gives, once. */
+const STORY_GEMS = 20;
+/** And each right answer to its questions. */
+const QUIZ_GEMS = 5;
+const VOICE_ID = 'story';
+
+function Actor({ characterId, slot, mood, speaking, active }: { characterId: string; slot: Slot; mood: Expression; speaking: boolean; active: boolean }) {
+  const art = useCompanionArt(characterId);
+  const generated = useBoundStore((s) => s.proceduralCharacters);
+  const name = resolvePersona(characterId, generated)?.displayName ?? '';
+  const picture = art.sprite ?? art.splash;
+  return (
+    <div className={`story__actor story__actor--${slot} ${active ? 'story__actor--active' : ''}`}>
+      {picture ? (
+        <CharacterSprite characterId={characterId} fallback={picture} expression={mood} speaking={speaking} justReplied={active && !speaking} className="story__sprite" alt={name} />
+      ) : (
+        <div className="story__nobody">{name.slice(0, 1)}</div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A story or moment, full screen: the place behind, the cast standing in it
+ * with their faces and lips, the props shown as they come up, every line in
+ * its speaker's voice. Click or Space goes on; Auto goes on by itself.
+ */
+export function StoryPlayer() {
+  const key = useBoundStore((s) => s.playingStory);
+  const raw = useBoundStore((s) => (s.playingStory ? s.generatedAssets[s.playingStory] : undefined));
+  const setPlayingStory = useBoundStore((s) => s.setPlayingStory);
+  const story = useMemo(() => {
+    try {
+      return raw ? (JSON.parse(raw) as Story) : null;
+    } catch {
+      return null;
+    }
+    // Only the story it started with: the background may still update it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const speakingNow = useBoundStore((s) => s.speaking?.id === VOICE_ID && s.speaking.state === 'playing');
+  const [at, setAt] = useState({ scene: 0, beat: 0 });
+  const [typed, setTyped] = useState(0);
+  const [auto, setAuto] = useState(true);
+  const [ended, setEnded] = useState(false);
+  const [answer, setAnswer] = useState<number | null>(null);
+  const [right, setRight] = useState(0);
+  const [kept, setKept] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  const moods = useRef<Record<string, Expression>>({});
+  const close = () => {
+    stopSpeaking();
+    setPlayingStory(null);
+  };
+
+  const scene = story?.scenes[at.scene];
+  const beat = scene?.beats[at.beat];
+  const stage = useMemo(() => (scene ? stageOf(scene.beats) : {}), [scene]);
+  const place = story?.places.find((p) => p.id === scene?.place);
+  const moment = story?.kind === 'moment';
+
+  const next = () => {
+    if (!story || !scene) return;
+    stopSpeaking();
+    setAnswer(null);
+    setTyped(0);
+    if (at.beat + 1 < scene.beats.length) setAt({ scene: at.scene, beat: at.beat + 1 });
+    else if (at.scene + 1 < story.scenes.length) {
+      setShown(null);
+      setAt({ scene: at.scene + 1, beat: 0 });
+    } else finish();
+  };
+
+  const finish = () => {
+    if (!story || ended) return;
+    setEnded(true);
+    if (!story.seen) {
+      void saveStory({ ...story, seen: true });
+      if (story.kind === 'story') giveGems(STORY_GEMS + right * QUIZ_GEMS);
+    }
+    // A moment just ends: the app comes back.
+    if (moment) window.setTimeout(close, 900);
+  };
+
+  // Each line: its face, its prop, its voice, its text typed out.
+  useEffect(() => {
+    if (!beat || beat.kind !== 'line' || ended) return;
+    if (beat.who !== NARRATOR) moods.current[beat.who] = beat.mood;
+    if (beat.show) {
+      setShown(beat.show);
+      playSfx('pop');
+    }
+    let live = true;
+    const timer = window.setInterval(() => setTyped((n) => (n >= beat.say.length ? n : n + 2)), 22);
+    const { settings, setSpeaking } = useBoundStore.getState();
+    const ends: Promise<void> = beat.audio
+      ? (setSpeaking({ id: VOICE_ID, state: 'playing' }), invoke<void>('play_voice_file', { path: beat.audio, volume: settings.voice.volume }).catch(() => {}).finally(() => live && setSpeaking(null)))
+      : new Promise((resolve) => window.setTimeout(resolve, 1200 + beat.say.length * 45));
+    void ends.then(() => {
+      if (live && autoRef.current) window.setTimeout(() => live && autoRef.current && nextRef.current(), 650);
+    });
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, ended]);
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
+  const nextRef = useRef(next);
+  nextRef.current = next;
+
+  const advance = () => {
+    if (ended) return;
+    if (beat?.kind === 'quiz' && answer === null) return;
+    if (beat?.kind === 'line' && typed < beat.say.length) return setTyped(beat.say.length);
+    next();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        advance();
+      } else if (e.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  useEffect(() => () => stopSpeaking(), []);
+
+  if (!story || !scene) return null;
+  const prop = story.props.find((p) => p.id === shown);
+  const speaker = beat?.kind === 'line' ? beat.who : null;
+  const speakerName = speaker && speaker !== NARRATOR ? (resolvePersona(speaker, useBoundStore.getState().proceduralCharacters)?.displayName ?? '') : '';
+  const background = mediaSrc(place?.image);
+
+  const pick = (i: number) => {
+    if (beat?.kind !== 'quiz' || answer !== null) return;
+    setAnswer(i);
+    const good = i === beat.answer;
+    playSfx(good ? 'win' : 'miss');
+    if (good) setRight((n) => n + 1);
+    // The cast reacts.
+    for (const who of Object.keys(stage)) moods.current[who] = good ? 'happy' : 'surprised';
+  };
+
+  const keep = () => {
+    const subject = useBoundStore.getState().subjects.find((s) => s.id === story.subjectId);
+    if (!subject) return;
+    saveCards(story.takeaways.map((t) => newCard(subject.deckId, { front: t.front, back: t.back, reading: '', notes: `From the story "${story.title}"`, mnemonic: '', tags: ['story'] }, story.cast[0] ?? null)));
+    setKept(true);
+  };
+
+  return (
+    <div className={`story ${moment ? 'story--moment' : ''}`} role="dialog" aria-modal="true" aria-label={story.title} onClick={advance}>
+      <div className="story__place" key={`place-${at.scene}`}>
+        {background ? <img src={background} alt="" draggable={false} /> : <div className="story__glow" />}
+      </div>
+      <div className="story__bar story__bar--top" />
+      {!moment && at.scene === 0 && at.beat === 0 && <div className="story__title">{story.title}</div>}
+
+      {Object.entries(stage).map(([who, slot]) => (
+        <Actor key={`${at.scene}-${who}`} characterId={who} slot={slot} mood={moods.current[who] ?? 'neutral'} speaking={speaker === who && speakingNow} active={speaker === who} />
+      ))}
+
+      {prop && (
+        <figure className="story__prop" key={prop.id}>
+          {prop.image ? <img src={mediaSrc(prop.image) ?? ''} alt={prop.name} draggable={false} /> : <div className="story__prop-name">{prop.name}</div>}
+          <figcaption>
+            {prop.name}
+            {prop.credit && <small>{prop.credit}</small>}
+          </figcaption>
+        </figure>
+      )}
+
+      {!ended && beat?.kind === 'line' && (
+        <div className={`story__box ${speaker === NARRATOR ? 'story__box--narrator' : ''}`}>
+          {speakerName && <div className="story__name">{speakerName}</div>}
+          <p>{beat.say.slice(0, typed)}</p>
+        </div>
+      )}
+      {!ended && beat?.kind === 'quiz' && (
+        <div className="story__quiz" onClick={(e) => e.stopPropagation()}>
+          <p className="story__question">{beat.question}</p>
+          <div className="story__choices">
+            {beat.choices.map((choice, i) => (
+              <button
+                key={i}
+                className={`story__choice ${answer !== null && i === beat.answer ? 'story__choice--right' : ''} ${answer === i && i !== beat.answer ? 'story__choice--wrong' : ''}`}
+                disabled={answer !== null}
+                onClick={() => pick(i)}
+              >
+                {choice}
+              </button>
+            ))}
+          </div>
+          {answer !== null && (
+            <p className="story__why">
+              {answer === beat.answer ? 'Right! ' : 'Not quite. '}
+              {beat.why}
+              <button className="btn btn--small" onClick={next} style={{ marginLeft: 10 }}>
+                Go on
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
+      {ended && !moment && (
+        <div className="story__end" onClick={(e) => e.stopPropagation()}>
+          <h2>{story.title}</h2>
+          {story.lesson && <p className="story__lesson">{story.lesson}</p>}
+          {story.takeaways.length > 0 && (
+            <ul>
+              {story.takeaways.map((t) => (
+                <li key={t.front}>
+                  <strong>{t.front}</strong>: {t.back}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!story.seen && <p className="story__reward">+{STORY_GEMS + right * QUIZ_GEMS} gems</p>}
+          <div className="row" style={{ justifyContent: 'center' }}>
+            {story.takeaways.length > 0 && story.subjectId && (
+              <button className="btn" disabled={kept} onClick={keep}>
+                <BookmarkPlus size={14} /> {kept ? 'Added to your deck' : `Keep ${story.takeaways.length} as cards`}
+              </button>
+            )}
+            <button className="btn btn--primary" onClick={close}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="story__bar story__bar--bottom" />
+      <div className="story__controls" onClick={(e) => e.stopPropagation()}>
+        <button className="btn btn--small" onClick={() => setAuto((a) => !a)} aria-pressed={auto} title="Go on by itself after each line">
+          {auto ? <Pause size={13} /> : <Play size={13} />} Auto
+        </button>
+        <button className="btn btn--small" onClick={finish} title="To the end">
+          <FastForward size={13} /> Skip
+        </button>
+        <button className="btn btn--small" onClick={close} title="Close (Esc)">
+          <X size={13} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function giveGems(gems: number): void {
+  const { addGems } = useBoundStore.getState();
+  addGems(gems);
+  const profile = useBoundStore.getState().profile;
+  if (profile) void saveProfile(profile);
+}

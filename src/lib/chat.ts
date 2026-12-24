@@ -1,3 +1,4 @@
+import { maybeMoment } from './story/moments';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
@@ -85,6 +86,11 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
     const answer = useBoundStore.getState().conversations[conversation]?.at(-1);
     if (!isOpen(conversation)) announceReply(conversation);
     else if (answer && (readsReplies() || talksIn(conversation))) speakMessage(answer);
+    // Now and then she has a moment of her own.
+    if (answer && isOpen(conversation) && !isHeadmasterChat(conversation) && !talksIn(conversation)) {
+      const characterId = useBoundStore.getState().companions[conversation.split(':')[1]]?.characterId;
+      if (characterId) void maybeMoment(characterId);
+    }
     // What the player said while the reply was written.
     if (talksIn(conversation)) await sendDraft(conversation, options);
   } catch (err) {
