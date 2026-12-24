@@ -186,7 +186,12 @@ export interface BarLine {
   seconds?: number;
 }
 
+/** How lines are voiced now: lines voiced another way are voiced again. 2: one steady direction, unless the player wants feelings. */
+const VOICING = 2;
+
 interface Voiced {
+  /** VOICING when made. */
+  v?: number;
   text: string;
   path: string;
   seconds: number;
@@ -239,7 +244,7 @@ export function barLine(characterId: string | null, slot: string): BarLine {
   const text = lineText(characterId, slot);
   if (!characterId) return { text };
   const voiced = readJson<Voiced>(useBoundStore.getState().generatedAssets[voiceKey(characterId, slot)]);
-  return voiced && voiced.text === text ? { text, path: voiced.path, seconds: voiced.seconds } : { text };
+  return voiced && voiced.text === text && voiced.v === VOICING ? { text, path: voiced.path, seconds: voiced.seconds } : { text };
 }
 
 /** Which line is said for a round's events, at her level, and how she looks saying it. The drunker, the happier. Pure. */
@@ -327,7 +332,7 @@ export function voiceLine(persona: CompanionPersona, slot: string): Promise<void
     if (!text || barLine(persona.characterId, slot).path) return;
     const lines = spokenLines(text, voiceForPersona(persona), '', TIER_VOICE[tierOfSlot(slot)].delivery);
     const [path, seconds] = await invoke<[string, number]>('render_speech_file', { lines });
-    await recordAsset(key, JSON.stringify({ text, path, seconds } satisfies Voiced));
+    await recordAsset(key, JSON.stringify({ v: VOICING, text, path, seconds } satisfies Voiced));
   })().finally(() => voicing.delete(key));
   voicing.set(key, job);
   return job;

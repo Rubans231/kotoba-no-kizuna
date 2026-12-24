@@ -80,7 +80,7 @@ function VoiceRow({ characterId, name }: { characterId: string; name: string }) 
 }
 
 export function VoiceOptions() {
-  const { autoRead, autoReadSwitch, volume, speed, inputLanguage, headphones } = useBoundStore((s) => s.settings.voice);
+  const { autoRead, autoReadSwitch, volume, speed, inputLanguage, headphones, expressive } = useBoundStore((s) => s.settings.voice);
   const companions = useBoundStore((s) => s.companions);
   const generated = useBoundStore((s) => s.proceduralCharacters);
   const problem = useBoundStore((s) => s.engines.voice?.problem);
@@ -113,6 +113,12 @@ export function VoiceOptions() {
         </span>
         <input type="range" min={0.75} max={1.5} step={0.05} value={speed ?? 1} aria-label="Voice speed" onChange={(e) => changeVoiceSettings({ speed: Number(e.target.value) })} />
       </label>
+      <Toggle
+        label="A feeling for every line"
+        hint="Off (recommended): each character keeps one steady voice, and her feelings are in her words. On: each line is also told how to feel (teasing, sad, tipsy), which the voice model follows by changing the voice itself, so she can sound like someone else from line to line."
+        checked={expressive ?? false}
+        onChange={(checked) => changeVoiceSettings({ expressive: checked })}
+      />
       <Toggle
         label="I use headphones"
         hint="In a spoken conversation, they keep listening while they talk, and stop when you talk over them. With speakers, they would hear themselves."

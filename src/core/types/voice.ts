@@ -18,6 +18,13 @@ export interface VoiceSettings {
   voices: Record<string, Voice>;
   /** What the player speaks into the microphone, like "ja". Empty: recognized each time. */
   inputLanguage: string;
+  /**
+   * Let each line be said with its own feeling (teasing, sad, tipsy), told
+   * to the voice model. Off: every line of a character gets the same
+   * direction, because the model lets a direction change the voice itself,
+   * not only its mood; the feeling is in the words.
+   */
+  expressive: boolean;
   /** The microphone doesn't hear the speakers, so a conversation can listen while the companion speaks, and she can be interrupted. */
   headphones: boolean;
 }

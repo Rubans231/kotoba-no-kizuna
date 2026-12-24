@@ -131,7 +131,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chatView: { words: false, furigana: false, wordsSwitch: true, furiganaSwitch: true },
   // The language model stays longest: conversations have pauses. ComfyUI takes the most memory.
   engines: { manage: true, idleMinutes: { llm: 10, comfy: 2, voice: 5, hearing: 5 }, models: {}, modelFolders: [], context: null },
-  voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, speed: 1, voices: {}, inputLanguage: '', headphones: false },
+  voice: { autoRead: false, autoReadSwitch: true, volume: 0.9, speed: 1, voices: {}, inputLanguage: '', headphones: false, expressive: false },
   notifications: true,
   commissionsIn: 'chat',
   ui: DEFAULT_UI,

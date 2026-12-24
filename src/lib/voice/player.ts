@@ -28,8 +28,10 @@ export interface Speech {
 export function spokenLines(text: string, voice: Voice, language: string, delivery = ''): SpokenLine[] {
   // One language for the whole text: switching it between parts makes the voice sound like another person.
   const spoken = spokenLanguage(text, language);
+  // The same direction for every line of hers, unless the player wants each line's feeling (it can change her voice).
+  const feeling = useBoundStore.getState().settings.voice.expressive ? delivery : '';
   return splitForSpeech(text).map(
-    (part): SpokenLine => ({ text: part, speaker: voice.speaker, language: spoken, delivery: directions(voice.style, delivery, language), seed: SEED }),
+    (part): SpokenLine => ({ text: part, speaker: voice.speaker, language: spoken, delivery: directions(voice.style, feeling, language), seed: SEED }),
   );
 }
 
