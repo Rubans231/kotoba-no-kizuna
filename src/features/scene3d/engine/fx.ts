@@ -498,3 +498,62 @@ export function createCutout(texture: THREE.Texture, height: number) {
   const mesh = new THREE.Mesh(geometry, material);
   return { mesh, material, width: height * aspect };
 }
+
+/** Glows at fixed places, one draw call for all of them: the lanterns' halos, windows. */
+export function createGlows(stage: Stage, o: { positions: number[]; colors: THREE.Color[]; size: number; texture: THREE.Texture; flicker?: number }) {
+  const count = o.colors.length;
+  const col = new Float32Array(count * 3);
+  const seed = new Float32Array(count);
+  const random = rng(17);
+  o.colors.forEach((c, i) => {
+    col.set([c.r, c.g, c.b], i * 3);
+    seed[i] = random();
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(o.positions), 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uScale: { value: 600 }, uSize: { value: o.size }, uFlicker: { value: o.flicker ?? 0 }, uMap: { value: o.texture }, uTint: { value: new THREE.Color(1, 1, 1) }, uOpacity: { value: 1 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uScale;
+      uniform float uSize;
+      uniform float uFlicker;
+      attribute vec3 aColor;
+      attribute float aSeed;
+      varying vec3 vColor;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float f = 1.0 - uFlicker * (0.5 + 0.5 * sin(uTime * (5.0 + aSeed * 7.0) + aSeed * 50.0)) * 0.5;
+        gl_PointSize = uSize * uScale * f / -mv.z;
+        vColor = aColor * f;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform vec3 uTint;
+      uniform float uOpacity;
+      varying vec3 vColor;
+      void main() {
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        gl_FragColor = vec4(vColor * uTint * tex.rgb, tex.a * uOpacity);
+        if (gl_FragColor.a < 0.003) discard;
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  return {
+    points,
+    material,
+    update: (t: number) => {
+      material.uniforms.uTime.value = t;
+      material.uniforms.uScale.value = stage.size.height * Math.min(2, stage.renderer.getPixelRatio()) * 0.9;
+    },
+  };
+}

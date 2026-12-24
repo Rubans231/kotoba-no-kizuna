@@ -13,6 +13,10 @@ import { ITEM_REVEAL_S, REVEAL_TIMING } from '../../lib/scene3d/timelines';
 import './summon.css';
 
 const loadReveal = () => import('../scene3d/scenes/reveal').then((m) => m.revealScene);
+const loadLights = () => import('../scene3d/scenes/lights').then((m) => m.lightsScene);
+
+/** Without an event: a summer festival's lanterns. */
+const FESTIVAL: [string, string] = ['#ff8a5c', '#2a1840'];
 
 interface Props {
   kind: SummonKind;
@@ -21,6 +25,8 @@ interface Props {
   ready?: Promise<unknown>;
   /** The board and the roll, for the board game. */
   board?: { tiles: Reward[]; move: BoardMove; generous: boolean };
+  /** The colours of the seasonal event, for its scene. */
+  colors?: [string, string];
   onDone: () => void;
 }
 
@@ -67,7 +73,7 @@ function Reveal({ rarity }: { rarity: 3 | 4 | 5 }) {
  * A summon, before its result: slides, each with its sound, then the reveal.
  * Click or Escape skips ahead. The result is shown by the page when this ends.
  */
-export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) {
+export function SummonAnimation({ kind, outcome, ready, board, colors, onDone }: Props) {
   const reduceMotion = useBoundStore((s) => s.settings.ui.reduceMotion);
   const wanted3d = use3d();
   const [flat, setFlat] = useState(false);
@@ -159,6 +165,10 @@ export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) 
   }, [phase]);
 
   const slide: Slide = slides[Math.min(index, slides.length - 1)] ?? { id: 'none', glyph: '', caption: '', ms: 0 };
+  const lightsParams = useMemo(
+    () => ({ slide: { id: slide.id, light: slide.light ?? ('red' as const), progress: slide.progress ?? 0 }, colors: colors ?? FESTIVAL, waiting: phase === 'waiting' }),
+    [slide.id, slide.light, slide.progress, colors, phase],
+  );
   return (
     <div className={`summon summon--${kind}`} role="dialog" aria-modal="true" aria-label="Summoning" onClick={skip}>
       {q3d && (phase === 'reveal' || phase === 'card') && (
@@ -171,6 +181,18 @@ export function SummonAnimation({ kind, outcome, ready, board, onDone }: Props) 
           <div className="summon__glyph" aria-hidden>{outcome.glyph ?? '🎁'}</div>
           <p className="summon__caption">{outcome.message}</p>
         </div>
+      ) : kind === 'lights' && q3d ? (
+        <>
+          <Scene3D quality={q3d} load={loadLights} params={lightsParams} onFail={() => setFlat(true)} />
+          <div className="summon__hud3d">
+            <p className={`summon__caption summon__caption--${slide.light ?? 'red'}`} key={slide.id} aria-live="polite">{phase === 'waiting' ? (outcome.rarity || outcome.message ? 'Almost ready...' : 'Nothing this time.') : slide.caption}</p>
+            <div className="summon__dots" aria-hidden>
+              {slides.map((s, i) => (
+                <i key={s.id} className={i <= index ? 'summon__dot summon__dot--on' : 'summon__dot'} />
+              ))}
+            </div>
+          </div>
+        </>
       ) : (
         <div className="summon__stage" key={slide.id}>
           <div className="summon__glyph" aria-hidden>{slide.glyph}</div>

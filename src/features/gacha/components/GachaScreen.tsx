@@ -39,6 +39,7 @@ interface Playing {
   outcome: SummonOutcome;
   ready: Promise<unknown>;
   board?: { tiles: Reward[]; move: BoardMove; generous: boolean };
+  colors?: [string, string];
   done: () => void;
 }
 
@@ -243,7 +244,7 @@ function SeasonalPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
     const claimed = claimReward(reward, current);
     claimed.catch(() => {});
     setResult(null);
-    await play({ kind: 'lights', outcome: outcomeOf(reward), ready: claimed });
+    await play({ kind: 'lights', outcome: outcomeOf(reward), ready: claimed, colors: current.colors });
     try {
       setResult(await claimed);
       changeSettings({ summon: { ...useBoundStore.getState().settings.summon, seasonalPity: nextPity } });
@@ -347,7 +348,7 @@ export function GachaScreen() {
       {tab === 'random' && <RandomBannerScreen />}
       {results.length > 0 && tab !== 'random' && (results.length === 1 ? <ResultCard result={results[0]} /> : <div className="gacha__results">{results.map((r, i) => <ResultCard key={i} result={r} />)}</div>)}
 
-      {playing && <SummonAnimation kind={playing.kind} outcome={playing.outcome} ready={playing.ready} board={playing.board} onDone={playing.done} />}
+      {playing && <SummonAnimation kind={playing.kind} outcome={playing.outcome} ready={playing.ready} board={playing.board} colors={playing.colors} onDone={playing.done} />}
     </div>
   );
 }
