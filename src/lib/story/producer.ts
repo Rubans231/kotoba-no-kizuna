@@ -15,7 +15,14 @@ import type { GenerationTask, Producer } from '../generation/queue';
 import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
 import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, storyPrompt } from './story';
-import type { Story } from './story';
+import type { Story, StoryBrief, StoryMode, StorySource } from './story';
+import { isTrusted, languageMode, pickCast } from './casting';
+import { diaryOf } from '../life';
+import { contextTokens } from '../harness/model';
+import { charsFor } from '../harness/budget';
+import { excerpt, rankPassages, splitPassages } from '../text/passages';
+import { LANGUAGE_NAMES } from '../../core/types/subject';
+import type { Subject } from '../../core/types/subject';
 
 /**
  * Makes stories and moments in the background, a step at a time, so that one
@@ -30,6 +37,8 @@ const STORIES_WANTED = 2;
 export const STORIES_GROUP = 'Stories and moments';
 /** Stories asked for with the button, beyond those kept ready. */
 let asked = 0;
+/** Who was asked to tell them, in order; null: whoever's turn it is. */
+const askedHosts: (string | null)[] = [];
 export const storiesAsked = () => asked;
 const MOMENTS_WANTED = 1;
 
@@ -64,7 +73,7 @@ const webAllowed = () => {
 };
 
 /** Companions who can appear: owned, with a picture. The one chatted with first. */
-function castable(): CompanionPersona[] {
+export function castable(): CompanionPersona[] {
   const { companions, activeCompanionId, proceduralCharacters, characterArt } = useBoundStore.getState();
   return Object.values(companions)
     .sort((a, b) => Number(b.instanceId === activeCompanionId) - Number(a.instanceId === activeCompanionId))
@@ -114,22 +123,83 @@ async function writeStory(): Promise<void> {
     // The player is waiting for this one: they hear why it didn't work.
     if (asked > 0) {
       asked = 0;
+      askedHosts.length = 0;
       notify({ kind: 'error', title: "Couldn't write the story", text: err instanceof Error ? err.message : String(err) });
     }
     throw err;
   }
 }
 
+/**
+ * What a story teaches from: the player's own material for the subject
+ * first (the passages that fit the topic, or the next part of it in
+ * order), else a page from a trusted site, if the web is allowed. Null:
+ * the model's general knowledge.
+ */
+async function groundingFor(subject: Subject, topic: string, mode: StoryMode, chars: number): Promise<{ text: string; sources: StorySource[]; from: 'material' | 'web' } | null> {
+  const materials = useBoundStore.getState().materials.filter((m) => m.subjectId === subject.id && m.text.trim());
+  if (materials.length) {
+    const passages = materials.flatMap((m) => splitPassages(m.text).map((text) => ({ source: m, text })));
+    let found = rankPassages(passages, topic, 8);
+    if (found.length === 0) {
+      // Nothing matches the topic: the next part of the material, story by story.
+      const told = allStories().filter((s) => s.subjectId === subject.id).length;
+      const start = (told * 3) % passages.length;
+      found = passages.slice(start, start + 4);
+    }
+    const picked: typeof found = [];
+    let left = chars;
+    for (const passage of found) {
+      if (passage.text.length > left) break;
+      left -= passage.text.length;
+      picked.push(passage);
+    }
+    if (picked.length) {
+      const sources = [...new Map(picked.map(({ source }) => [source.id, { title: source.title, ...(source.url && { url: source.url }), from: 'material' as const }])).values()];
+      return { text: picked.map((p) => p.text).join('\n\n'), sources, from: 'material' };
+    }
+  }
+  // Her own life needs no reference.
+  if (mode === 'personal' || !webAllowed()) return null;
+  const language = LANGUAGE_NAMES[subject.language];
+  const query = mode === 'culture' ? `${language ?? subject.name} culture ${topic}` : `${topic} ${subject.name}`;
+  const results = await invoke<{ title: string; url: string }[]>('web_search', { query, count: 8 }).catch(() => []);
+  for (const result of results.filter((r) => isTrusted(r.url)).slice(0, 2)) {
+    const page = await invoke<{ title: string; url: string; text: string }>('read_web_page', { url: result.url }).catch(() => null);
+    const text = page && excerpt(page.text, topic, chars).trim();
+    if (page && text && text.length > 200) return { text, sources: [{ title: page.title || result.title, url: page.url, from: 'web' }], from: 'web' };
+  }
+  return null;
+}
+
 async function writeOneStory(): Promise<void> {
   await waitForQuiet();
   const subject = currentSubject();
-  const cast = castable().slice(0, 2);
+  const wanted = askedHosts.shift() ?? null;
+  const cast = pickCast(castable(), allStories().filter((s) => s.kind === 'story'), wanted);
   if (!subject || cast.length === 0) return;
+  const [host] = cast;
   const topic = nextTopic(subject);
+  const mode: StoryMode = subject.language ? languageMode(host) : 'lesson';
+  // What the context has room for, beside the instructions and the story written back.
+  const chars = Math.min(3500, charsFor((await contextTokens()) * 0.2));
+  const grounding = await groundingFor(subject, topic, mode, chars);
   const people = cast.map((p) => ({ id: p.characterId, name: p.displayName, personality: p.personality, speechStyle: p.speechStyle }));
-  const draft = await write(storyPrompt(subject, topic, people));
+  const brief: StoryBrief = {
+    subject,
+    topic,
+    cast: people,
+    mode,
+    grounding: grounding && { text: grounding.text, from: grounding.from },
+    hostLife: diaryOf(host.characterId).at(-1)?.arc,
+    languageName: LANGUAGE_NAMES[subject.language],
+  };
+  const draft = await write(storyPrompt(brief));
   const story = normalizeStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString() });
   if (!story) throw new Error('The model wrote a story with nothing to play');
+  story.host = host.characterId;
+  story.mode = mode;
+  if (grounding) story.sources = grounding.sources;
   await saveStory(story);
 }
 
@@ -327,9 +397,11 @@ export function storyBlocker(): { reason: string; fix?: { label: string; run: ()
   return null;
 }
 
-/** The player wants another story now: it is written next, before other background work. */
-export function askForStory(): void {
-  asked = Math.min(asked + 1, 3);
+/** The player wants another story now, from someone in particular or whoever's turn it is: it is written next, before other background work. */
+export function askForStory(host: string | null = null): void {
+  if (asked >= 3) return;
+  asked++;
+  askedHosts.push(host);
   hurry(STORIES_GROUP, 'story:');
 }
 

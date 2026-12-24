@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookmarkPlus, FastForward, Pause, Play, X } from 'lucide-react';
+import { BookmarkPlus, FastForward, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
+import { changeSettings } from '../../lib/settings';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { Expression } from '../../core/types/expression';
@@ -67,8 +68,10 @@ export function StoryPlayer() {
   const [kept, setKept] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
   const moods = useRef<Record<string, Expression>>({});
+  const sound = useBoundStore((s) => s.settings.storySound);
   const close = () => {
     stopSpeaking();
+    void invoke('stop_ambience').catch(() => {});
     setPlayingStory(null);
   };
 
@@ -77,6 +80,19 @@ export function StoryPlayer() {
   const stage = useMemo(() => (scene ? stageOf(scene.beats) : {}), [scene]);
   const place = story?.places.find((p) => p.id === scene?.place);
   const moment = story?.kind === 'moment';
+
+  // The place is heard too, softly: a café's murmur, a train. Quieter while someone speaks (the backend ducks it).
+  const placeSound = ended ? 'quiet' : (place?.sound ?? 'quiet');
+  const heard = sound.muted ? 0 : sound.volume;
+  useEffect(() => {
+    void invoke('play_ambience', { kind: heard > 0 ? placeSound : 'quiet', volume: heard }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeSound, heard > 0]);
+  useEffect(() => {
+    void invoke('set_ambience_volume', { volume: heard }).catch(() => {});
+  }, [heard]);
+  useEffect(() => () => void invoke('stop_ambience').catch(() => {}), []);
+  const changeSound = (patch: Partial<typeof sound>) => changeSettings({ storySound: { ...useBoundStore.getState().settings.storySound, ...patch } });
 
   const next = () => {
     if (!story || !scene) return;
@@ -236,6 +252,17 @@ export function StoryPlayer() {
               ))}
             </ul>
           )}
+          {story.sources && story.sources.length > 0 && (
+            <p className="story__sources">
+              {story.sources[0].from === 'material' ? 'From your material: ' : 'Facts from: '}
+              {story.sources.map((source, i) => (
+                <span key={source.title}>
+                  {i > 0 && ', '}
+                  {source.title}
+                </span>
+              ))}
+            </p>
+          )}
           {!story.seen && <p className="story__reward">+{STORY_GEMS + right * QUIZ_GEMS} gems</p>}
           <div className="row" style={{ justifyContent: 'center' }}>
             {story.takeaways.length > 0 && story.subjectId && (
@@ -252,6 +279,22 @@ export function StoryPlayer() {
 
       <div className="story__bar story__bar--bottom" />
       <div className="story__controls" onClick={(e) => e.stopPropagation()}>
+        {!moment && (
+          <span className="story__sound" title="The sound of the place">
+            <button className="btn btn--small btn--icon" onClick={() => changeSound({ muted: !sound.muted })} aria-label={sound.muted ? 'Turn the background sound on' : 'Mute the background sound'} aria-pressed={sound.muted}>
+              {sound.muted || sound.volume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={sound.muted ? 0 : sound.volume}
+              aria-label="Background sound volume"
+              onChange={(e) => changeSound({ volume: Number(e.target.value), muted: Number(e.target.value) === 0 })}
+            />
+          </span>
+        )}
         <button className="btn btn--small" onClick={() => setAuto((a) => !a)} aria-pressed={auto} title="Go on by itself after each line">
           {auto ? <Pause size={13} /> : <Play size={13} />} Auto
         </button>

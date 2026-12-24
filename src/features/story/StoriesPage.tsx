@@ -2,12 +2,32 @@ import { useState } from 'react';
 import { BookOpen, Loader2, Play, Sparkles } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { mediaSrc } from '../../lib/artUrl';
-import { STORIES_GROUP, allStories, askForStory, openStory, retryStories, storiesAsked, storyBlocker, storyHold } from '../../lib/story/producer';
+import { STORIES_GROUP, allStories, askForStory, castable, openStory, retryStories, storiesAsked, storyBlocker, storyHold } from '../../lib/story/producer';
+import { resolvePersona } from '../../lib/personaResolver';
+import { useCompanionArt } from '../../lib/useCompanionArt';
+import type { Story } from '../../lib/story/story';
 import { resumeGeneration } from '../../lib/generation/queue';
 import { notify } from '../../lib/notify';
 import { madeShare } from '../../lib/story/story';
 import './story.css';
 
+
+const MODE_LABEL = { lesson: '', culture: 'Culture', personal: 'Her story' } as const;
+
+/** Who tells it: whose story it is. Older stories have none: the first of the cast. */
+const hostOf = (story: Story) => story.host ?? story.cast[0] ?? null;
+
+function Teller({ id, name, count, on, onPick }: { id: string; name: string; count: number; on: boolean; onPick: () => void }) {
+  const art = useCompanionArt(id);
+  const face = art.avatar ?? art.sprite;
+  return (
+    <button className={`stories__teller ${on ? 'stories__teller--on' : ''}`} aria-pressed={on} onClick={onPick}>
+      {face ? <img src={face} alt="" draggable={false} /> : <span>{name.slice(0, 1)}</span>}
+      {name}
+      <small>{count}</small>
+    </button>
+  );
+}
 
 /**
  * Stories your companions act out about what you study, made in the
@@ -16,6 +36,10 @@ import './story.css';
  */
 export function StoriesPage() {
   useBoundStore((s) => s.generatedAssets);
+  useBoundStore((s) => s.companions);
+  const generated = useBoundStore((s) => s.proceduralCharacters);
+  const [teller, setTeller] = useState<string | null>(null);
+  const nameOf = (id: string | null) => (id ? (resolvePersona(id, generated)?.displayName ?? '') : '');
   const subjects = useBoundStore((s) => s.subjects);
   const generation = useBoundStore((s) => s.generation);
   const paused = useBoundStore((s) => s.settings.generationPaused);
@@ -30,7 +54,7 @@ export function StoriesPage() {
       notify({ kind: 'error', title: "Can't write a story yet", text: blocker.reason, ...(blocker.fix && { action: blocker.fix }) });
       return;
     }
-    askForStory();
+    askForStory(teller);
     setWaiting(true);
     notify({ kind: 'done', title: 'Writing a story', text: paused ? 'Background generation is paused: resume it to start.' : 'It goes next, then it is painted and voiced. You can keep using the app.' });
   };
@@ -51,8 +75,10 @@ export function StoriesPage() {
     if (generation.running) return 'Waiting its turn...';
     return 'Waiting to go on...';
   };
-  const list = allStories()
-    .filter((s) => s.kind === 'story')
+  const everyStory = allStories().filter((s) => s.kind === 'story');
+  const tellers = castable();
+  const list = everyStory
+    .filter((s) => !teller || hostOf(s) === teller)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <div className="panel stories">
@@ -64,7 +90,7 @@ export function StoriesPage() {
       </p>
       <div className="row" style={{ marginBottom: 16, gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className="btn" onClick={makeOne}>
-          <Sparkles size={14} /> Make the next one now
+          <Sparkles size={14} /> {teller ? `Ask ${nameOf(teller)} for one now` : 'Make the next one now'}
         </button>
         {status && (
           <span className="stories__status" role="status">
@@ -77,6 +103,16 @@ export function StoriesPage() {
           </span>
         )}
       </div>
+      {tellers.length > 1 && (
+        <div className="stories__tellers" role="group" aria-label="Whose stories">
+          <button className={`stories__teller ${teller ? '' : 'stories__teller--on'}`} aria-pressed={!teller} onClick={() => setTeller(null)}>
+            Everyone <small>{everyStory.length}</small>
+          </button>
+          {tellers.map((p) => (
+            <Teller key={p.characterId} id={p.characterId} name={p.displayName} count={everyStory.filter((s) => hostOf(s) === p.characterId).length} on={teller === p.characterId} onPick={() => setTeller(teller === p.characterId ? null : p.characterId)} />
+          ))}
+        </div>
+      )}
       {blocked && (
         <p className="error-text">
           {blocked.reason}{' '}
@@ -119,7 +155,15 @@ export function StoriesPage() {
               </div>
               <div className="stories__text">
                 <strong>{story.title}</strong>
-                <small className="muted">{subjects.find((s) => s.id === story.subjectId)?.name ?? ''}</small>
+                <small className="muted">
+                  {[
+                    nameOf(hostOf(story)) && `${nameOf(hostOf(story))}${story.cast.length > 1 ? ` with ${story.cast.filter((c) => c !== hostOf(story)).map(nameOf).join(', ')}` : ''}`,
+                    story.mode ? MODE_LABEL[story.mode] : '',
+                    subjects.find((s) => s.id === story.subjectId)?.name ?? '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
                 <small className={hold ? 'stories__hold' : undefined} title={hold ?? undefined}>
                   {ready ? (story.seen ? 'Watched' : 'New') : (hold ?? progressOf(story.title))}
                 </small>

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod ambience;
 mod audio;
 mod engines;
 mod mcp;
@@ -161,6 +162,26 @@ async fn play_speech(app: tauri::AppHandle, line: ai::voice::Line, volume: f32) 
     let stops = audio::stop_count();
     let sound = ai::voice::speak(&line).await?;
     run_blocking(move || audio::play_voice(sound, volume, stops, &|level| drop(app.emit("voice-level", level)))).await
+}
+
+/// The sound of a place behind a story (cafe, train, park...), instead of what
+/// plays now; an unknown or empty kind is silence. Returns at once.
+#[tauri::command]
+fn play_ambience(kind: String, volume: f32) {
+    match ambience::Kind::parse(&kind) {
+        Some(kind) => ambience::play(kind, volume),
+        None => ambience::stop(),
+    }
+}
+
+#[tauri::command]
+fn set_ambience_volume(volume: f32) {
+    ambience::set_volume(volume);
+}
+
+#[tauri::command]
+fn stop_ambience() {
+    ambience::stop();
 }
 
 /// A sound effect of the summons. Returns at once; the sound plays on its own.
@@ -1132,6 +1153,9 @@ fn main() {
             warm_up_engine,
             stop_engine,
             web_search,
+            play_ambience,
+            set_ambience_volume,
+            stop_ambience,
             mcp_list_tools,
             mcp_call_tool,
             mcp_disconnect,

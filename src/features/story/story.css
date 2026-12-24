@@ -84,3 +84,16 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* The sound of the place: mute, and how loud. */
+.story__sound { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 2px; border-radius: 99px; background: rgba(0, 0, 0, 0.35); }
+.story__sound input[type='range'] { width: 90px; accent-color: var(--accent); }
+.story__sources { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+
+/* Whose stories: everyone, or one storyteller. */
+.stories__tellers { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.stories__teller { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.stories__teller:first-child { padding-left: 12px; }
+.stories__teller img, .stories__teller > span { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; object-position: 50% 15%; background: var(--surface-sunken); display: grid; place-items: center; }
+.stories__teller small { color: var(--muted); }
+.stories__teller--on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }

@@ -10,10 +10,33 @@ import type { Expression } from '../../core/types/expression';
 
 export const NARRATOR = 'narrator';
 
+/** The sounds a place can have behind it (src-tauri/src/ambience.rs makes them). */
+export const SOUNDS = ['cafe', 'crowd', 'classroom', 'train', 'street', 'park', 'rain', 'beach', 'night', 'quiet'] as const;
+export type PlaceSound = (typeof SOUNDS)[number];
+
+/** A sound for a place the model didn't give one, from what it looks like. Pure. */
+export function guessSound(look: string): PlaceSound {
+  const l = look.toLowerCase();
+  const rules: [RegExp, PlaceSound][] = [
+    [/\b(caf[eé]|coffee|tea ?house|restaurant|diner|bakery|bar|izakaya|kitchen)\b/, 'cafe'],
+    [/\b(train|subway|metro|station|platform|tram|carriage|shinkansen)\b/, 'train'],
+    [/\b(rain|storm|drizzl)/, 'rain'],
+    [/\b(beach|sea|ocean|shore|coast|harbou?r|pier|waves?)\b/, 'beach'],
+    [/\b(night|moon|stars?|campfire|midnight)\b/, 'night'],
+    [/\b(park|garden|forest|woods?|meadow|field|shrine|mountain|river|countryside)\b/, 'park'],
+    [/\b(street|city|market|crossing|downtown|shopping|alley|town)\b/, 'street'],
+    [/\b(classroom|school|lecture|hall|campus)\b/, 'classroom'],
+    [/\b(festival|crowd|stadium|concert|museum|mall|airport)\b/, 'crowd'],
+  ];
+  return rules.find(([pattern]) => pattern.test(l))?.[1] ?? 'quiet';
+}
+
 export interface Place {
   id: string;
   /** What it looks like, for the picture. */
   look: string;
+  /** What is heard there, softly, behind the voices. */
+  sound?: PlaceSound;
   /** Undefined until made; empty if it couldn't be. */
   image?: string;
 }
@@ -48,10 +71,25 @@ export interface Scene {
   beats: Beat[];
 }
 
+/** Where what a story teaches came from. */
+export interface StorySource {
+  title: string;
+  url?: string;
+  /** The player's own material, or a trusted site found for it. */
+  from: 'material' | 'web';
+}
+
+/** What a story is: a lesson about the subject, or for a language, its culture or the host's own life. */
+export type StoryMode = 'lesson' | 'culture' | 'personal';
+
 export interface Story {
   id: string;
   kind: 'story' | 'moment';
   subjectId: string | null;
+  /** Whose story it is: she leads, the other is her guest. */
+  host?: string;
+  mode?: StoryMode;
+  sources?: StorySource[];
   title: string;
   /** What it teaches, in one sentence. */
   lesson: string;
@@ -103,7 +141,11 @@ export function normalizeStory(draft: Draft, cast: { id: string; name: string }[
   };
   const places: Place[] = list(draft.places)
     .map((p) => p as Record<string, unknown>)
-    .map((p) => ({ id: slug(text(p?.id, 40) || text(p?.look, 40)), look: text(p?.look, 300) }))
+    .map((p) => {
+      const look = text(p?.look, 300);
+      const sound = text(p?.sound, 20).toLowerCase();
+      return { id: slug(text(p?.id, 40) || text(p?.look, 40)), look, sound: (SOUNDS as readonly string[]).includes(sound) ? (sound as PlaceSound) : guessSound(look) };
+    })
     .filter((p) => p.id && p.look)
     .slice(0, LIMITS.places);
   const props: Prop[] = list(draft.props)
@@ -193,25 +235,55 @@ export function nextToMake(story: Story, canVoice: boolean): { kind: 'place'; pl
   return null;
 }
 
-/** The instructions for the model, for a story about a topic with this cast. */
-export function storyPrompt(subject: { name: string; level: string; language: string }, topic: string, cast: { id: string; name: string; personality: string; speechStyle: string }[]): string {
-  return `You write short visual-novel scenes that teach. The reader is learning ${subject.name} (level: ${subject.level || 'beginner'}). This story teaches: ${topic}.
+export interface StoryBrief {
+  subject: { name: string; level: string; language: string };
+  topic: string;
+  /** The host first: it is her story. */
+  cast: { id: string; name: string; personality: string; speechStyle: string }[];
+  mode: StoryMode;
+  /** What to teach from: the player's material, or a trusted page. Null: general knowledge. */
+  grounding: { text: string; from: 'material' | 'web' } | null;
+  /** For a personal story: what the host has been up to lately. */
+  hostLife?: string;
+  languageName?: string;
+}
 
-The cast acts it out (they are friends of the reader and speak to each other, sometimes to the reader as "you"):
+const MODE_RULES: Record<StoryMode, (b: StoryBrief) => string> = {
+  lesson: (b) => `This story teaches: ${b.topic}. Every scene teaches something true and concrete about it.`,
+  culture: (b) =>
+    `This story is about the culture of ${b.languageName ?? 'the language'}: a custom, a food, a festival, manners, everyday life or pop culture${b.topic ? ` (it may touch on: ${b.topic})` : ''}. Weave in useful words and short phrases in ${b.languageName ?? 'the language'}, each with its meaning right after it, as people would in conversation.`,
+  personal: (b) =>
+    `This story is ${b.cast[0].name}'s own: something from her life she tells and acts out${b.hostLife ? ` (lately: ${b.hostLife})` : ''}. Through it, teach useful words and phrases in ${b.languageName ?? 'the language'}${b.topic ? ` around: ${b.topic}` : ''}, each with its meaning right after it.`,
+};
+
+/** The instructions for the model, for a story. */
+export function storyPrompt(brief: StoryBrief): string {
+  const { subject, cast, grounding } = brief;
+  const [host, ...guests] = cast;
+  return `You write short visual-novel scenes that teach. The reader is learning ${subject.name} (level: ${subject.level || 'beginner'}).
+${MODE_RULES[brief.mode](brief)}
+${
+  grounding
+    ? `\nSOURCE (${grounding.from === 'material' ? "the reader's own study material: teach from it first" : 'a trusted reference'}). Base the facts, words and examples on it; add nothing that contradicts it:\n"""\n${grounding.text}\n"""\n`
+    : ''
+}
+It is ${host.name}'s story: she hosts it${guests.length ? `, and ${guests.map((g) => g.name).join(' and ')} ${guests.length > 1 ? 'are' : 'is'} her guest` : ''}. Like two hosts of a show: she leads, ${guests.length ? 'her guest reacts, asks, jokes and gets things wrong, they banter and' : 'she'} sometimes turn${guests.length ? '' : 's'} to the reader ("you").
+The cast:
 ${cast.map((c) => `- id "${c.id}", ${c.name}: ${c.personality} Speaks: ${c.speechStyle}`).join('\n')}
 
 Rules:
-- 2 scenes, 5 to 8 lines each. Lines are short (one or two sentences), in character, fun, and every scene teaches something true and concrete about the topic.
-- Show, don't lecture: the characters discover, argue, make mistakes and correct each other.
+- 2 scenes, 5 to 8 lines each. Lines are short (one or two sentences), in character, fun.
+- Show, don't lecture: they discover, argue, make mistakes and correct each other.
+- Set scenes somewhere with life when it fits: a café, a train, a street market, a park, a festival, a classroom, a beach at dusk. Each place has a "sound", one of: ${SOUNDS.join(', ')}.
 - "mood" is one of: ${EXPRESSIONS.join(', ')}.
-- A "prop" is an object the story shows (a diagram, an animal, a tool, a place). Set "real": true for real things best shown as a photograph (a living cell, a planet, a landmark).
+- A "prop" is an object the story shows (a diagram, an animal, a dish, a tool). Set "real": true for real things best shown as a photograph (a living cell, a planet, a landmark, a dish).
 - In each scene, put one quiz for the reader where it fits: {"quiz": "...", "choices": ["...", "...", "..."], "answer": <index of the right choice>, "why": "..."}.
 - "takeaways": 3 to 5 flashcards of what was learned.
 - Only English, except words of the language being learned.
 
 Reply with only JSON, no markdown:
 {"title": "...", "lesson": "what the reader learns, one sentence",
- "places": [{"id": "short_id", "look": "what it looks like, for a painter, no people"}],
+ "places": [{"id": "short_id", "look": "what it looks like, for a painter, no people", "sound": "cafe"}],
  "props": [{"id": "short_id", "name": "...", "real": false, "look": "what it looks like"}],
  "scenes": [{"place": "short_id", "beats": [{"who": "cast id or narrator", "say": "...", "mood": "happy", "show": "prop id, optional"}]}],
  "takeaways": [{"front": "...", "back": "..."}]}`;

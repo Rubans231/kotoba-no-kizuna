@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NARRATOR, madeShare, nextToMake, normalizeStory, stageOf } from './story';
+import { NARRATOR, guessSound, madeShare, nextToMake, normalizeStory, stageOf, storyPrompt } from './story';
 
 const cast = [
   { id: 'aoi_grammar', name: 'Aoi' },
@@ -97,5 +97,30 @@ describe('the stage', () => {
     expect(stageOf([line('a')])).toEqual({ a: 'center' });
     expect(stageOf([line('b'), line(NARRATOR), line('a'), line('b')])).toEqual({ b: 'left', a: 'right' });
     expect(stageOf([line('a'), line('b'), line('c'), line('d')])).toEqual({ a: 'left', b: 'center', c: 'right' });
+  });
+});
+
+describe('the sound of a place', () => {
+  it('is the one the model chose, or guessed from how it looks', () => {
+    const story = normalizeStory({ ...draft, places: [{ id: 'lab', look: 'a bright school lab', sound: 'classroom' }, { id: 'cafe', look: 'a cozy coffee shop by the station' }, { id: 'x', look: 'a plain room', sound: 'disco' }] }, cast, meta)!;
+    expect(story.places.map((p) => p.sound)).toEqual(['classroom', 'cafe', 'quiet']);
+    expect([guessSound('a crowded subway platform'), guessSound('rainy street at dusk'), guessSound('a quiet library')]).toEqual(['train', 'rain', 'quiet']);
+  });
+});
+
+describe('what a story is told from', () => {
+  const base = { subject: { name: 'Japanese', level: 'beginner', language: 'ja' }, topic: 'greetings', cast: [{ id: 'rin', name: 'Rin', personality: 'Loud.', speechStyle: 'Slang.' }, { id: 'aoi', name: 'Aoi', personality: 'Kind.', speechStyle: 'Polite.' }], languageName: 'Japanese' };
+  it("puts the player's material first, as the source", () => {
+    const prompt = storyPrompt({ ...base, mode: 'lesson', grounding: { text: 'Ohayou means good morning.', from: 'material' } });
+    expect(prompt).toContain("the reader's own study material");
+    expect(prompt).toContain('Ohayou means good morning.');
+    expect(prompt).toContain("Rin's story: she hosts it, and Aoi is her guest");
+  });
+  it('for a language, is about its culture or her own life', () => {
+    expect(storyPrompt({ ...base, mode: 'culture', grounding: null })).toContain('culture of Japanese');
+    const personal = storyPrompt({ ...base, mode: 'personal', grounding: null, hostLife: 'Hunting for a vintage camera.' });
+    expect(personal).toContain("Rin's own");
+    expect(personal).toContain('Hunting for a vintage camera.');
+    expect(personal).not.toContain('SOURCE');
   });
 });
