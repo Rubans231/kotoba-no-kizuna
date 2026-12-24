@@ -105,10 +105,8 @@ export function StoryPlayer() {
   useEffect(() => {
     if (!beat || beat.kind !== 'line' || ended) return;
     if (beat.who !== NARRATOR) moods.current[beat.who] = beat.mood;
-    if (beat.show) {
-      setShown(beat.show);
-      playSfx('pop');
-    }
+    // Quietly: a story is people talking, not a game, so no sound between lines.
+    if (beat.show) setShown(beat.show);
     let live = true;
     const timer = window.setInterval(() => setTyped((n) => (n >= beat.say.length ? n : n + 2)), 22);
     const { settings, setSpeaking } = useBoundStore.getState();
