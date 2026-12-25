@@ -44,17 +44,48 @@ async fn look_up_words(words: Vec<String>) -> Result<Vec<Vec<nlp::dictionary::Di
         .map_err(|e| e.to_string())
 }
 
+/// Chat turns that can still be called off (cancel_chat_message), by the
+/// id the frontend gave them. A handful at most, so a list.
+static CANCELLABLE: std::sync::Mutex<Vec<(String, tokio::sync::oneshot::Sender<()>)>> = std::sync::Mutex::new(Vec::new());
+
 /// Forwards a chat turn to the local model server (llama-server by default).
 /// Nothing leaves the machine - this never calls out to a hosted API.
+///
+/// With a `request_id`, cancel_chat_message can call it off: the request is
+/// dropped, which closes the connection, and llama-server stops writing.
 #[tauri::command]
 async fn send_chat_message(
     system_prompt: String,
     history: Vec<ChatTurn>,
     user_message: String,
     media: Option<Vec<ai::client::Media>>,
+    request_id: Option<String>,
 ) -> Result<String, String> {
     let history_pairs = history.into_iter().map(|t| (t.role, t.content)).collect();
-    ai::client::send_message(&system_prompt, history_pairs, &user_message, &media.unwrap_or_default()).await
+    let media = media.unwrap_or_default();
+    let request = ai::client::send_message(&system_prompt, history_pairs, &user_message, &media);
+    let Some(id) = request_id else {
+        return request.await;
+    };
+    let (cancel, cancelled) = tokio::sync::oneshot::channel();
+    CANCELLABLE.lock().unwrap_or_else(|e| e.into_inner()).push((id.clone(), cancel));
+    let result = tokio::select! {
+        result = request => result,
+        _ = cancelled => Err("Cancelled.".to_string()),
+    };
+    CANCELLABLE.lock().unwrap_or_else(|e| e.into_inner()).retain(|(other, _)| *other != id);
+    result
+}
+
+/// Calls off a chat turn sent with this `request_id`. Nothing if it has
+/// finished already.
+#[tauri::command]
+fn cancel_chat_message(request_id: String) {
+    let mut pending = CANCELLABLE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = pending.iter().position(|(id, _)| *id == request_id) {
+        let (_, cancel) = pending.swap_remove(at);
+        let _ = cancel.send(());
+    }
 }
 
 /// Whether the loaded model can see pictures and hear sound; null if unknown.
@@ -1110,6 +1141,7 @@ fn main() {
             tokenize_japanese_text,
             look_up_words,
             send_chat_message,
+            cancel_chat_message,
             model_modalities,
             generate_character_concept,
             generate_character_look,
