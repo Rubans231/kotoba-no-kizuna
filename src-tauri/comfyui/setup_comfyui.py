@@ -156,6 +156,31 @@ def check_out(node_dir: Path, node: str, commit: str) -> None:
         git(folder, "checkout", "--quiet", commit)
 
 
+def other_models(workspace: Path, folder: Path | None) -> Path | None:
+    """The models folder of another ComfyUI on this computer, to take models from; None if there is none."""
+    if folder is None or not folder.is_dir():
+        return None
+    mine = workspace / "models"
+    if mine.exists() and folder.resolve() == mine.resolve():
+        return None
+    return folder
+
+
+def reuse(source: Path, target: Path, size: int) -> bool:
+    """Puts a model that is already on this computer in place instead of downloading it: as a
+    hard link (no extra space, instant, both places keep it), or a copy on another disk."""
+    if not source.is_file() or source.stat().st_size != size:
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(source, target)
+        print(f"Linked from {source}")
+    except OSError:
+        shutil.copy2(source, target)
+        print(f"Copied from {source}")
+    return True
+
+
 def install(args: argparse.Namespace) -> None:
     workspace: Path = args.workspace
     versions = {} if args.latest else tested()
@@ -217,6 +242,7 @@ def install_pinned(args: argparse.Namespace, workspace: Path, versions: dict, fr
         shutil.copytree(source, node_dir / source.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
         print(f"Installed: {source.name}")
 
+    others = other_models(workspace, args.reuse_models_from)
     for url, folder, size in MODELS + ([BASE_MODEL] if args.base else []):
         filename = url.rsplit("/", 1)[1]
         # comfy-cli resolves --relative-path against the workspace, not models/.
@@ -228,7 +254,15 @@ def install_pinned(args: argparse.Namespace, workspace: Path, versions: dict, fr
                 continue
             print(f"Incomplete, downloading again: {relative}/{filename}")
             path.unlink()
+        if others and reuse(others / folder / filename, path, size):
+            continue
         comfy(workspace, "model", "download", "--url", url, "--relative-path", relative, "--filename", filename)
+    if others:
+        # Trained LoRAs of the companions, so that they don't have to be trained again.
+        for lora in sorted((others / "loras").glob("*.safetensors")):
+            target = workspace / "models" / "loras" / lora.name
+            if not target.exists():
+                reuse(lora, target, lora.stat().st_size)
 
     print("\nDone. (Re)start ComfyUI with: comfy launch\nThen verify with:         python setup_comfyui.py --check")
 
@@ -332,6 +366,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gpu", choices=["nvidia", "amd", "m-series", "cpu"], help="required for a fresh install")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "comfy" / "ComfyUI", help="default: %(default)s")
+    parser.add_argument(
+        "--reuse-models-from",
+        type=Path,
+        default=Path.home() / "comfy" / "ComfyUI" / "models",
+        help="take models (and trained LoRAs) from this folder of another ComfyUI instead of downloading them, if they are there; default: %(default)s",
+    )
     parser.add_argument("--base", action="store_true", help="also download anima-base-v1.0 (training against Base)")
     parser.add_argument("--extras", action="store_true", help="also install optional node packs the app doesn't use")
     parser.add_argument("--training", action="store_true", help="only install the LoRA training tools (Linux, NVIDIA)")
