@@ -1,0 +1,160 @@
+/**
+ * Quests in the city: each companion waiting in a district has an errand for
+ * the player, and each errand is learning done by walking around. Bring her
+ * a drink (bought from a machine labelled in the language), ask passers-by in
+ * another district, read the shop signs, or answer her quiz from your deck.
+ *
+ * Pure: the city reports what happened (QuestEvent), `advance` moves the
+ * quest on, and `objective` says what to do next and where. Saved per subject
+ * in settings.world.quests.
+ */
+
+export type Step =
+  | { kind: 'buy' }
+  | { kind: 'give'; to: string }
+  | { kind: 'go'; district: number }
+  | { kind: 'ask'; district: number; count: number }
+  | { kind: 'read'; count: number }
+  | { kind: 'return'; to: string }
+  | { kind: 'quiz'; to: string; count: number };
+
+export type QuestEvent =
+  | { kind: 'bought' }
+  | { kind: 'gave'; to: string }
+  | { kind: 'arrived'; district: number }
+  /** Talked to a passer-by, in this district if in one. */
+  | { kind: 'asked'; district: number | null }
+  | { kind: 'read' }
+  | { kind: 'talked'; to: string }
+  | { kind: 'quizzed'; to: string; right: boolean };
+
+export interface Quest {
+  id: string;
+  giver: string;
+  giverName: string;
+  title: string;
+  /** What she says when she gives it. */
+  intro: string;
+  steps: Step[];
+  reward: { xp: number; shards: number; bond: number };
+}
+
+export interface QuestProgress {
+  id: string;
+  step: number;
+  /** Within a step that counts (ask, read, quiz). */
+  count: number;
+}
+
+export interface QuestLog {
+  active: QuestProgress | null;
+  done: string[];
+}
+
+export const NO_QUESTS: QuestLog = { active: null, done: [] };
+
+interface Giver {
+  id: string;
+  name: string;
+  /** The district she waits in. */
+  district: number;
+}
+
+/** Her errand: one of four kinds, by her place in the list, so each companion has a different one. Pure. */
+export function questsFor(subjectId: string, districts: { name: string }[], givers: Giver[]): Quest[] {
+  return givers.map((giver, i) => {
+    const id = `${subjectId}:${giver.id}`;
+    const here = districts[giver.district]?.name ?? 'here';
+    // Somewhere else to send the player: the next district over, not hers.
+    const elsewhere = districts.length > 1 ? (giver.district + 1) % districts.length : giver.district;
+    const reward = { xp: 60, shards: 15, bond: 15 };
+    switch (i % 4) {
+      case 0:
+        return { id, giver: giver.id, giverName: giver.name, title: `A drink for ${giver.name}`, intro: `I'm so thirsty... Could you get me something from a vending machine? Read what it says before you buy!`, steps: [{ kind: 'buy' }, { kind: 'give', to: giver.id }], reward };
+      case 1:
+        return {
+          id,
+          giver: giver.id,
+          giverName: giver.name,
+          title: `Ask around ${districts[elsewhere]?.name ?? 'town'}`,
+          intro: `Go to ${districts[elsewhere]?.name ?? 'the next district'} and talk to three people there. Listen to how they speak, then come back and tell me!`,
+          steps: [{ kind: 'go', district: elsewhere }, { kind: 'ask', district: elsewhere, count: 3 }, { kind: 'return', to: giver.id }],
+          reward: { ...reward, xp: 80 },
+        };
+      case 2:
+        return { id, giver: giver.id, giverName: giver.name, title: 'Read the street', intro: `The shop signs around ${here} are a lesson in themselves. Read three of them, then come back.`, steps: [{ kind: 'read', count: 3 }, { kind: 'return', to: giver.id }], reward };
+      default:
+        return { id, giver: giver.id, giverName: giver.name, title: `${giver.name}'s quiz`, intro: `Let's see what stuck! Get three of my questions right.`, steps: [{ kind: 'quiz', to: giver.id, count: 3 }], reward: { ...reward, xp: 90, shards: 20 } };
+    }
+  });
+}
+
+/** What an event does to a quest in progress: the next step, a count up, or done. Pure. */
+export function advance(quest: Quest, progress: QuestProgress, event: QuestEvent): { progress: QuestProgress; done: boolean; changed: boolean } {
+  const step = quest.steps[progress.step];
+  const next = (): { progress: QuestProgress; done: boolean; changed: boolean } => {
+    const moved = { id: progress.id, step: progress.step + 1, count: 0 };
+    return { progress: moved, done: moved.step >= quest.steps.length, changed: true };
+  };
+  const count = (needed: number) => {
+    const counted = progress.count + 1;
+    return counted >= needed ? next() : { progress: { ...progress, count: counted }, done: false, changed: true };
+  };
+  const same = { progress, done: false, changed: false };
+  if (!step) return { progress, done: true, changed: false };
+  switch (step.kind) {
+    case 'buy':
+      return event.kind === 'bought' ? next() : same;
+    case 'give':
+      return event.kind === 'gave' && event.to === step.to ? next() : same;
+    case 'go':
+      return event.kind === 'arrived' && event.district === step.district ? next() : same;
+    case 'ask':
+      return event.kind === 'asked' && event.district === step.district ? count(step.count) : same;
+    case 'read':
+      return event.kind === 'read' ? count(step.count) : same;
+    case 'return':
+      return event.kind === 'talked' && event.to === step.to ? next() : same;
+    case 'quiz':
+      return event.kind === 'quizzed' && event.to === step.to && event.right ? count(step.count) : same;
+  }
+}
+
+export interface Objective {
+  text: string;
+  /** Where the beacon stands: a district, or the giver; null when anywhere will do. */
+  target: { district: number } | { person: string } | { nearest: 'vending' } | null;
+}
+
+/** What to do now, in words, and where. Pure. */
+export function objective(quest: Quest, progress: QuestProgress, districts: { name: string }[]): Objective {
+  const step = quest.steps[progress.step];
+  const name = (district: number) => districts[district]?.name ?? 'the district';
+  if (!step) return { text: 'Done', target: null };
+  switch (step.kind) {
+    case 'buy':
+      return { text: 'Buy a drink at a vending machine', target: { nearest: 'vending' } };
+    case 'give':
+      return { text: `Bring the drink to ${quest.giverName}`, target: { person: step.to } };
+    case 'go':
+      return { text: `Go to ${name(step.district)}`, target: { district: step.district } };
+    case 'ask':
+      return { text: `Talk to people in ${name(step.district)} (${progress.count}/${step.count})`, target: { district: step.district } };
+    case 'read':
+      return { text: `Read shop signs (${progress.count}/${step.count})`, target: null };
+    case 'return':
+      return { text: `Go back to ${quest.giverName}`, target: { person: step.to } };
+    case 'quiz':
+      return { text: `Answer ${quest.giverName}'s questions (${progress.count}/${step.count})`, target: { person: step.to } };
+  }
+}
+
+/** A quiz question from the deck: the right answer among three others. Pure but for `random`. */
+export function quizQuestion(cards: { front: string; back: string }[], random: () => number): { front: string; choices: string[]; answer: number } | null {
+  const usable = cards.filter((c) => c.front.trim() && c.back.trim());
+  if (usable.length < 2) return null;
+  const asked = usable[Math.floor(random() * usable.length)];
+  const others = [...new Set(usable.filter((c) => c.back !== asked.back).map((c) => c.back))].sort(() => random() - 0.5).slice(0, 3);
+  const choices = [...others, asked.back].sort(() => random() - 0.5);
+  return { front: asked.front, choices, answer: choices.indexOf(asked.back) };
+}

@@ -100,3 +100,116 @@
   height: 10px;
   border-radius: 50%;
 }
+
+/* ---------- Playing: the prompt, the quest, what the city says ---------- */
+.city-prompt {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(10, 12, 20, 0.7);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.city-quest {
+  /* Under the row of buttons. */
+  top: 128px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 320px;
+  padding: 8px 12px;
+  border-left: 3px solid #ffc857;
+  border-radius: 4px 8px 8px 4px;
+  background: rgba(10, 12, 20, 0.62);
+  font-size: 13px;
+}
+
+.city-quest__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffc857;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.city-dialog {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  z-index: 4;
+  width: min(460px, 86%);
+  padding: 14px 18px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(12, 14, 22, 0.9);
+  color: #f4f1ea;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%);
+  animation: city-dialog-in 180ms ease-out;
+}
+
+.city-dialog__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+}
+
+.city-dialog__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: #ffc857;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.city-dialog__body p {
+  margin: 0 0 4px;
+}
+
+.city-dialog__say {
+  font-size: 22px;
+  line-height: 1.35;
+}
+
+.city-dialog__reading {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+}
+
+.city-dialog__choices,
+.city-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.city-dialog__choices .btn {
+  font-size: 15px;
+}
+
+.city-dialog__wrong {
+  background: rgba(229, 115, 111, 0.35) !important;
+}
+
+@keyframes city-dialog-in {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+}
+
+.city-map__goal {
+  fill: #ffc857;
+  stroke: #1b1f2a;
+  stroke-width: 4;
+}

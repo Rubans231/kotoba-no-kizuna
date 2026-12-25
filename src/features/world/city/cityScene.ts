@@ -22,9 +22,22 @@ import { addStreets } from './streets';
  * the page frees all of it on the graphics card, for the language model.
  */
 
+/** What the player can do where they stand, with E. */
+export type CityAction =
+  | { kind: 'talk'; id: string; name: string }
+  | { kind: 'ask'; walker: number }
+  | { kind: 'buy' }
+  | { kind: 'read'; text: string }
+  | { kind: 'sit' }
+  | { kind: 'stand' };
+
 export interface CityStatus extends WorldStatus {
   x: number;
   z: number;
+  /** What E would do now, and its words for the prompt. */
+  action: (CityAction & { label: string }) | null;
+  /** The district the player is in, by its place in plan.districts. */
+  district: number | null;
   /** The way the camera looks, for the map: radians, 0 is south (+z). */
   looking: number;
 }
@@ -38,8 +51,13 @@ export interface CitySceneParams {
   hour: Hour;
   /** Go there; a new object each time. */
   travel: { x: number; z: number } | null;
+  /** Where the quest beacon stands, if anywhere. */
+  target: { x: number; z: number } | null;
+  /** Running faster until then (Date.now()): a drink from a machine. */
+  boostUntil: number;
   onStatus: (status: CityStatus) => void;
-  onTalk: (id: string) => void;
+  /** E on what is near (CityStatus.action); talking to a passer-by has already stopped them. */
+  onAction: (action: CityAction) => void;
   onKey: (key: 'map' | 'hour') => void;
 }
 
@@ -49,6 +67,15 @@ const JUMP = 6.2;
 const GRAVITY = 17;
 const RADIUS = 0.35;
 const TALK_DISTANCE = 3.4;
+/** How near the rest has to be to use it, m. */
+const ASK_DISTANCE = 2.4;
+const USE_DISTANCE = 2.2;
+const SIT_DISTANCE = 1.6;
+/** Shop signs are read from the street, facing them, at most this far. */
+const READ_DISTANCE = 8;
+/** Sitting, the body comes down this far onto the seat. */
+const SEAT_DROP = 0.42;
+const BOOST = 1.4;
 const INTRO_S = 4;
 const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't']);
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -125,6 +152,68 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     scene.add(companion.root);
     besideYou();
   }
+  // --- What can be used: machines, benches, signs; and the quest's beacon. ---
+  const words = signWords(plan.style, initial.language);
+  const machines = plan.props.filter((p) => p.piece === 'vending');
+  const benches = plan.props.filter((p) => p.piece === 'bench');
+  const readable = plan.signs.filter((sign) => sign.y < 9);
+  const beacon = new THREE.Group();
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.9, 0.9, 70, 24, 1, true).translate(0, 35, 0),
+    new THREE.MeshBasicMaterial({ color: style.accents[0], transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }),
+  );
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.1, 1.5, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: style.accents[0], transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }),
+  );
+  ring.position.y = 0.06;
+  beacon.add(beam, ring);
+  beacon.visible = false;
+  scene.add(beacon);
+  let seat: (typeof benches)[number] | null = null;
+  let offer: (CityAction & { label: string }) | null = null;
+  /** Does what E offers. */
+  const perform = (action: CityAction & { label: string }) => {
+    if (action.kind === 'sit') {
+      seat = benches.reduce((a, b) => (Math.hypot(a.x - player.position.x, a.z - player.position.z) < Math.hypot(b.x - player.position.x, b.z - player.position.z) ? a : b));
+      // A bench's seat faces away from its `turn` (its back is that way): sit facing out.
+      const out = seat.turn + Math.PI;
+      player.position.set(seat.x + Math.sin(out) * 0.12, player.position.y, seat.z + Math.cos(out) * 0.12);
+      player.rotation.y = out;
+      velocity.set(0, 0);
+    } else if (action.kind === 'stand') standUp();
+    else if (action.kind === 'ask') life.hold(action.walker, 7);
+    params.onAction(action);
+  };
+  const standUp = () => {
+    if (!seat) return;
+    player.position.set(seat.x - Math.sin(seat.turn) * 0.9, player.position.y, seat.z - Math.cos(seat.turn) * 0.9);
+    seat = null;
+  };
+  /** What E would do here, the nearest of its kind first: a companion, a passer-by, a machine, a bench, a sign. */
+  const whatIsNear = (): (CityAction & { label: string }) | null => {
+    if (seat) return { kind: 'stand', label: 'Stand up' };
+    const { x, z } = player.position;
+    const facing = player.rotation.y;
+    const ahead = (px: number, pz: number) => ((px - x) * Math.sin(facing) + (pz - z) * Math.cos(facing)) / Math.max(0.01, Math.hypot(px - x, pz - z));
+    if (near) return { kind: 'talk', id: near.id, name: near.name, label: `Talk to ${near.name}` };
+    const walker = life.nearestWalker(x, z, ASK_DISTANCE);
+    if (walker) return { kind: 'ask', walker: walker.index, label: 'Talk to them' };
+    if (machines.some((m) => Math.hypot(m.x - x, m.z - z) < USE_DISTANCE)) return { kind: 'buy', label: 'Buy a drink' };
+    if (benches.some((b) => Math.hypot(b.x - x, b.z - z) < SIT_DISTANCE)) return { kind: 'sit', label: 'Sit down' };
+    let sign: (typeof readable)[number] | null = null;
+    let best = READ_DISTANCE;
+    for (const candidate of readable) {
+      const d = Math.hypot(candidate.x - x, candidate.z - z);
+      if (d < best && ahead(candidate.x, candidate.z) > 0.3) [sign, best] = [candidate, d];
+    }
+    if (sign) {
+      const text = sign.topic ? initial.topics[sign.word] : words[sign.word];
+      if (text) return { kind: 'read', text, label: `Read “${text}”` };
+    }
+    return null;
+  };
+
   const people = initial.people.flatMap((person) => {
     if (!person.sprite) return [];
     const cutout = new Cutout(stage, person.sprite, style.accents[0]);
@@ -153,7 +242,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     keys.add(key);
     if (event.repeat) return;
     if (key === ' ') jump = true;
-    else if (key === 'e' && near) params.onTalk(near.id);
+    else if (key === 'e' && offer) perform(offer);
     else if (key === 'm') params.onKey('map');
     else if (key === 't') params.onKey('hour');
   };
@@ -196,6 +285,11 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   canvas.style.cursor = 'grab';
   canvas.style.touchAction = 'none';
 
+  const districtAt = () => {
+    const i = plan.districts.findIndex((d) => Math.hypot(d.x - player.position.x, d.z - player.position.z) < 34);
+    return i < 0 ? null : i;
+  };
+
   // --- Every frame. ---
   const velocity = new THREE.Vector2();
   const target = new THREE.Vector3();
@@ -224,7 +318,10 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     const forward = Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
     const strafe = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
     const going = forward !== 0 || strafe !== 0;
-    const pace = going ? (keys.has('shift') ? RUN : WALK) : 0;
+    // Sitting, a key to walk stands you up first.
+    if (seat && going) standUp();
+    const boosted = Date.now() < params.boostUntil ? BOOST : 1;
+    const pace = going && !seat ? (keys.has('shift') ? RUN : WALK) * boosted : 0;
     const way = heading(view.yaw, forward, strafe);
     const blend = ease(airborne ? 2 : going ? 9 : 12);
     velocity.x += (Math.sin(way) * pace - velocity.x) * blend;
@@ -256,11 +353,11 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     } else {
       height += (floor - height) * ease(20);
     }
-    player.position.y = height;
+    player.position.y = height - (seat ? SEAT_DROP : 0);
     // Where the camera looks; from the front, back at you.
     const ahead = turnTo(player.rotation.y, view.yaw + Math.PI);
     const look = speed > 0.5 ? 0 : Math.abs(ahead) > 1.9 ? turnTo(player.rotation.y, view.yaw) : ahead;
-    hero.update(t, dt, { speed, turning, airborne, rising, look });
+    hero.update(t, dt, { speed, turning, airborne, rising, look, sitting: seat !== null });
 
     // The camera swings in behind you as you go, unless you are looking around.
     if (speed > 1 && forward > 0 && strafe !== 0 && !dragging && t - view.lastDragged > 1.5) view.yaw -= strafe * 0.45 * dt;
@@ -311,6 +408,15 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       cutout.update(t, dt, camera);
       if (Math.hypot(person.x - player.position.x, person.z - player.position.z) < TALK_DISTANCE) near = { id: person.id, name: person.name };
     }
+    offer = whatIsNear();
+    // The quest's beacon: a column of light where to go, breathing.
+    const goal = params.target;
+    beacon.visible = goal !== null;
+    if (goal) {
+      beacon.position.set(goal.x, groundAt(goal.x, goal.z), goal.z);
+      (beam.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(t * 2.4) * 0.08;
+      ring.scale.setScalar(1 + ((t * 0.8) % 1) * 0.6);
+    }
     halos.forEach((halo, i) => halo.rotation.set(Math.sin(t * 0.35 + i * 2) * 0.3, 0, Math.cos(t * 0.28 + i * 2) * 0.3));
     life.update(t, dt, player.position, companion?.root.position ?? null);
     atmosphere.update(dt, player.position);
@@ -325,6 +431,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
         instances: plan.buildings.length + plan.skyline.length + plan.props.length + plan.signs.length,
         tier: stage.quality.tier,
         near,
+        action: offer,
+        district: districtAt(),
         place: plan.districts.find((d) => Math.hypot(d.x - player.position.x, d.z - player.position.z) < 34)?.name ?? null,
         loading: false,
         x: player.position.x,
@@ -339,7 +447,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
 
   // Development: the lab can stand you somewhere and look somewhere, to check the city without walking it.
   if (import.meta.env.DEV) {
-    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, skipIntro: () => (intro = INTRO_S) };
+    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, life, skipIntro: () => (intro = INTRO_S) };
   }
 
   return {

@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Gauge, Map as MapIcon, MessageCircle, Moon, Shuffle, Sun, Sunset, X } from 'lucide-react';
+import { Gauge, Map as MapIcon, Moon, Shuffle, Sun, Sunset, X } from 'lucide-react';
 import type { Subject } from '../../../core/types/subject';
 import type { QualityProfile } from '../../../lib/scene3d/quality';
 import { BLOCK, RIVER, SIZE, generateCity } from '../../../lib/world/city/plan';
@@ -9,6 +9,7 @@ import { STYLES, styleFor } from '../../../lib/world/city/styles';
 import { Scene3D } from '../../scene3d/Scene3D';
 import type { WorldPerson } from '../worldScene';
 import type { CitySceneParams, CityStatus } from './cityScene';
+import { useCityPlay } from './Play';
 import './city.css';
 
 type Hour = CitySceneParams['hour'];
@@ -35,10 +36,12 @@ const Streets = memo(function Streets({ plan }: { plan: CityPlan }) {
   );
 });
 
-function CityMap({ plan, status }: { plan: CityPlan; status: CityStatus | null }) {
+function CityMap({ plan, status, target }: { plan: CityPlan; status: CityStatus | null; target: { x: number; z: number } | null }) {
   return (
     <svg viewBox={`${-SIZE / 2} ${-SIZE / 2} ${SIZE} ${SIZE}`} aria-hidden>
       <Streets plan={plan} />
+      {/* Where the quest leads. */}
+      {target && <rect x={target.x - 11} y={target.z - 11} width={22} height={22} transform={`rotate(45 ${target.x} ${target.z})`} className="city-map__goal" />}
       {status && (
         <g transform={`translate(${status.x} ${status.z}) rotate(${(-status.looking * 180) / Math.PI})`}>
           <path d="M0 22 L12 -12 L0 -5 L-12 -12 Z" className="city-map__you" />
@@ -83,9 +86,12 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     else setHourIndex((i) => (i + 1) % HOURS.length);
   }, []);
   const hour = HOURS[hourIndex];
+  const play = useCityPlay({ subject, plan, people, status, onTalk });
+  const targetKey = play.target ? `${Math.round(play.target.x)},${Math.round(play.target.z)}` : '';
+  const target = useMemo(() => play.target, [targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const params = useMemo<CitySceneParams>(
-    () => ({ plan, language: subject.language, topics, companion, people, hour: hour.hour, travel, onStatus: setStatus, onTalk, onKey }),
-    [plan, subject.language, topics, companion, people, hour.hour, travel, onTalk, onKey],
+    () => ({ plan, language: subject.language, topics, companion, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, onStatus: setStatus, onAction: play.onAction, onKey }),
+    [plan, subject.language, topics, companion, people, hour.hour, travel, target, play.boostUntil, play.onAction, onKey],
   );
   // The scene is made once: it is made again when what it was made from changes.
   const madeFrom = JSON.stringify([subject.id, subject.name, topics, seed, style, stress, companionKey, companion?.sprite, people.map((p) => [p.id, p.sprite])]);
@@ -133,13 +139,13 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
       )}
       {status && !mapOpen && (
         <div className="world-hud city-minimap" aria-hidden>
-          <CityMap plan={plan} status={status} />
+          <CityMap plan={plan} status={status} target={target} />
         </div>
       )}
       {mapOpen && (
         <div className="city-bigmap" role="dialog" aria-label="Map">
           <div className="city-bigmap__map">
-            <CityMap plan={plan} status={status} />
+            <CityMap plan={plan} status={status} target={target} />
           </div>
           <div className="city-bigmap__list">
             <strong>Go to</strong>
@@ -161,16 +167,18 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
           </div>
         </div>
       )}
-      {status?.near && (
-        <button className="world-hud world-talk btn" onClick={() => onTalk(status.near!.id)}>
-          <MessageCircle size={15} /> Talk to {status.near.name} <kbd>E</kbd>
-        </button>
+      {play.tracker}
+      {status?.action && !play.dialogOpen && (
+        <div className="world-hud world-talk city-prompt">
+          <kbd>E</kbd> {status.action.label}
+        </div>
       )}
+      {play.panel}
       <footer className="world-hud world-hud--bottom">
         <kbd>W</kbd>
         <kbd>A</kbd>
         <kbd>S</kbd>
-        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>E</kbd> talk
+        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>E</kbd> talk, use, read, sit
       </footer>
       {!status && <div className="world-loading city-loading">Building the city…</div>}
     </div>

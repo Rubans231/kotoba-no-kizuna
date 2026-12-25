@@ -1,3 +1,4 @@
+import type { QuestLog } from '../../lib/world/quests';
 import type { Grudge } from '../../lib/conduct';
 import { DEFAULT_COLLECTION } from '../../lib/collection';
 import type { CollectionState } from '../../lib/collection';
@@ -112,7 +113,8 @@ export interface AppSettings {
   /** The sound of the place behind a story (a café, a train): how loud, and whether at all. */
   storySound: { volume: number; muted: boolean };
   /** The world of each subject: its seed, by subject ID, once the player asked for another (src/features/world/). */
-  world: { seeds: Record<string, number>; land: 'city' | 'countryside' };
+  /** quests: by subject ID, the city's quests (src/lib/world/quests.ts). */
+  world: { seeds: Record<string, number>; land: 'city' | 'countryside'; quests?: Record<string, QuestLog> };
   /** The favourite companion's greetings and cheers (src/lib/cheers.ts): at all, in reviews, and spoken. */
   cheers: { enabled: boolean; inReviews: boolean; voice: boolean };
   /** What was chosen in the first-run setup (or from a preset since): Restore downloads it again if it's gone. */

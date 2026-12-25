@@ -35,6 +35,26 @@ The companion you chat with follows you. Companions are pictures for now.
 
 What the demo doesn't have yet: sound, interiors, quests, and lessons in the world.
 
+## Playing in the city
+
+**E** uses what is nearest; the prompt at the bottom says what it will do.
+
+| Near | E |
+|---|---|
+| A companion | Her menu: chat with her, ask if she needs anything (her quest), or what her quest needs now: give her the drink, tell her how it went, be quizzed |
+| A passer-by | They stop, turn to you and say something, in the language of the subject, with its reading and meaning |
+| A vending machine | Drinks named in the language (5 shards): read them to know which is which. You run faster for a minute |
+| A shop sign (facing it) | What it says and means; **Add to my deck** makes it a card |
+| A bench | Sit down; E or a step stands you up |
+
+**Quests.** Each companion waiting in a district has an errand: bring her a drink, go and ask
+three people in another district, read three shop signs, or answer three questions from your
+deck. The active quest and what to do next are at the top left; a column of light, and a
+diamond on the map, show where to go. Done, it pays XP and shards and brings you closer to
+her. One quest at a time; they are kept per subject (`settings.world.quests`).
+The rules are `src/lib/world/quests.ts`, what the city says `src/lib/world/city/encounters.ts`
+(both tested), the game's side `src/features/world/city/Play.tsx`.
+
 ## The countryside
 
 - **Places**: the library in the middle, where you start, and one place for each topic of the

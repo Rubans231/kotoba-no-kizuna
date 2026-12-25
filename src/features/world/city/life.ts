@@ -24,6 +24,10 @@ const WAGONS = 5;
 
 export interface Life {
   setNight(night: number): void;
+  /** The passer-by nearest (x, z) within `within` m, if any: their number and where they stand. */
+  nearestWalker(x: number, z: number, within: number): { index: number; x: number; z: number } | null;
+  /** Stops a passer-by for `seconds`, turned to the player: talked to. */
+  hold(index: number, seconds: number): void;
   update(t: number, dt: number, player: THREE.Vector3, companion: { x: number; z: number } | null): void;
 }
 
@@ -57,6 +61,11 @@ export function addLife(stage: Stage, plan: CityPlan, pieces: Pieces, materials:
   const crowd = Array.from({ length: Math.round(CROWD * density) }, () => ({
     block: one(plan.blocks), along: next() * round, speed: (0.9 + next() * 0.8) * (next() < 0.5 ? 1 : -1), off: (next() - 0.5) * 1.2, size: 0.9 + next() * 0.17, phase: next() * 6,
   }));
+  // Where each of them is now, and until when they stand talking.
+  const walkerX = new Float32Array(crowd.length);
+  const walkerZ = new Float32Array(crowd.length);
+  const heldUntil = new Float32Array(crowd.length);
+  let clock = 0;
   const tops = new Many(scene, pieces, materials, 'walker_top', crowd.length, { moving: true });
   const legs = new Many(scene, pieces, materials, 'walker_leg', crowd.length * 2, { moving: true });
   const arms = new Many(scene, pieces, materials, 'walker_arm', crowd.length * 2, { moving: true });
@@ -122,10 +131,23 @@ void main() {
 
   const watched: { x: number; z: number }[] = [];
   return {
+    nearestWalker(x, z, within) {
+      let best: { index: number; x: number; z: number } | null = null;
+      let bestD = within * within;
+      for (let i = 0; i < crowd.length; i++) {
+        const d = (walkerX[i] - x) ** 2 + (walkerZ[i] - z) ** 2;
+        if (d < bestD) [best, bestD] = [{ index: i, x: walkerX[i], z: walkerZ[i] }, d];
+      }
+      return best;
+    },
+    hold(index, seconds) {
+      if (index >= 0 && index < crowd.length) heldUntil[index] = clock + seconds;
+    },
     setNight(night) {
       beam.opacity = Math.max(0, night - 0.2) * 0.3;
     },
     update(t, dt, player, companion) {
+      clock = t;
       watched.length = 0;
       watched.push(player);
       if (companion) watched.push(companion);
@@ -150,11 +172,14 @@ void main() {
         const out = PATH + who.off;
         const x = who.block.x + [on, out, -on, -out][edge];
         const z = who.block.z + [-out, on, out, -on][edge];
-        const turn = [Math.PI / 2, 0, -Math.PI / 2, Math.PI][edge] + (who.speed < 0 ? Math.PI : 0);
-        // They wait for whoever stands right in front of them.
+        // They wait for whoever stands right in front of them; talked to, they stop and turn to you.
         const dx = player.x - x;
         const dz = player.z - z;
-        const blocked = dx * dx + dz * dz < 1.4 && dx * Math.sin(turn) + dz * Math.cos(turn) > 0;
+        const talking = t < heldUntil[i];
+        const turn = talking ? Math.atan2(dx, dz) : [Math.PI / 2, 0, -Math.PI / 2, Math.PI][edge] + (who.speed < 0 ? Math.PI : 0);
+        const blocked = talking || (dx * dx + dz * dz < 1.4 && dx * Math.sin(turn) + dz * Math.cos(turn) > 0);
+        walkerX[i] = x;
+        walkerZ[i] = z;
         if (!blocked) who.along += who.speed * dt;
         const stride = blocked ? 0 : Math.sin(t * Math.abs(who.speed) * 4.6 + who.phase);
         const ground = KERB + Math.abs(stride) * 0.03;
