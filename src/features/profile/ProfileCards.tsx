@@ -9,10 +9,11 @@ import type { ProfileCard } from '../../core/types/profile';
 import { SplashArt } from '../art/components/SplashArt';
 import { Avatar } from '../shell/Avatar';
 import { Heatmap } from '../home/Heatmap';
+import { HeartButton } from '../favourite/Favourite';
 
 function StatsCard({ items, input }: { items: string[]; input: StatInput }) {
   const stats = items.map(statById).filter((s) => !!s);
-  if (stats.length === 0) return <p className="muted">No stats chosen. Use Edit, then Stats on this card.</p>;
+  if (stats.length === 0) return <p className="muted">No stats chosen. Use ⋯ on this card, then Choose the stats.</p>;
   return (
     <div className="pf-stats">
       {stats.map((stat) => (
@@ -30,7 +31,7 @@ function ShowcaseCard({ items }: { items: string[] }) {
   const companions = useBoundStore((s) => s.companions);
   const here = Object.values(companions).map((c) => c.characterId);
   const picks = items.slice(0, showcaseSlots(owned)).filter((id) => id && here.includes(id));
-  if (picks.length === 0) return <p className="muted">Nothing on show yet. Use Edit, then Art on this card.</p>;
+  if (picks.length === 0) return <p className="muted">Nothing on show yet. Use ⋯ on this card, then Choose the art.</p>;
   return (
     <div className="pf-showcase">
       {picks.map((id) => (
@@ -40,7 +41,7 @@ function ShowcaseCard({ items }: { items: string[] }) {
   );
 }
 
-function BondRow({ characterId, level }: { characterId: string; level: number }) {
+function BondRow({ characterId, instanceId, level }: { characterId: string; instanceId: string; level: number }) {
   const persona = usePersona(characterId);
   return (
     <li className="pf-bond">
@@ -52,6 +53,7 @@ function BondRow({ characterId, level }: { characterId: string; level: number })
         </span>
       </span>
       <span className="muted">Lv {level}</span>
+      <HeartButton instanceId={instanceId} size={14} />
     </li>
   );
 }
@@ -59,7 +61,7 @@ function BondRow({ characterId, level }: { characterId: string; level: number })
 export function BondsCard({ all = false }: { all?: boolean }) {
   const companions = useBoundStore((s) => s.companions);
   const top = Object.values(companions)
-    .map((c) => ({ characterId: c.characterId, level: overallBondLevel(c.relationshipStats) }))
+    .map((c) => ({ characterId: c.characterId, instanceId: c.instanceId, level: overallBondLevel(c.relationshipStats) }))
     .sort((a, b) => b.level - a.level)
     .slice(0, all ? 99 : 4);
   if (top.length === 0) return <p className="muted">No companions yet.</p>;

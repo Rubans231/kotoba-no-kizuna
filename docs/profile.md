@@ -4,22 +4,51 @@ Click your picture at the top of the sidebar (or `Alt+0`, or `g u` in Vim style)
 
 ## Layout
 
-Like the profile of a game: sections on the left (Info, Companions, Collection, Activity), your picture, name, title and level at the top, a row of big stats under them, your cards below, and one character large on the right, fading into the background and standing in a glow. "More" has Edit profile, Change the look and Back to the default look.
+Tabs on top (Overview, Companions, Collection, Activity), with **Look** and the reset arrow next
+to them. On the left: your picture, name, title and level, a row of stats, and your cards. On
+the right, **your favourite on her own stage**: a framed panel, so her art never blurs into the
+page. Splash art and scenes fill it edge to edge; a sprite stands on a soft floor. Under her, a
+name plate with her bond and the heart; over her, what she says to you today.
 
-- **The character** (Info): any companion you own, and what of her to show, from a dropdown of what she has: splash art (still), animated (the moving sprite, as in the chat, with an expression of your choice), sprite (still), a still face per expression, her chat scene. Splash art fills the space; sprites stand on a platform.
-- **Collection**: all your splash arts; "Show on my profile" puts one on the right.
+## Your favourite
+
+The heart, on her card in the Collection, her character sheet, her chat, the stage or the
+Companions tab, makes a companion your favourite (one at a time; click again to undo). She:
+
+- stands on your profile;
+- greets you at the top of the home page, with a line for the time of day, spoken once a day;
+- pops in during reviews, in a corner: at the start, after 5 right in a row (then every 10
+  more), when you miss 3 out of 4 (to lift you up), and at the end. Never more often than
+  every 6 answers.
+
+Her lines are written for her by the language model in her personality, voiced in her voice,
+and three poses (waving, cheering, encouraging) are drawn from her sprite, each as she would
+do it: all in the background, once (`src/lib/cheers.ts`). Until then, plain lines and her usual
+sprite stand in. **Settings > Companions > Your favourite**: who, and whether she greets, pops
+in during reviews and speaks.
 
 ## Editing
 
-Edit works on the profile itself, and every choice is a preview, not a list:
+There is no edit mode: whatever can be changed shows a pencil or an outline when the pointer is
+over it, and changes where it is.
 
-- Click the picture (companion faces, or an image from your computer: cut to a square, kept on this computer only, `src-tauri/src/profile.rs`), the title (title chips as they look), the stats under your name or on a card (tiles with your current numbers), the character, or a gallery card (tiles with their art).
-- "Look": backgrounds, frames and card styles drawn as themselves, and your accent colour.
-- Cards: add from a gallery of small live cards, move, make wider or narrower, remove. "About me" is written in place. Name: in place too.
+- **Picture, name, title**: click them. The name is written in place (Enter to keep, Escape to
+  undo).
+- **Stats under your name**: click the row.
+- **Cards**: each has a ⋯ menu: choose its stats or art, wider or narrower, move up or down,
+  remove. "About me" is written in place: click it. **Add a card** is the last tile.
+- **The stage**: **Change** chooses who stands there (she becomes your favourite) and what of
+  her: splash art, animated (the moving sprite, with an expression of your choice), sprite, a
+  still face per expression, her chat scene, a cutscene.
+- **Look**: backgrounds, frames, card styles and your accent colour; the arrow next to it goes
+  back to the default look.
+- **Collection**: "Show on my profile" puts her splash art on the stage (she becomes your
+  favourite).
 
 Cards: Stats (up to eight of `PROFILE_STATS`, `src/lib/profileStats.ts`, all measured from your data), Splash gallery (three slots to start), About me, Closest companions, Activity. Four cards to start.
 
-Settings are saved under the key `profile` in `app_settings` (`src/core/types/profile.ts`).
+Settings are saved under the key `profile` in `app_settings` (`src/core/types/profile.ts`); the
+favourite is saved with her (`is_favorite`).
 
 ## Looks from the shop
 
