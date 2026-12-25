@@ -1,5 +1,5 @@
 import { useBoundStore } from '../../store/useBoundStore';
-import { pickQuality } from '../../lib/scene3d/quality';
+import { knownGpu, pickQuality } from '../../lib/scene3d/quality';
 import type { QualityProfile } from '../../lib/scene3d/quality';
 
 let probed: { webgl: boolean; gpu: string | null } | null = null;
@@ -14,7 +14,7 @@ function probe(): { webgl: boolean; gpu: string | null } {
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    probed = { webgl: true, gpu };
+    probed = { webgl: true, gpu: knownGpu(gpu, navigator.platform) };
   } catch {
     probed = { webgl: false, gpu: null };
   }

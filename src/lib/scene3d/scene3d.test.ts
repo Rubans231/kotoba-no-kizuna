@@ -93,3 +93,13 @@ describe('3D easing', () => {
     expect(Math.abs(shake(0.999, 1, 1).x)).toBeLessThan(0.001);
   });
 });
+
+describe('the GPU WebKit hides', () => {
+  it('is unknown on Linux, so High, and still Apple on a Mac', async () => {
+    const { knownGpu, pickQuality: pick } = await import('./quality');
+    expect(knownGpu('Apple GPU', 'Linux x86_64')).toBeNull();
+    expect(pick('auto', false, true, knownGpu('Apple GPU', 'Linux x86_64'))?.tier).toBe('high');
+    expect(pick('auto', false, true, knownGpu('Apple GPU', 'MacIntel'))?.tier).toBe('low');
+    expect(pick('auto', false, true, knownGpu('llvmpipe (LLVM 20)', 'Linux x86_64'))?.tier).toBe('low');
+  });
+});

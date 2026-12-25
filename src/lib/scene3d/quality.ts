@@ -49,6 +49,16 @@ const SOFTWARE = /llvmpipe|swiftshader|softpipe|software|basic render|microsoft 
 const INTEGRATED = /intel|uhd|iris|hd graphics|mali|adreno|powervr|apple gpu|radeon\(tm\) graphics|vega \d+ graphics/i;
 
 /**
+ * The GPU's name as far as it is true. WebKit hides it and says "Apple GPU"
+ * on every system, so WebKitGTK (the app on Linux) says so of any card, and a
+ * GeForce was drawn at Low as if integrated. Off a Mac that means unknown:
+ * High, and FrameBudget steps down if the machine can't keep up. Pure.
+ */
+export function knownGpu(renderer: string | null, platform: string): string | null {
+  return renderer === 'Apple GPU' && !/^(mac|iphone|ipad)/i.test(platform) ? null : renderer;
+}
+
+/**
  * The tier to use, or null for the 2D fallback.
  * `gpu` is the unmasked renderer string, when the browser tells it.
  */
