@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
-import type { Voice } from '../../../core/types/voice';
+import type { MurmurAmount, Voice } from '../../../core/types/voice';
 import { HEADMASTER_ART } from '../../../data/companionArt';
 import { HEADMASTER_VOICE, SPEAKERS } from '../../../data/voices';
 import { HEADMASTER_NAME } from '../../../lib/headmaster';
@@ -80,7 +80,7 @@ function VoiceRow({ characterId, name }: { characterId: string; name: string }) 
 }
 
 export function VoiceOptions() {
-  const { autoRead, autoReadSwitch, volume, speed, inputLanguage, headphones, feelings } = useBoundStore((s) => s.settings.voice);
+  const { autoRead, autoReadSwitch, volume, speed, inputLanguage, headphones, feelings, murmurs } = useBoundStore((s) => s.settings.voice);
   const companions = useBoundStore((s) => s.companions);
   const generated = useBoundStore((s) => s.proceduralCharacters);
   const problem = useBoundStore((s) => s.engines.voice?.problem);
@@ -125,6 +125,20 @@ export function VoiceOptions() {
         checked={headphones}
         onChange={(checked) => changeVoiceSettings({ headphones: checked })}
       />
+      <label className="setting">
+        <span>
+          Murmurs while listening
+          <small>
+            Her own &ldquo;mhm&rdquo; or &ldquo;うん&rdquo; when you finish speaking, while she thinks of her answer{headphones ? ', and at pauses while you talk' : '. With headphones also at pauses while you talk'}.
+          </small>
+        </span>
+        <select className="field" value={murmurs ?? 'normal'} onChange={(e) => changeVoiceSettings({ murmurs: e.target.value as MurmurAmount })}>
+          <option value="off">Off</option>
+          <option value="sparing">Now and then</option>
+          <option value="normal">Normal</option>
+          <option value="lively">Often</option>
+        </select>
+      </label>
       <label className="setting">
         <span>
           What you speak into the microphone

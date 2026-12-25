@@ -14,6 +14,7 @@ import { talentWriter } from '../talentActions';
 import { videoClips } from './videoClips';
 import { barVoices } from '../barScript';
 import { barStage } from '../barStage';
+import { murmurVoices } from '../voice/murmurs';
 
 let started = false;
 let loaded: () => void = () => {};
@@ -42,6 +43,8 @@ export async function startGeneration(): Promise<void> {
     addProducer(expressionFrames);
     // Their days: a few lines each, so they have lived while you were away.
     addProducer(diaries);
+    // Her "mhm" while listening: a few words, written and voiced once per language.
+    addProducer(murmurVoices);
     // Each generated companion's own talents.
     addProducer(talentWriter);
     // Stories and moments: written, drawn, found and voiced ahead.

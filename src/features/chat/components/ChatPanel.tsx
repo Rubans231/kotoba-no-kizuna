@@ -16,6 +16,7 @@ import { useReadingAids } from '../useReadingAids';
 import { RelationshipBars } from './RelationshipBars';
 import { useAutoTalk } from '../useAutoTalk';
 import { useParallax } from '../useParallax';
+import { murmurId } from '../../../lib/voice/murmurs';
 
 // Only the scene drifts: her `translate` is her voice's nods.
 const PARALLAX_LAYERS = { scene: '.chat-stage__bg' };
@@ -35,7 +36,8 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
   const busy = useBoundStore((s) => (s.activity[id] ?? IDLE).busy);
   const network = useBoundStore((s) => s.settings.network);
   const lastExpression = useBoundStore((s) => s.conversations[id]?.findLast((m) => m.sender === 'companion')?.details.expression);
-  const speaking = useBoundStore((s) => s.speaking?.state === 'playing' && Boolean(s.conversations[id]?.some((m) => m.id === s.speaking?.id)));
+  // Her lips move with her voice: a message of this chat, or a murmur while she listens.
+  const speaking = useBoundStore((s) => s.speaking?.state === 'playing' && (s.speaking.id === murmurId(id) || Boolean(s.conversations[id]?.some((m) => m.id === s.speaking?.id))));
   const { scene, sprite } = useCompanionArt(characterId);
   const aids = useReadingAids(subject);
   const stage = useRef<HTMLDivElement>(null);

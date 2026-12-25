@@ -64,6 +64,24 @@ would hear her. With **headphones**, turn on **I use headphones** in Settings > 
 the switch next to the status while you talk: she keeps listening, and stops as soon as you
 talk over her for a moment, as in a real conversation.
 
+### Murmurs while listening
+
+She shows she's listening the way a person does: an "mhm", "うん" or "I see" of her own.
+
+- **When you finish speaking**, while your words are written down and she thinks of her
+  answer. A thinking "hmm" after you answer her question, an interested "へえ" after you've
+  told her something, a "yeah" after a shorter reply. Nothing after a quick yes or no.
+- **At pauses while you talk**, with headphones only: without them the microphone would hear
+  her over you. Talking on over her "mhm" doesn't stop her, as it would with a real reply.
+
+Each companion writes her own, in her personality and in the subject's language (aizuchi for
+Japanese), once for each companion you talk with. They're voiced in the background, so they
+play at once. Never the same one twice in a row, and never two within a few seconds.
+**Settings > Voices > Murmurs while listening**: Off, Now and then, Normal or Often.
+
+Without headphones, the microphone ignores what it hears while she murmurs after you finish,
+as it does while she speaks: if you go on talking right away, the first moment may be lost.
+
 ### Models
 
 Recognition is a second speech.cpp server, started and stopped like the others, and always

@@ -6,6 +6,7 @@ import type { HearingEvent, ListenMode } from '../../core/types/hearing';
 import { interruptNote, sendDraft } from '../chat';
 import { notify } from '../notify';
 import { micLevel } from './levels';
+import { murmur } from './murmurs';
 import { stopSpeaking } from './player';
 
 /** Where what is heard goes. Kept after listening ends: the last words may still be written down. */
@@ -60,12 +61,18 @@ function handle(event: HearingEvent): void {
       // Speaking cuts in, as typing does: she stops writing what she'd say to the silence.
       if (store.listening) interruptNote(store.listening.conversationId);
       break;
+    case 'pause':
+      // "Mhm": she is listening. (Only with headphones: murmur decides.)
+      if (store.listening?.mode === 'conversation') void murmur(store.listening.conversationId, 'during', event.spokenMs);
+      break;
     case 'interrupted':
       // The backend has stopped her voice already; this drops the rest of what she was going to say.
       stopSpeaking();
       break;
     case 'transcribing':
       store.setListeningState('transcribing');
+      // "I see...", while their words are written down and her answer is written.
+      if (store.listening) void murmur(store.listening.conversationId, 'after', event.spokenMs);
       break;
     case 'nothing':
       if (holding) {

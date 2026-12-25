@@ -5,6 +5,9 @@ export interface Voice {
   style: string;
 }
 
+/** How often she murmurs while listening (src/lib/voice/murmurs.ts). */
+export type MurmurAmount = 'off' | 'sparing' | 'normal' | 'lively';
+
 export interface VoiceSettings {
   /** Speak replies in the open chat as they arrive. */
   autoRead: boolean;
@@ -26,6 +29,8 @@ export interface VoiceSettings {
   feelings: boolean;
   /** The microphone doesn't hear the speakers, so a conversation can listen while the companion speaks, and she can be interrupted. */
   headphones: boolean;
+  /** Her "mhm" and "うん" while the player talks (with headphones) and once they finish. */
+  murmurs: MurmurAmount;
 }
 
 /** One line for the backend to speak. */
