@@ -25,7 +25,7 @@ import { askModel, contextTokens, fittingContext } from './harness/model';
 import { runLoop } from './harness/loop';
 import { webTools } from './harness/webTools';
 import { loadMcpTools } from './harness/mcpTools';
-import { putMessage, rememberShared, sharedWith, textForModel } from './chatMessages';
+import { putMessage, rememberShared, removeMessage, sharedWith, textForModel } from './chatMessages';
 import { HEADMASTER_NAME, askHeadmaster } from './headmaster';
 import { parseModelJson } from './modelJson';
 import { notify } from './notify';
@@ -81,22 +81,64 @@ export async function sendDraft(conversation: string, options: { lookUp: boolean
 }
 
 /**
+ * Her reply to a note while it is being written, so that the player can cut
+ * in (interruptNote). One per conversation at most: a note waits until she
+ * isn't busy.
+ */
+interface NoteTurn {
+  note: ChatMessage;
+  /** For cancel_chat_message. */
+  requestId: string;
+  /** The player cut in: whatever comes back is dropped. */
+  withdrawn: boolean;
+  /** Her reply is in the chat: too late to cut in. */
+  answered: boolean;
+}
+const noteTurns = new Map<string, NoteTurn>();
+
+/**
  * A note of what is happening, not said by the player (silence, coming back:
  * src/lib/autoTalk.ts), and her reply to it. Not shown in the chat.
  */
 export async function sendNote(conversation: string, note: string): Promise<void> {
-  putMessage({ id: crypto.randomUUID(), conversationId: conversation, sender: 'player', text: note, translation: '', details: { hidden: true }, createdAt: new Date().toISOString() });
-  await reply(conversation, { lookUp: false });
+  const message: ChatMessage = { id: crypto.randomUUID(), conversationId: conversation, sender: 'player', text: note, translation: '', details: { hidden: true }, createdAt: new Date().toISOString() };
+  const turn: NoteTurn = { note: message, requestId: crypto.randomUUID(), withdrawn: false, answered: false };
+  noteTurns.set(conversation, turn);
+  putMessage(message);
+  try {
+    await reply(conversation, { lookUp: false }, turn);
+  } finally {
+    if (noteTurns.get(conversation) === turn) noteTurns.delete(conversation);
+  }
 }
 
-/** Answers the last message. Also used to try again after an error. */
-export async function reply(conversation: string, options: { lookUp: boolean }): Promise<void> {
+/**
+ * The player starts typing or speaking while she writes her reply to a note
+ * (she is going on by herself, or chasing an answer): she stops and listens,
+ * as a person would. The reply is called off and the note taken back, since
+ * it said they were silent. Nothing if she is answering what they said.
+ */
+export function interruptNote(conversation: string): void {
+  const turn = noteTurns.get(conversation);
+  if (!turn || turn.withdrawn || turn.answered) return;
+  turn.withdrawn = true;
+  noteTurns.delete(conversation);
+  void invoke('cancel_chat_message', { requestId: turn.requestId });
+  // Also keeps the turns alternating: two of the player's in a row break some models' chat templates.
+  removeMessage(turn.note);
+  useBoundStore.getState().setActivity(conversation, { busy: false, status: null, error: null });
+}
+
+/** Answers the last message. Also used to try again after an error. `turn`: it is a note, which the player can cut into. */
+export async function reply(conversation: string, options: { lookUp: boolean }, turn?: NoteTurn): Promise<void> {
   const { setActivity } = useBoundStore.getState();
   setActivity(conversation, { busy: true, status: null, error: null });
   try {
     // Too long for the server's context: learned, and asked again, shorter.
     if (isHeadmasterChat(conversation)) await fittingContext(() => askHeadmaster(conversation, (status) => setActivity(conversation, { status })));
-    else await fittingContext(() => askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status })));
+    else await fittingContext(() => askCompanion(conversation, options.lookUp, (status) => setActivity(conversation, { status }), turn));
+    // The player cut in: interruptNote has cleaned up, and they are writing.
+    if (turn?.withdrawn) return;
     setActivity(conversation, { busy: false, status: null });
     const answer = useBoundStore.getState().conversations[conversation]?.at(-1);
     if (!isOpen(conversation)) announceReply(conversation);
@@ -109,6 +151,7 @@ export async function reply(conversation: string, options: { lookUp: boolean }):
     // What the player said while the reply was written.
     if (talksIn(conversation)) await sendDraft(conversation, options);
   } catch (err) {
+    if (turn?.withdrawn) return; // Cancelled on purpose: not an error.
     setActivity(conversation, { busy: false, status: null, error: err instanceof Error ? err.message : String(err) });
   }
 }
@@ -186,7 +229,7 @@ async function research(question: string, subject: Subject, tokens: number, onSt
   return { sources, notes };
 }
 
-async function askCompanion(conversation: string, lookUp: boolean, onStatus: (status: string | null) => void): Promise<void> {
+async function askCompanion(conversation: string, lookUp: boolean, onStatus: (status: string | null) => void, turn?: NoteTurn): Promise<void> {
   const store = useBoundStore.getState();
   const [subjectId, instanceId] = conversation.split(':');
   const instance = Object.values(store.companions).find((c) => c.instanceId === instanceId);
@@ -236,12 +279,18 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const userMessage = [textForModel(last), ...files].join('\n\n');
   const room = tokens - REPLY_TOKENS - estimateTokens(systemPrompt) - estimateTokens(userMessage) - media.length * TOKENS_PER_PICTURE;
   const history = room > 0 ? newestThatFit(messages.slice(0, -1), textForModel, room) : [];
+  if (turn?.withdrawn) return;
   const raw = await invoke<string>('send_chat_message', {
     systemPrompt,
     history: history.map((m) => ({ role: m.sender === 'player' ? 'user' : 'assistant', content: textForModel(m) })),
     userMessage,
     media: media.length > 0 ? media : null,
+    requestId: turn?.requestId ?? null,
   });
+  // Cut in while it was written, but it came back before the cancel did.
+  if (turn?.withdrawn) return;
+  // From here on nothing waits, so the player can't cut in before she has said it.
+  if (turn) turn.answered = true;
   // An insult never gets a smile, and it costs (src/lib/conduct.ts).
   const parsed = enforceConduct(tidy(parseModelJson<CompanionReply>(raw), subject.language));
   const grudge = nextGrudge(store.settings.grudges[instance.instanceId] ?? null, parsed.player_tone, now);

@@ -11,6 +11,8 @@ const greeted = new Set<string>();
  * The chat goes on without the player answering every line (the Auto switch):
  * once she has finished speaking and the player hasn't started typing or
  * talking, she waits a while, then reacts to the silence (src/lib/autoTalk.ts).
+ * Also in a spoken conversation. Typing or speaking while she writes that
+ * reaction cuts in: she stops and listens (interruptNote in src/lib/chat.ts).
  * And coming back after hours, she speaks first.
  */
 export function useAutoTalk(conversation: string, open: boolean): void {
@@ -19,7 +21,8 @@ export function useAutoTalk(conversation: string, open: boolean): void {
   const busy = useBoundStore((s) => (s.activity[conversation] ?? IDLE).busy);
   const speaking = useBoundStore((s) => Boolean(s.speaking));
   const typing = useBoundStore((s) => Boolean(s.drafts[conversation]?.trim()));
-  const listening = useBoundStore((s) => Boolean(s.listening));
+  // In a spoken conversation the microphone is always on: only the player speaking, or being written down, is not silence.
+  const listening = useBoundStore((s) => Boolean(s.listening) && !(s.listening?.mode === 'conversation' && s.listening.state === 'listening'));
   const story = useBoundStore((s) => Boolean(s.playingStory));
   const last = messages?.at(-1);
   const sending = useRef(false);

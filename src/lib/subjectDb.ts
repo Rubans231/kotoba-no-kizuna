@@ -103,6 +103,13 @@ export async function upsertMessage(m: ChatMessage): Promise<void> {
   );
 }
 
+/** One message, with its explanations. */
+export async function deleteMessage(id: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM annotations WHERE message_id = ?', [id]);
+  await db.execute('DELETE FROM chat_messages WHERE id = ?', [id]);
+}
+
 export async function loadAnnotations(): Promise<Annotation[]> {
   const db = await getDb();
   const rows = await db.select<any[]>('SELECT * FROM annotations ORDER BY created_at', []);

@@ -18,6 +18,7 @@ export interface ChatSlice {
   setConversations: (conversations: Record<string, ChatMessage[]>) => void;
   /** Adds the message, or replaces it. */
   putMessage: (message: ChatMessage) => void;
+  removeMessage: (conversationId: string, messageId: string) => void;
   removeConversations: (prefix: string) => void;
   /** One conversation, by its exact id. */
   removeConversation: (id: string) => void;
@@ -52,6 +53,11 @@ export const createChatSlice: StateCreator<ChatSlice> = (set) => ({
           [message.conversationId]: exists ? messages.map((m) => (m.id === message.id ? message : m)) : [...messages, message],
         },
       };
+    }),
+  removeMessage: (conversationId, messageId) =>
+    set((s) => {
+      const messages = s.conversations[conversationId];
+      return messages ? { conversations: { ...s.conversations, [conversationId]: messages.filter((m) => m.id !== messageId) } } : {};
     }),
   removeConversations: (prefix) =>
     set((s) => ({ conversations: Object.fromEntries(Object.entries(s.conversations).filter(([id]) => !id.startsWith(prefix))) })),

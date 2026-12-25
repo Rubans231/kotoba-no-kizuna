@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { Globe, Paperclip, SendHorizontal, X } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { IDLE } from '../../../store/slices/createChatSlice';
-import { sendDraft } from '../../../lib/chat';
+import { interruptNote, sendDraft } from '../../../lib/chat';
 import type { PendingMedia } from '../../../lib/media';
 import { MAX_ATTACHMENTS, prepareFile } from '../../../lib/media';
 import { notify } from '../../../lib/notify';
@@ -155,7 +155,11 @@ export function Composer({ id, name, canAttach, canLookUp, lookUp, onLookUpChang
           value={draft}
           placeholder={`Write to ${name}`}
           aria-label={`Write to ${name}`}
-          onChange={(e) => setDraft(id, e.target.value)}
+          onChange={(e) => {
+            setDraft(id, e.target.value);
+            // Typing cuts in: if she is going on by herself, she stops and listens.
+            if (e.target.value.trim()) interruptNote(id);
+          }}
           onPaste={(e) => {
             const pasted = [...e.clipboardData.files];
             if (!canAttach || pasted.length === 0) return;

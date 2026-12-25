@@ -1,6 +1,6 @@
 import { useBoundStore } from '../store/useBoundStore';
 import type { ChatMessage } from '../core/types/chat';
-import { upsertMessage } from './subjectDb';
+import { deleteMessage, upsertMessage } from './subjectDb';
 import { describeAttachments } from './media';
 import type { PendingMedia } from './media';
 
@@ -16,6 +16,12 @@ export const sharedWith = (messageId: string): PendingMedia[] => shared.get(mess
 export function putMessage(message: ChatMessage): void {
   useBoundStore.getState().putMessage(message);
   void upsertMessage(message);
+}
+
+/** Takes a message away, from the store and the database. */
+export function removeMessage(message: ChatMessage): void {
+  useBoundStore.getState().removeMessage(message.conversationId, message.id);
+  void deleteMessage(message.id);
 }
 
 /**

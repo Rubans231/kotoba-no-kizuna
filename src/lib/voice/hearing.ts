@@ -3,7 +3,7 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { followEvent } from '../backendEvents';
 import { isHeadmasterChat } from '../headmasterChats';
 import type { HearingEvent, ListenMode } from '../../core/types/hearing';
-import { sendDraft } from '../chat';
+import { interruptNote, sendDraft } from '../chat';
 import { notify } from '../notify';
 import { micLevel } from './levels';
 import { stopSpeaking } from './player';
@@ -57,6 +57,8 @@ function handle(event: HearingEvent): void {
       break;
     case 'speaking':
       store.setListeningState('hearing');
+      // Speaking cuts in, as typing does: she stops writing what she'd say to the silence.
+      if (store.listening) interruptNote(store.listening.conversationId);
       break;
     case 'interrupted':
       // The backend has stopped her voice already; this drops the rest of what she was going to say.
