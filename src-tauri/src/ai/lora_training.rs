@@ -356,6 +356,13 @@ pub async fn train_lora(
     #[cfg(unix)]
     command.process_group(0);
 
+    // The script reads the base models from the ComfyUI the app runs. Without
+    // this it would look in ~/comfy/ComfyUI, not in the one the app installed.
+    // A COMFYUI_ROOT the player set is inherited as it is.
+    if std::env::var_os("COMFYUI_ROOT").is_none() {
+        command.env("COMFYUI_ROOT", crate::ai::comfyui::default_comfyui_root());
+    }
+
     // Replaced rather than truncated: a run that outlived a crash may still be writing to it.
     let log_path = Path::new(dataset_dir).join("training.log");
     let stdout_path = Path::new(dataset_dir).join("training.stdout");
