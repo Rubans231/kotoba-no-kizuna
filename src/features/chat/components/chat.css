@@ -309,6 +309,11 @@ rt {
   font-size: 14px;
 }
 
+/* Got right at last: green, like a card answered well. */
+.corrections--mastered {
+  border-color: rgba(110, 200, 140, 0.6);
+}
+
 .corrections__why {
   margin-top: 2px;
   color: var(--text-2);

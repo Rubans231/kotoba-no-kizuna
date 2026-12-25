@@ -30,7 +30,7 @@ import { HEADMASTER_NAME, askHeadmaster } from './headmaster';
 import { parseModelJson } from './modelJson';
 import { notify } from './notify';
 import { resolvePersona } from './personaResolver';
-import { CORRECTION_TAG, learnCorrection, learnWord } from './studyActions';
+import { CORRECTION_TAG, correctionsIn, learnCorrection, learnWord, removeCards } from './studyActions';
 import { subtreeIds } from './study/decks';
 import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
@@ -48,6 +48,8 @@ const REFERENCE_SHARE = 0.25;
 const MAX_PASSAGES = 4;
 /** What a picture takes of the context, about, once the model has looked at it. */
 const TOKENS_PER_PICTURE = 1100;
+/** How many of the player's mistakes being practised she is told of, the newest. */
+const MAX_PRACTISING = 8;
 
 /**
  * Sends what is in the draft of a conversation, with its quote. Runs in the
@@ -250,6 +252,8 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const sources = [...found.sources, ...[...new Set(material.map((m) => m.title))].map((title) => ({ title, url: '' }))];
 
   const inDeck = subtreeIds(store.decks, subject.deckId);
+  // Numbered in the prompt; `fixed` in her reply names them by number.
+  const practising = correctionsIn(inDeck, MAX_PRACTISING);
   const basePrompt = buildSystemPrompt(persona, {
     relationshipStats: instance.relationshipStats,
     knownVocab: Object.values(store.cards)
@@ -259,6 +263,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     references: [...notes, ...material],
     enabledEffects: effectsFor(instance.characterId).globalEffects,
     learnerBlock: findingsForPrompt(currentFindings()),
+    practising: practising.map(({ said, card }) => ({ said, better: card.back })),
   });
   // Her talents are things she does; and she is the same in every chat, so a new one starts with what she knows of the player.
   const { teaching } = effectsFor(instance.characterId);
@@ -316,10 +321,18 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     createdAt: new Date().toISOString(),
   });
   for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);
-  // Her corrections belong to what the player said: shown under it, and practised later. Never for a note of silence.
-  const corrections = parsed.corrections ?? [];
-  if (corrections.length > 0 && last.sender === 'player' && !last.details.hidden) {
-    putMessage({ ...last, details: { ...last.details, corrections } });
+  // What she put right, and what they now get right, belong to what the player said: shown under
+  // it. New mistakes become cards to practise; those they got right leave the deck. Never for a note of silence.
+  if (last.sender === 'player' && !last.details.hidden) {
+    const corrections = parsed.corrections ?? [];
+    const mastered = (parsed.fixed ?? []).flatMap((n) => practising[n - 1] ?? []);
+    if (corrections.length > 0 || mastered.length > 0) {
+      putMessage({
+        ...last,
+        details: { ...last.details, ...(corrections.length > 0 && { corrections }), ...(mastered.length > 0 && { mastered: mastered.map(({ card }) => card.back) }) },
+      });
+    }
+    if (mastered.length > 0) removeCards(mastered.map(({ card }) => card.id));
     for (const correction of corrections) learnCorrection(correction, subject, persona);
   }
   // A note of silence says nothing about how the player learns, and isn't talking with her.
@@ -331,6 +344,7 @@ function tidy(reply: CompanionReply, language = ''): CompanionReply {
   return {
     ...reply,
     corrections: tidyCorrections(reply.corrections),
+    fixed: [...new Set(Array.isArray(reply.fixed) ? reply.fixed.filter((n) => Number.isInteger(n) && n > 0) : [])],
     speech: (language === 'ja' ? withoutRomaji(plainMath(reply.speech)) : plainMath(reply.speech)).trim(),
     translation: plainMath(reply.translation).trim(),
     vocab_introduced: reply.vocab_introduced

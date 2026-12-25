@@ -62,6 +62,21 @@ function Corrections({ items, aids }: { items: Correction[]; aids: ReadingAids }
   );
 }
 
+/** Under the player's message: earlier mistakes it got right, whose cards left the deck. */
+function Mastered({ items, aids }: { items: string[]; aids: ReadingAids }) {
+  const furiganaOnly = { words: false, furigana: aids.furigana };
+  return (
+    <div className="corrections corrections--mastered">
+      <span className="card-label">Got it right: out of your deck</span>
+      {items.map((better) => (
+        <p key={better} className="corrections__better">
+          <MessageText text={better} aids={furiganaOnly} />
+        </p>
+      ))}
+    </div>
+  );
+}
+
 interface MessageBubbleProps {
   message: ChatMessage;
   aids: ReadingAids;
@@ -78,7 +93,7 @@ interface MessageBubbleProps {
  * callbacks it gets must be stable (see Conversation).
  */
 export const MessageBubble = memo(function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply }: MessageBubbleProps) {
-  const { vocab, quote, sources, proposals, attachments, corrections } = message.details;
+  const { vocab, quote, sources, proposals, attachments, corrections, mastered } = message.details;
   // Shallow: a new passage elsewhere leaves this message's list, and this bubble, as they are.
   const annotations = useBoundStore(useShallow((s) => annotationsOf(s.annotations, message.id)));
   const [translated, setTranslated] = useState(false);
@@ -138,6 +153,7 @@ export const MessageBubble = memo(function MessageBubble({ message, aids, onHove
           <Link2 size={13} /> {sources.map((source) => source.title).join(' · ')}
         </p>
       )}
+      {mastered && mastered.length > 0 && <Mastered items={mastered} aids={aids} />}
       {corrections && corrections.length > 0 && <Corrections items={corrections} aids={aids} />}
       {vocab && vocab.length > 0 && <NewWords items={vocab} aids={aids} />}
       {proposals?.map((proposal) => (

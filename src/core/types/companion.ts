@@ -48,6 +48,8 @@ export interface PromptContext {
   enabledEffects: AbilityEffect[];
   /** What is known with confidence about how the player learns, already worded for the prompt (src/lib/learner/known.ts). */
   learnerBlock: string;
+  /** The player's earlier mistakes still in their deck, numbered from 1 in the prompt, for `fixed`. */
+  practising?: { said: string; better: string }[];
 }
 
 /**
@@ -91,6 +93,8 @@ export interface CompanionReply {
   player_tone?: PlayerTone;
   /** What was wrong in the player's last message; older replies lack it. */
   corrections?: Correction[];
+  /** Which of the mistakes being practised (PromptContext.practising, from 1) the player's last message got right. */
+  fixed?: number[];
   speech: string;
   /** How she says it, in English. */
   delivery: string;
@@ -185,9 +189,23 @@ function correctionRule(language: string): string {
     : `things the player's last message got wrong about the subject: a definition, fact or idea mixed up (not opinions, not their grammar). better: the statement put right. ${common}`;
 }
 
+/** The mistakes the player is practising, numbered for `fixed`; empty when there are none. */
+function practisingBlock({ practising = [] }: PromptContext): string {
+  if (practising.length === 0) return '';
+  const list = practising.map(({ said, better }, i) => `${i + 1}. they said "${said}"; right: "${better}"`).join('\n');
+  return `\n\nMISTAKES THEY ARE PRACTISING (put right earlier; in their deck until they get them right):\n${list}`;
+}
+
+/** When a mistake being practised counts as learned. */
+function fixedRule({ practising = [] }: PromptContext): string {
+  return practising.length === 0
+    ? 'always []'
+    : 'the numbers of MISTAKES THEY ARE PRACTISING that their last message gets right on their own: they use the right form where the old mistake would have been, in a sentence of their own. Not when they only repeat your words from your last turn, and not when the point doesn\'t come up. Usually []';
+}
+
 const DELIVERY_EXAMPLES = "'delighted, almost laughing' or 'gentle and reassuring'";
 
-const REPLY_SHAPE = `{"player_tone": "neutral", "corrections": [{"said": "", "better": "", "why": ""}], "expression": "neutral", "speech": "", "delivery": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}, "player_state": "unclear", "answer_check": "none"}`;
+const REPLY_SHAPE = `{"player_tone": "neutral", "corrections": [{"said": "", "better": "", "why": ""}], "fixed": [], "expression": "neutral", "speech": "", "delivery": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}, "player_state": "unclear", "answer_check": "none"}`;
 
 /** The same person teaching something else: another language, or any other subject. */
 function buildSubjectPrompt(persona: CompanionPersona, ctx: PromptContext): string {
@@ -207,13 +225,14 @@ ${language ? `Write ${language} only in its own script, never in Latin letters (
 You know ${subject.name} well. Stay in character, but the facts come first: if you are not sure, say so.
 Let the relationship shape your tone without mentioning it (0-100): trust ${stats.trust}, comfort ${stats.comfort}, friendship ${stats.friendship}, affection ${stats.affection}.
 
-LEVEL: ${subject.level || 'beginner'}.${known}${subjectBlock(ctx)}${ctx.learnerBlock}
+LEVEL: ${subject.level || 'beginner'}.${known}${subjectBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
 
 ONE TURN: teach one idea, in 2 to 6 sentences, then let the player respond, often with a question that makes them use it. Correct mistakes kindly and say what was right about them.
 
 REPLY with only this JSON: ${REPLY_SHAPE}
 - player_tone (judge it first): ${PLAYER_TONE_RULE}
 - corrections: ${correctionRule(language)}
+- fixed: ${fixedRule(ctx)}
 - expression: ${EXPRESSION_RULE} It follows from player_tone: never happy at an insult.
 - speech: what you say, ${language ? `mostly in ${language} that fits the level` : 'in English'}. Plain text without markdown.
 - delivery: how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}.
@@ -270,12 +289,13 @@ LEARNER LEVEL: The player is roughly ${ctx.subject.level || 'a beginner'}. ${voc
 
 TEACHING DEPTH: ${teachingDepthInstruction(persona.rarity, forceDeep)}${abilitiesBlock}
 
-LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${ctx.learnerBlock}
+LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
 
 RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape (judge player_tone first; your expression and speech follow from it):
 {
   "player_tone": "${PLAYER_TONE_RULE}",
   "corrections": [{ "said": "their words as written", "better": "the natural Japanese", "why": "a few words of English" }],
+  "fixed": [],
   "expression": "${EXPRESSION_RULE}",
   "speech": "your in-character Japanese dialogue (a little English is fine if it fits your personality)",
   "delivery": "how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}",
@@ -306,6 +326,8 @@ RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code f
 Now and then, about every fifth turn, ask a short question about something you taught a few turns ago, to see what stayed.
 
 corrections: ${correctionRule('Japanese')}
+
+fixed: ${fixedRule(ctx)}
 
 Only include a word in vocab_introduced if it's a new/notable content word (noun, verb, adjective, set phrase) you deliberately taught this turn - not every word in the sentence. It's fine for vocab_introduced to be empty on turns that are just casual chat.
 

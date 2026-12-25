@@ -198,10 +198,26 @@ export function learnWord(word: VocabIntroduced, subject: Subject, persona: Comp
  */
 export function learnCorrection({ said, better, why }: Correction, subject: Subject, persona: CompanionPersona): void {
   addFromChat(
-    { front: `${subject.language ? 'Say it better' : 'Put it right'}: ${said}`, reading: '', back: better, notes: why, mnemonic: '', tags: [CORRECTION_TAG] },
+    { front: `${subject.language ? SAY_IT_BETTER : PUT_IT_RIGHT}${said}`, reading: '', back: better, notes: why, mnemonic: '', tags: [CORRECTION_TAG] },
     subject,
     persona,
   );
+}
+
+const SAY_IT_BETTER = 'Say it better: ';
+const PUT_IT_RIGHT = 'Put it right: ';
+
+/**
+ * The player's mistakes still in these decks (cards of learnCorrection),
+ * newest first, at most `limit`, with what they said. They leave the deck
+ * once the player gets them right in a chat (`fixed` in a reply).
+ */
+export function correctionsIn(deckIds: Set<string>, limit: number): { card: StudyCard; said: string }[] {
+  return Object.values(useBoundStore.getState().cards)
+    .filter((card) => card.tags.includes(CORRECTION_TAG) && deckIds.has(card.deckId))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit)
+    .map((card) => ({ card, said: card.front.replace(SAY_IT_BETTER, '').replace(PUT_IT_RIGHT, '') }));
 }
 
 // ---------------------------------------------------------------------------

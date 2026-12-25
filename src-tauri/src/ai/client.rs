@@ -7,12 +7,13 @@ use serde_json::{json, Map, Value};
 // "just follow the format instruction," so this constrains sampling itself
 // rather than hoping the prompt is obeyed.
 const REPLY_GRAMMAR: &str = r#"
-root ::= "{" ws "\"player_tone\":" ws player-tone "," ws "\"corrections\":" ws corrections "," ws "\"expression\":" ws expression "," ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta "," ws "\"player_state\":" ws player-state "," ws "\"answer_check\":" ws answer-check ws "}"
+root ::= "{" ws "\"player_tone\":" ws player-tone "," ws "\"corrections\":" ws corrections "," ws "\"fixed\":" ws fixed "," ws "\"expression\":" ws expression "," ws "\"speech\":" ws string "," ws "\"delivery\":" ws english-string "," ws "\"translation\":" ws english-string "," ws "\"vocab_introduced\":" ws vocab-array "," ws "\"relationship_delta\":" ws relationship-delta "," ws "\"player_state\":" ws player-state "," ws "\"answer_check\":" ws answer-check ws "}"
 relationship-delta ::= "{" ws "\"affection\":" ws integer "," ws "\"trust\":" ws integer "," ws "\"respect\":" ws integer "," ws "\"comfort\":" ws integer "," ws "\"friendship\":" ws integer "," ws "\"study_compatibility\":" ws integer "," ws "\"shared_memories\":" ws integer ws "}"
 player-tone ::= "\"kind\"" | "\"neutral\"" | "\"playful\"" | "\"rude\"" | "\"hostile\"" | "\"lewd\"" | "\"apologetic\""
 player-state ::= "\"unclear\"" | "\"engaged\"" | "\"pleased\"" | "\"confused\"" | "\"frustrated\"" | "\"bored\""
 answer-check ::= "\"none\"" | "\"correct\"" | "\"partly\"" | "\"wrong\""
 corrections ::= "[" ws "]" | "[" ws correction (ws "," ws correction)? ws "]"
+fixed ::= "[" ws "]" | "[" ws integer (ws "," ws integer)* ws "]"
 correction ::= "{" ws "\"said\":" ws string "," ws "\"better\":" ws string "," ws "\"why\":" ws english-string ws "}"
 expression ::= "\"neutral\"" | "\"happy\"" | "\"sad\"" | "\"surprised\"" | "\"thinking\"" | "\"embarrassed\"" | "\"annoyed\""
 vocab-array ::= "[" ws "]" | "[" ws vocab-item (ws "," ws vocab-item)* ws "]"
@@ -127,6 +128,8 @@ fn reply_schema() -> Value {
     object_schema(vec![
         ("player_tone", json!({ "type": "string", "enum": PLAYER_TONES })),
         ("corrections", json!({ "type": "array", "items": correction, "maxItems": 2 })),
+        // Which of the mistakes being practised (numbered in the prompt) the player's last message got right.
+        ("fixed", json!({ "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 99 } })),
         ("expression", json!({ "type": "string", "enum": EXPRESSIONS })),
         ("speech", text()),
         ("delivery", english_schema()),

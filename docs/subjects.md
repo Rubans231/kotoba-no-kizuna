@@ -66,6 +66,11 @@ in the subject's deck, tagged `correction`, so you practise it later:
 
 At most two per message, the ones that matter most. Nothing for messages without mistakes.
 
+Once you get one right on your own, in a sentence of yours where the old mistake would have
+been, its card leaves the deck, and a green box under your message says so. Repeating her
+correction right after she made it doesn't count. She's told of your newest 8 mistakes still in
+the deck.
+
 ## Internet
 
 Off by default. **Settings → Network** allows web search, web pages and YouTube.

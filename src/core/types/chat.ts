@@ -50,6 +50,8 @@ export interface ChatMessage {
     attachments?: Attachment[];
     /** What was wrong in it, put right by the companion who answered (player messages only). */
     corrections?: Correction[];
+    /** Earlier mistakes this message got right: the right forms, whose cards left the deck (player messages only). */
+    mastered?: string[];
   };
   createdAt: string;
 }

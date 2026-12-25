@@ -2,8 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** What the model answers to the next chat turn. */
 let answer = '';
+/** The system prompt of the last chat turn. */
+let prompt = '';
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn((command: string) => Promise.resolve(command === 'send_chat_message' ? answer : null)),
+  invoke: vi.fn((command: string, args?: { systemPrompt?: string }) => {
+    if (command !== 'send_chat_message') return Promise.resolve(null);
+    prompt = args?.systemPrompt ?? '';
+    return Promise.resolve(answer);
+  }),
 }));
 vi.mock('./subjectDb', async (original) => ({ ...(await original<object>()), upsertMessage: vi.fn(async () => {}) }));
 // Cards, bond and progress are saved in the background: to nowhere here.
@@ -32,10 +38,11 @@ function setUp(language: string): string {
   return `${subject.id}:${INSTANCE}`;
 }
 
-const reply = (corrections: unknown) =>
+const reply = (corrections: unknown, fixed: unknown = []) =>
   JSON.stringify({
     player_tone: 'neutral',
     corrections,
+    fixed,
     expression: 'neutral',
     speech: 'Almost!',
     delivery: 'warm',
@@ -96,5 +103,50 @@ describe('putting the player right', () => {
     await say(chat, '私は学生です');
     expect(useBoundStore.getState().conversations[chat][0].details.corrections).toBeUndefined();
     expect(cards()).toEqual([]);
+  });
+});
+
+describe('getting a practised mistake right', () => {
+  /** Makes a correction card, as a first chat in which she put them right. */
+  async function mistakeInDeck(chat: string) {
+    answer = reply([{ said: '私は学生がです', better: '私は学生です', why: 'No が before です.' }]);
+    await say(chat, '私は学生がです');
+    expect(cards()).toHaveLength(1);
+  }
+
+  it('she is told of it, by number', async () => {
+    const chat = setUp('ja');
+    await mistakeInDeck(chat);
+    answer = reply([]);
+    await say(chat, 'こんにちは');
+    expect(prompt).toContain('MISTAKES THEY ARE PRACTISING');
+    expect(prompt).toContain('1. they said "私は学生がです"; right: "私は学生です"');
+  });
+
+  it('takes its card out of the deck, and says so under their message', async () => {
+    const chat = setUp('ja');
+    await mistakeInDeck(chat);
+    answer = reply([], [1]);
+    await say(chat, '兄は先生です');
+    expect(cards()).toEqual([]);
+    const mine = useBoundStore.getState().conversations[chat].at(-2)!;
+    expect(mine.details.mastered).toEqual(['私は学生です']);
+  });
+
+  it('ignores numbers that name nothing', async () => {
+    const chat = setUp('ja');
+    await mistakeInDeck(chat);
+    answer = reply([], [5, 0, -1]);
+    await say(chat, '兄は先生です');
+    expect(cards()).toHaveLength(1);
+    expect(useBoundStore.getState().conversations[chat].at(-2)!.details.mastered).toBeUndefined();
+  });
+
+  it('without mistakes being practised, she is told none', async () => {
+    const chat = setUp('ja');
+    answer = reply([]);
+    await say(chat, 'こんにちは');
+    expect(prompt).not.toContain('MISTAKES THEY ARE PRACTISING');
+    expect(prompt).toContain('fixed: always []');
   });
 });
