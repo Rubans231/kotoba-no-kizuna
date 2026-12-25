@@ -1,6 +1,7 @@
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionInstance } from '../core/types/database';
 import { upsertCompanion } from './db';
+import { requestGeneration } from './generation/queue';
 
 /**
  * The player's favourite companion: one at most (`isFavorite`, saved with
@@ -31,6 +32,8 @@ export function setFavourite(instanceId: string | null): void {
   if (changed.length === 0) return;
   setCompanions(next);
   for (const c of changed) void upsertCompanion(c);
+  // Her lines, voice and poses: now, not at the queue's next look in five minutes.
+  requestGeneration();
 }
 
 /** The heart: makes her the favourite, or, if she is, nobody. */
