@@ -3,7 +3,7 @@ import type { CatalogModel, FoundModel } from '../core/types/models';
 import type { EngineStatus } from '../core/types/engine';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => null) }));
-const { lighterModel, placementNotice } = await import('./vram');
+const { lighterModel, placementNotice, PlacementWatch, shortName } = await import('./vram');
 
 const GB = 1024;
 const found = (name: string, gb: number): FoundModel => ({ path: `/models/${name}`, name, engine: 'llm', sizeMb: gb * GB });
@@ -37,5 +37,55 @@ describe('what the player is told', () => {
   it('on the processor: much slower; on the card: nothing', () => {
     expect(placementNotice(status('cpu'))?.text).toContain('much slower');
     expect(placementNotice(status('card'))).toBeNull();
+  });
+});
+
+describe('telling the player once, not with every chat', () => {
+  const status = (placement: EngineStatus['placement'], state: EngineStatus['state'] = 'running'): EngineStatus => ({ engine: 'llm', state, busy: false, problem: null, placement, gpuLayers: 30, layers: 48, memoryMb: 17000 });
+  const setup = () => {
+    const stored = new Map<string, string>();
+    const storage = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) };
+    const timers: (() => void)[] = [];
+    const later = (run: () => void) => (timers.push(run), 0 as unknown as ReturnType<typeof setTimeout>);
+    let day = '2026-12-25';
+    return { storage, timers, later, setDay: (d: string) => (day = d), today: () => day };
+  };
+
+  it('warns about a model once a day, however often it restarts split', () => {
+    const s = setup();
+    const watch = new PlacementWatch(s.storage, s.today, s.later);
+    const says = [status('partial'), status('partial', 'starting'), status('partial'), status('partial')].map((st) => watch.seen('big.gguf', st, () => {}));
+    expect(says).toEqual(['warn', null, null, null]);
+    // Remembered across a restart of the app.
+    expect(new PlacementWatch(s.storage, s.today, s.later).seen('big.gguf', status('partial'), () => {})).toBeNull();
+    s.setDay('2026-12-26');
+    expect(watch.seen('big.gguf', status('partial'), () => {})).toBe('warn');
+  });
+
+  it('says "back on the card" only once it has stayed there, and not again for a flip that day', () => {
+    const s = setup();
+    const watch = new PlacementWatch(s.storage, s.today, s.later);
+    let back = 0;
+    watch.seen('big.gguf', status('partial'), () => back++);
+    watch.seen('big.gguf', status('card'), () => back++);
+    // A restart split again before the minute is up: nothing.
+    watch.seen('big.gguf', status('partial'), () => back++);
+    expect(back).toBe(0);
+    watch.seen('big.gguf', status('card'), () => back++);
+    s.timers.at(-1)!();
+    expect(back).toBe(1);
+    expect(watch.seen('big.gguf', status('partial'), () => back++)).toBeNull();
+  });
+
+  it('another model is news again', () => {
+    const s = setup();
+    const watch = new PlacementWatch(s.storage, s.today, s.later);
+    expect(watch.seen('big.gguf', status('partial'), () => {})).toBe('warn');
+    expect(watch.seen('other.gguf', status('cpu'), () => {})).toBe('warn');
+  });
+
+  it('keeps a button short', () => {
+    expect(shortName('Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q8_K_P.gguf')).toBe('Gemma-4-E4B-Uncensored-Ha…');
+    expect(shortName('gemma-4-12b.gguf')).toBe('gemma-4-12b');
   });
 });

@@ -52,6 +52,7 @@
 
 .toast {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
@@ -78,9 +79,20 @@
 }
 
 .toast__text {
-  flex: 1;
+  /* The whole row beside the icon and the close button: never squeezed by the action. */
+  flex: 1 1 calc(100% - 70px);
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+/* The action on a row of its own, under the text, where a long name fits. */
+.toast > .btn {
+  order: 10;
+  max-width: calc(100% - 28px);
+  margin-left: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .toast__text strong {

@@ -5,6 +5,7 @@ import type { CatalogModel, FoundModel } from '../core/types/models';
 import { chooseModel, downloadModel, formatBytes } from './models';
 import { stopEngine } from './engines';
 import { notify } from './notify';
+import { today } from './today';
 
 /**
  * The graphics card's memory, watched for the player (src-tauri/src/engines/):
@@ -68,26 +69,79 @@ async function switchTo(lighter: Lighter): Promise<void> {
   }
   if (!path) return;
   chooseModel('llm', path);
-  // Another model: if it doesn't fit either, that is news again.
-  warned = false;
-  // Started again with it on the next message.
+  // Started again with it on the next message; if it doesn't fit either, that is news (another model).
   stopEngine('llm');
   notify({ id: 'vram', kind: 'done', title: `Now using ${lighter.name}`, text: 'It fits on your graphics card: full speed.' });
 }
 
-let warned = false;
+/** How long it has to stay on the card before "back on the card" is worth saying. */
+const SETTLED_MS = 60_000;
+
+/**
+ * When to tell the player, so that they are told once, not with every chat:
+ * a model that doesn't fit is news once a day (remembered across restarts,
+ * in `storage`), and "back on the card" only once it has stayed there for a
+ * minute, so a model going briefly on the card while it restarts says
+ * nothing. Another model is news again. Pure but for `storage` and `now`.
+ */
+export class PlacementWatch {
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
+  private readonly today: () => string;
+  private readonly later: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
+
+  constructor(storage: Pick<Storage, 'getItem' | 'setItem'>, today: () => string, later: (run: () => void, ms: number) => ReturnType<typeof setTimeout> = setTimeout) {
+    this.storage = storage;
+    this.today = today;
+    this.later = later;
+  }
+
+  private key(model: string) {
+    return `kotoba:vram:${model}`;
+  }
+
+  /** What to say now about `model`, given its status: warn, or (after a while, via `onSettled`) back on the card. */
+  seen(model: string, status: EngineStatus, onSettled: () => void): 'warn' | null {
+    const told = this.storage.getItem(this.key(model));
+    if (placementNotice(status)) {
+      clearTimeout(this.settleTimer);
+      if (told === this.today() || told === `back:${this.today()}`) return null;
+      this.storage.setItem(this.key(model), this.today());
+      return 'warn';
+    }
+    if (status.state === 'running' && status.placement === 'card' && told === this.today()) {
+      clearTimeout(this.settleTimer);
+      this.settleTimer = this.later(() => {
+        // Said once: a later flip today stays quiet too.
+        this.storage.setItem(this.key(model), `back:${this.today()}`);
+        onSettled();
+      }, SETTLED_MS);
+    }
+    if (status.state !== 'running') clearTimeout(this.settleTimer);
+    return null;
+  }
+}
+
+/** The model the status is about: the chosen file, else its size and layers. */
+function modelOf(status: EngineStatus): string {
+  return useBoundStore.getState().settings.engines.models.llm ?? `${status.layers ?? '?'}x${status.memoryMb ?? '?'}`;
+}
+
+/** A button's label: a model's name without its file ending, cut if long. */
+export function shortName(name: string, max = 26): string {
+  const plain = name.replace(/\.gguf$/i, '');
+  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
+}
+
+let watch: PlacementWatch | null = null;
 
 async function onStatus(status: EngineStatus): Promise<void> {
+  watch ??= new PlacementWatch(localStorage, today);
   const notice = placementNotice(status);
-  if (!notice) {
-    if (warned && status.state === 'running' && status.placement === 'card') {
-      warned = false;
-      notify({ id: 'vram', kind: 'done', title: 'The language model is back on the graphics card', text: 'Replies are at full speed again.' });
-    }
-    return;
-  }
-  if (warned) return;
-  warned = true;
+  const said = watch.seen(modelOf(status), status, () =>
+    notify({ id: 'vram', kind: 'done', title: 'The language model is back on the graphics card', text: 'Replies are at full speed again.' }),
+  );
+  if (said !== 'warn' || !notice) return;
   const card = await graphicsMemory();
   const { foundModels, catalog } = useBoundStore.getState();
   const currentMb = Math.max(0, (status.memoryMb ?? 0) - 1200);
@@ -97,7 +151,7 @@ async function onStatus(status: EngineStatus): Promise<void> {
     kind: 'message',
     title: notice.title,
     text: lighter ? `${notice.text} ${lighter.name} (${formatBytes(lighter.sizeMb * 1_048_576)}) would fit.` : notice.text,
-    ...(lighter && { action: { label: lighter.path ? `Use ${lighter.name}` : `Download ${lighter.name}`, run: () => void switchTo(lighter) } }),
+    ...(lighter && { action: { label: lighter.path ? `Use ${shortName(lighter.name)}` : `Download ${shortName(lighter.name)}`, run: () => void switchTo(lighter) } }),
   });
 }
 
