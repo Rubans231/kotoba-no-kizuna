@@ -93,6 +93,13 @@ NO_STRIP=true pnpm tauri build --config src-tauri/tauri.complete.conf.json
   for Arch's libraries and fails otherwise.
 - The files are in `src-tauri/target/release/bundle/`: `deb/`, `rpm/`, `appimage/`.
 - Install and try yours: `./src-tauri/target/release/bundle/appimage/*.AppImage`.
+- Or all of it in one command, which also works around linuxdeploy's crash
+  `boost::filesystem::status: Permission denied: "/usr/bin/..."` (a file in a folder of
+  PATH that you may not look at):
+
+  ```bash
+  scripts/bundle-linux.sh --install   # builds the AppImage, backs up your progress, installs it
+  ```
 
 **Don't publish these.** CachyOS has a very new glibc, and a Linux build only runs on
 systems with the same glibc or newer, so an AppImage from your machine won't start on
