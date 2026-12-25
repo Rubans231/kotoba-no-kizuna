@@ -99,6 +99,124 @@ systems with the same glibc or newer, so an AppImage from your machine won't sta
 Ubuntu 24.04. The GitHub build uses Ubuntu 24.04, which is what the download table
 promises.
 
+### Your own complete build, with the models you already have
+
+The complete edition carries llama-server, the voice engine and uv inside, and starts and
+stops them (and ComfyUI) itself. These steps build it, install it, and put the models you
+already have where it looks, so nothing is downloaded twice.
+
+Two things to know first:
+
+- **`pnpm tauri dev` and the installed app share everything**: the database
+  (`~/.config/com.rubans231.kotobanokizuna/kotoba.db`) and the data folder
+  (`~/.local/share/com.rubans231.kotobanokizuna`, called `$D` below). Models you set up for
+  one are there for the other. Never run both at once.
+- **The installed app doesn't read `src-tauri/.env`**, only
+  `~/.config/com.rubans231.kotobanokizuna/.env`.
+
+**1. Back up your progress**, with the app closed:
+
+```bash
+cp ~/.config/com.rubans231.kotobanokizuna/kotoba.db ~/kotoba-backup-$(date +%F).db
+```
+
+**2. Check and build** (from the repository, on the branch you want to build):
+
+```bash
+pnpm install
+pnpm lint && pnpm test && pnpm build
+(cd src-tauri && cargo test)
+python3 -I scripts/fetch-engines.py            # llama.cpp, speech.cpp, uv: once, pinned and checked
+NO_STRIP=true pnpm tauri build --config src-tauri/tauri.complete.conf.json
+```
+
+**3. Install it** (on Arch/CachyOS, use the AppImage):
+
+```bash
+mkdir -p ~/Applications
+cp src-tauri/target/release/bundle/appimage/*.AppImage ~/Applications/kotoba-no-kizuna.AppImage
+chmod +x ~/Applications/kotoba-no-kizuna.AppImage
+```
+
+With an NVIDIA card, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1 ~/Applications/kotoba-no-kizuna.AppImage`
+(see [Run it](#3-run-it)). Don't start it yet.
+
+**4. Find your models:**
+
+```bash
+D=~/.local/share/com.rubans231.kotobanokizuna
+find ~ \( -name '*.gguf' -o -name '*.safetensors' \) -size +50M -not -path '*/node_modules/*' 2>/dev/null
+ls "$D/models" 2>/dev/null
+```
+
+Models fetched with `llama-server -hf` are in `~/.cache/llama.cpp/`.
+
+**5. Put them where the app looks.** `cp -al` makes hard links: the file is in both places
+at once, takes no extra space and is instant, so the old place keeps working. Use `mv`
+instead to take it out of the old place. Both only work within one disk; across disks, use
+`cp`.
+
+| What | Where (in `$D`) | Name |
+|---|---|---|
+| Language model | `models/llm/` | anything; its `mmproj*.gguf` goes in the same folder |
+| Voice (TTS) | `models/voice/` | must contain `TTS` |
+| Speech recognition | `models/hearing/` | must contain `ASR`, `transcribe`, `parakeet`, `reazonspeech` or `whisper` |
+| SAM2 (sprite cutout) | `models/sam2/` | the files of `scripts/download-sam2.sh` |
+
+```bash
+mkdir -p "$D/models/llm" "$D/models/voice" "$D/models/hearing" "$D/models/sam2"
+cp -al /path/to/gemma-4-E4B-it-Q4_0.gguf /path/to/mmproj-gemma-4-E4B-it-f16.gguf "$D/models/llm/"
+```
+
+Skip what `ls "$D/models"` already showed.
+
+**6. ComfyUI: choose one.**
+
+*A. Let the app install its own* (like any user of the complete edition; recommended).
+It goes into `$D/engines/ComfyUI` with its own Python, at the versions in
+`src-tauri/comfyui/tested-versions.json`. It takes each model it needs from
+`~/comfy/ComfyUI/models` if it is there at the right size, as a hard link (no extra space,
+and `~/comfy/ComfyUI` keeps working), along with the companions' trained LoRAs. So it only
+downloads ComfyUI and PyTorch, a few GB, instead of about 15 GB.
+
+You start it in step 8: **Settings > Models > Character art > Install character art** (20
+to 60 minutes; the log shows in the card). LoRA training keeps using `~/comfy/.venv` and
+`~/comfy/sd-scripts`, and reads the base models from the app's ComfyUI.
+
+*B. Keep using `~/comfy/ComfyUI`.* The app uses it when it hasn't installed its own. It
+has to be told which Python runs it: the app looks for a `.venv` next to that folder
+first, and `~/comfy/.venv` is the training environment, which can't run ComfyUI. With
+comfy-cli, ComfyUI runs on the Python comfy-cli is installed in:
+
+```bash
+PY=$(head -1 "$(command -v comfy)" | sed 's/^#!//')
+"$PY" -c 'import torch, comfy_cli; print(torch.__version__)'   # must work, and not be ~/comfy/.venv
+mkdir -p ~/.config/com.rubans231.kotobanokizuna
+echo "COMFYUI_PYTHON=$PY" >> ~/.config/com.rubans231.kotobanokizuna/.env
+```
+
+**7. Settings file.** `~/.config/com.rubans231.kotobanokizuna/.env` needs nothing else. If
+you copied lines from `src-tauri/.env`, remove `COMFYUI_OUTPUT_DIR` and
+`COMFYUI_LORAS_DIR` for choice A: they would point to `~/comfy`.
+
+**8. First start.** Start the AppImage (step 3).
+
+- In the setup dialog, choose **Skip, I have my own**.
+- **Settings > Models**: press **Look again**, then choose the language, voice and speech
+  recognition models.
+- **Settings > Engines**: leave on, so the app starts and stops them.
+- Choice A only: **Settings > Models > Character art > Install character art**.
+
+**9. Check each part.**
+
+- **Chat**: write to a companion. The first reply waits for the model to load.
+- **Voice**: press Listen on a reply.
+- **Character art**: generate something in the Studio.
+
+If something doesn't start, its log is in `$D/logs/` (`llama-server.log`, `comfyui.log`,
+`voice.log`, `hearing.log`). For ComfyUI, also run `python setup_comfyui.py --check` from
+`src-tauri/comfyui/` while it runs.
+
 ## 5. Publish a release (all three systems, built by GitHub)
 
 For each release:
