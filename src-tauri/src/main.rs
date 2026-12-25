@@ -248,23 +248,48 @@ async fn speak_lines(app: tauri::AppHandle, lines: Vec<ai::voice::Line>, volume:
     played.and(made)
 }
 
+/// A voice the app made ahead, read from its file. Only files in the app's
+/// generated_images: the path comes from the frontend.
+fn own_voice_file(app: &tauri::AppHandle, path: &str) -> Result<Vec<u8>, String> {
+    let root = data_dir(app)?.join("generated_images").canonicalize().map_err(|e| e.to_string())?;
+    let file = std::path::Path::new(path).canonicalize().map_err(|e| format!("There is no voice at {path}: {e}"))?;
+    if !file.starts_with(&root) {
+        return Err("Only the app's own voices can be played.".into());
+    }
+    std::fs::read(&file).map_err(|e| e.to_string())
+}
+
 /// Plays a voice made ahead (a story's line, from render_speech_file), with
 /// `voice-level` events for the lips. Only files in the app's generated_images.
 #[tauri::command]
 async fn play_voice_file(app: tauri::AppHandle, path: String, volume: f32, speed: Option<f32>) -> Result<(), String> {
     let speed = speed.unwrap_or(1.0).clamp(0.5, 2.0);
-    let root = data_dir(&app)?.join("generated_images").canonicalize().map_err(|e| e.to_string())?;
-    let file = std::path::Path::new(&path).canonicalize().map_err(|e| format!("There is no voice at {path}: {e}"))?;
-    if !file.starts_with(&root) {
-        return Err("Only the app's own voices can be played.".into());
-    }
-    let sound = std::fs::read(&file).map_err(|e| e.to_string())?;
+    let sound = own_voice_file(&app, &path)?;
     let stops = audio::stop_count();
     // One part, played as a text's parts are: trimmed, at the player's speed.
     let (part, arriving) = std::sync::mpsc::channel();
     let _ = part.send(sound);
     drop(part);
     run_blocking(move || audio::play_voice_parts(arriving, volume, speed, stops, &|level| drop(app.emit("voice-level", level)))).await
+}
+
+/// Plays her "mhm", "うん" or "I see" while the player talks or has just
+/// finished (src/lib/voice/murmurs.ts): like play_voice_file, but talking over
+/// it doesn't count as interrupting her. Stopped by her next line.
+#[tauri::command]
+async fn play_murmur(app: tauri::AppHandle, path: String, volume: f32, speed: Option<f32>) -> Result<(), String> {
+    let speed = speed.unwrap_or(1.0).clamp(0.5, 2.0);
+    let sound = own_voice_file(&app, &path)?;
+    let stops = audio::stop_count();
+    let murmur = audio::Murmur::start();
+    let (part, arriving) = std::sync::mpsc::channel();
+    let _ = part.send(sound);
+    drop(part);
+    run_blocking(move || {
+        let _murmur = murmur;
+        audio::play_voice_parts(arriving, volume, speed, stops, &|level| drop(app.emit("voice-level", level)))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -283,9 +308,18 @@ async fn play_chime() -> Result<(), String> {
 enum HearingEvent {
     Level { level: f32 },
     Speaking,
+    /// A pause between phrases, after `spokenMs` of speech (microphone::Event::Pause).
+    Pause {
+        #[serde(rename = "spokenMs")]
+        spoken_ms: u32,
+    },
     /// The player talked over the companion, who was stopped.
     Interrupted,
-    Transcribing,
+    /// What was said is being written down: `spokenMs` long.
+    Transcribing {
+        #[serde(rename = "spokenMs")]
+        spoken_ms: u32,
+    },
     Heard { text: String },
     Nothing,
     Error { message: String },
@@ -312,6 +346,7 @@ async fn start_listening(
     let on_event = move |event: microphone::Event| match event {
         microphone::Event::Level(level) => emit(HearingEvent::Level { level }),
         microphone::Event::Speaking => emit(HearingEvent::Speaking),
+        microphone::Event::Pause(spoken_ms) => emit(HearingEvent::Pause { spoken_ms }),
         microphone::Event::Interrupt => {
             // Here rather than in the frontend, so that she stops at once.
             audio::stop_voice();
@@ -320,7 +355,8 @@ async fn start_listening(
         microphone::Event::Nothing => emit(HearingEvent::Nothing),
         microphone::Event::Ended(problem) => emit(HearingEvent::Ended { problem }),
         microphone::Event::Utterance(samples) => {
-            emit(HearingEvent::Transcribing);
+            let spoken_ms = (samples.len() as u64 * 1000 / microphone::RATE as u64) as u32;
+            emit(HearingEvent::Transcribing { spoken_ms });
             let (emit, language, lesson) = (emit.clone(), language.clone(), lesson_language.clone());
             tauri::async_runtime::spawn(async move {
                 let languages = ai::hearing::Languages { spoken: &language, lesson: &lesson };
@@ -1153,6 +1189,7 @@ fn main() {
             prepare_speech,
             play_speech,
             stop_speech,
+            play_murmur,
             play_sfx,
             speak_lines,
             play_voice_file,

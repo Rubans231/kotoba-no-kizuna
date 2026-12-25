@@ -32,6 +32,9 @@ pub enum Event {
     Level(f32),
     /// The player began to speak (conversation only).
     Speaking,
+    /// The player paused between phrases, too briefly to have finished, after
+    /// this much speech: a moment for a listener's "mhm" (conversation only).
+    Pause(u32),
     /// The player speaks while the companion does (headphones only): she should stop.
     Interrupt,
     /// What was said, at `RATE`, mono.
@@ -52,6 +55,10 @@ const PRE_ROLL_MS: u32 = 300;
 const START_FRAMES: u32 = 3;
 /// A pause this long ends an utterance.
 const END_PAUSE_MS: u32 = 800;
+/// A pause this long, in the middle of an utterance, is between two phrases. A
+/// multiple of FRAME_MS, and well under END_PAUSE_MS, so that a "mhm" in it
+/// comes before the player goes on or has finished.
+const PHRASE_PAUSE_MS: u32 = 360;
 /// Less speech than this was a noise.
 const MIN_SPEECH_MS: u32 = 250;
 const MAX_UTTERANCE_MS: u32 = 30_000;
@@ -89,6 +96,8 @@ impl Interrupter {
 #[derive(Debug, PartialEq)]
 pub enum Cut {
     Started,
+    /// A pause between phrases, after this much speech (PHRASE_PAUSE_MS).
+    Paused(u32),
     Utterance(Vec<f32>),
     /// Started, but turned out to be a noise.
     Dropped,
@@ -171,6 +180,10 @@ impl Segmenter {
             self.quiet_ms += FRAME_MS;
         }
         let too_long = speech.len() >= ms_to_samples(MAX_UTTERANCE_MS);
+        // Once per pause, as it reaches the length; a noise isn't speech to react to.
+        if self.quiet_ms == PHRASE_PAUSE_MS && self.voiced_ms >= MIN_SPEECH_MS && !too_long {
+            return Some(Cut::Paused(self.voiced_ms));
+        }
         if self.quiet_ms < END_PAUSE_MS && !too_long {
             return None;
         }
@@ -351,11 +364,14 @@ fn listen(mode: Mode, headphones: bool, stop: &AtomicBool, finish: &AtomicBool, 
             Mode::Conversation => {
                 match segmenter.push(&frame) {
                     Some(Cut::Started) => on_event(Event::Speaking),
+                    Some(Cut::Paused(voiced_ms)) => on_event(Event::Pause(voiced_ms)),
                     Some(Cut::Utterance(speech)) => on_event(Event::Utterance(speech)),
                     Some(Cut::Dropped) => on_event(Event::Nothing),
                     None => {}
                 }
-                if interrupter.update(segmenter.voiced_ms(), crate::audio::voice_heard_within(0)) {
+                // Her "mhm" while they talk is her listening, not talking: it never counts as talked over.
+                let talking = crate::audio::voice_heard_within(0) && !crate::audio::murmuring();
+                if interrupter.update(segmenter.voiced_ms(), talking) {
                     on_event(Event::Interrupt);
                 }
             }
@@ -403,6 +419,28 @@ mod tests {
         // The speech, the pre-roll before it, and a short tail.
         assert!((1400..=1900).contains(&lengths[0]), "{lengths:?}");
         assert!((800..=1300).contains(&lengths[1]), "{lengths:?}");
+    }
+
+    #[test]
+    fn tells_of_a_pause_between_phrases_once_and_still_ends_the_utterance() {
+        let mut segmenter = Segmenter::default();
+        // Speech, a pause between phrases, more speech, then the end.
+        let audio = [noise(1000, 0.002), tone(1500, 0.2), noise(450, 0.002), tone(900, 0.2), noise(1000, 0.002)].concat();
+        let cuts = run(&mut segmenter, &audio);
+        let pauses: Vec<u32> = cuts.iter().filter_map(|c| if let Cut::Paused(ms) = c { Some(*ms) } else { None }).collect();
+        // One after each phrase: the second comes before the end.
+        assert_eq!(pauses.len(), 2, "{cuts:?}");
+        assert!((1400..=1600).contains(&pauses[0]), "{pauses:?}");
+        assert!(pauses[1] > pauses[0]);
+        assert_eq!(cuts.iter().filter(|c| matches!(c, Cut::Utterance(_))).count(), 1, "a short pause doesn't end it");
+        assert!(matches!(cuts.last(), Some(Cut::Utterance(_))));
+    }
+
+    #[test]
+    fn no_pause_for_a_noise() {
+        let mut segmenter = Segmenter::default();
+        let cuts = run(&mut segmenter, &[noise(1000, 0.002), tone(150, 0.2), noise(1000, 0.002)].concat());
+        assert!(!cuts.iter().any(|c| matches!(c, Cut::Paused(_))), "{cuts:?}");
     }
 
     #[test]

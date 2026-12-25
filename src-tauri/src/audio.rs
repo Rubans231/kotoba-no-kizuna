@@ -25,6 +25,32 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
+/// How many of the voices playing are a listener's "mhm" (`Murmur`).
+static MURMURS: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a voice playing now is her "mhm" while the player talks. It still
+/// counts as a voice the microphone hears (voice_heard_within), but talking
+/// over it is what it is for, so it doesn't stop her (microphone.rs).
+pub fn murmuring() -> bool {
+    MURMURS.load(Ordering::SeqCst) > 0
+}
+
+/// Held while a "mhm" plays.
+pub struct Murmur;
+
+impl Murmur {
+    pub fn start() -> Self {
+        MURMURS.fetch_add(1, Ordering::SeqCst);
+        Murmur
+    }
+}
+
+impl Drop for Murmur {
+    fn drop(&mut self) {
+        MURMURS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 struct Playing;
 
 impl Playing {
