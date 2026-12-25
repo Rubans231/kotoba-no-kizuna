@@ -68,6 +68,8 @@ async function switchTo(lighter: Lighter): Promise<void> {
   }
   if (!path) return;
   chooseModel('llm', path);
+  // Another model: if it doesn't fit either, that is news again.
+  warned = false;
   // Started again with it on the next message.
   stopEngine('llm');
   notify({ id: 'vram', kind: 'done', title: `Now using ${lighter.name}`, text: 'It fits on your graphics card: full speed.' });

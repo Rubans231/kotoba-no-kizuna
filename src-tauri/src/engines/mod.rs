@@ -135,6 +135,9 @@ struct Slot {
     gpu_layers: Option<u32>,
     /// Its model's layers, from when it was started.
     layers: Option<u32>,
+    /// Split: all of it fits once this much of the card is free while it runs.
+    /// Measured, not guessed from its layers, which would restart it every message.
+    whole_fits_at: Option<u64>,
     /// Its guess of memory, from when it was started.
     guessed_mb: Option<u64>,
     /// When it last failed to start on the card for lack of memory.
@@ -247,7 +250,7 @@ impl Manager {
         card_is_taken: impl Fn() -> bool + Send + Sync + 'static,
         on_change: impl Fn(Vec<Status>) + Send + Sync + 'static,
     ) -> Arc<Self> {
-        let slot = || Slot { child: None, on_cpu: false, gpu_layers: None, layers: None, guessed_mb: None, card_full_at: None, state: State::Stopped, leases: 0, last_used: Instant::now(), measured_mb: None };
+        let slot = || Slot { child: None, on_cpu: false, gpu_layers: None, layers: None, whole_fits_at: None, guessed_mb: None, card_full_at: None, state: State::Stopped, leases: 0, last_used: Instant::now(), measured_mb: None };
         Arc::new(Manager {
             inner: Mutex::new(Inner { slots: ALL.into_iter().map(|e| (e, slot())).collect(), config: Config::default() }),
             starting: tokio::sync::Mutex::new(()),
@@ -357,14 +360,14 @@ impl Manager {
                 // Released between attempts: who waits for room must not keep others from starting.
                 let _starting = self.starting.lock().await;
                 let health = self.health(engine).await;
-                // Split, and alone: would all of it fit on the card now? (It holds its share of the card already.)
+                // Split, and alone: has as much been freed since it started as was missing then?
                 let split_now = {
                     let inner = self.lock();
                     let slot = &inner.slots[&engine];
-                    slot.gpu_layers.zip(slot.layers).zip(slot.guessed_mb).filter(|_| slot.child.is_some() && slot.leases == 1)
+                    slot.whole_fits_at.filter(|_| slot.child.is_some() && slot.leases == 1)
                 };
                 let fits_now = match split_now {
-                    Some(((on_card, layers), needed)) => self.memory_now().await.is_some_and(|free| free + needed * on_card as u64 / layers.max(1) as u64 >= needed),
+                    Some(wanted) => self.memory_now().await.is_some_and(|free| free >= wanted),
                     None => false,
                 };
                 let (ours, alone, slow_for_no_reason) = {
@@ -415,7 +418,15 @@ impl Manager {
         if (self.card_is_taken)() {
             return if spec.cpu_args.is_some() { Room::CpuOnly } else { Room::Wait };
         }
-        let needed = self.lock().slots[&engine].measured_mb.unwrap_or(spec.memory_mb);
+        let needed = {
+            let mut inner = self.lock();
+            let slot = inner.slots.get_mut(&engine).expect("every engine has a slot");
+            // Another model than the one measured: that says nothing about this one.
+            if slot.guessed_mb.is_some_and(|guess| guess != spec.memory_mb) {
+                slot.measured_mb = None;
+            }
+            slot.measured_mb.unwrap_or(spec.memory_mb)
+        };
         loop {
             let free = self.memory_now().await;
             if free.is_some_and(|free| free >= needed) {
@@ -501,6 +512,7 @@ impl Manager {
                 slot.child = Some(child);
                 slot.on_cpu = cpu_only;
                 slot.gpu_layers = gpu_layers.filter(|_| !cpu_only);
+                slot.whole_fits_at = None;
                 slot.layers = spec.layers;
                 slot.guessed_mb = Some(spec.memory_mb);
             }
@@ -525,8 +537,15 @@ impl Manager {
             }
             tokio::time::sleep(POLL).await;
         }
+        let after = self.memory_now().await;
+        if let (false, Some(_), Some(before), Some(after)) = (cpu_only, gpu_layers, before, after) {
+            let mut inner = self.lock();
+            let slot = inner.slots.get_mut(&engine).expect("every engine has a slot");
+            let missing = slot.measured_mb.unwrap_or(spec.memory_mb).saturating_sub(before).max(RESERVE_MB);
+            slot.whole_fits_at = Some(after + missing);
+        }
         // Only all on the card says what it needs; split, it takes what was left.
-        if let (false, None, Some(before), Some(after)) = (cpu_only, gpu_layers, before, self.memory_now().await) {
+        if let (false, None, Some(before), Some(after)) = (cpu_only, gpu_layers, before, after) {
             // ComfyUI loads its models later, so never less than the guess for it.
             let used = before.saturating_sub(after) + 300;
             let measured = if engine == Engine::Comfy { used.max(spec.memory_mb) } else { used };
@@ -720,7 +739,7 @@ pub async fn acquire(engine: Engine, urgency: Urgency) -> Result<Option<Lease>, 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
     const CARD_MB: u64 = 12_000;
 
@@ -931,6 +950,82 @@ mod tests {
         assert_eq!(status.placement, Placement::Cpu);
         assert_eq!(status.gpu_layers, None);
         s.finish();
+    }
+
+    /// A manager of one language model with 40 layers, on a card whose free memory the test sets:
+    /// `idle` while it is stopped, `loaded` while it runs.
+    struct OneModel {
+        manager: Arc<Manager>,
+        size: Arc<AtomicU64>,
+        idle: Arc<AtomicU64>,
+        loaded: Arc<AtomicU64>,
+    }
+
+    fn one_model(size: u64, idle: u64, loaded: u64) -> OneModel {
+        let port = free_port();
+        let [size, idle, loaded] = [size, idle, loaded].map(|n| Arc::new(AtomicU64::new(n)));
+        let (for_spec, for_idle, for_loaded) = (size.clone(), idle.clone(), loaded.clone());
+        let log = std::env::temp_dir().join(format!("kotoba-model-{}.log", uuid::Uuid::new_v4()));
+        let manager = Manager::new(
+            move |engine| {
+                if engine != Engine::Llm {
+                    return Err("not set up".into());
+                }
+                let server = "import sys, http.server as h; h.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), h.SimpleHTTPRequestHandler).serve_forever()";
+                Ok(Spec {
+                    program: "python3".into(),
+                    args: vec!["-c".into(), server.into(), port.to_string()],
+                    cpu_args: Some(vec![]),
+                    dir: None,
+                    env: vec![],
+                    memory_mb: for_spec.load(Ordering::SeqCst),
+                    log: log.clone(),
+                    layers: Some(40),
+                })
+            },
+            move |_| format!("http://127.0.0.1:{port}/"),
+            move || {
+                let running = std::net::TcpStream::connect(("127.0.0.1", port)).is_ok();
+                Some(if running { &for_loaded } else { &for_idle }.load(Ordering::SeqCst))
+            },
+            || false,
+            |_| {},
+        );
+        manager.configure(Config { manage: true, ..Config::default() });
+        OneModel { manager, size, idle, loaded }
+    }
+
+    impl OneModel {
+        async fn used(&self) -> (u32, Placement) {
+            drop(self.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+            let pid = self.manager.lock().slots[&Engine::Llm].child.as_ref().unwrap().id();
+            (pid, self.manager.status()[0].placement)
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_split_model_that_takes_less_than_guessed_is_not_restarted_on_every_message() {
+        // 30 of 40 layers are guessed at 11250 MB and take only 8000.
+        let m = one_model(15_000, 12_000, 4000);
+        let first = m.used().await;
+        assert_eq!(first.1, Placement::Partial);
+        assert_eq!(m.used().await, first, "nothing was freed, so nothing changes");
+        // Another program gives back what was missing: now all of it fits.
+        m.idle.store(16_000, Ordering::SeqCst);
+        m.loaded.store(8000, Ordering::SeqCst);
+        assert_eq!(m.used().await.1, Placement::Card);
+        m.manager.stop_all();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_lighter_model_is_not_measured_by_the_one_before() {
+        let m = one_model(11_000, 12_000, 1000);
+        assert_eq!(m.used().await.1, Placement::Card);
+        m.manager.stop(Engine::Llm).await;
+        m.size.store(5000, Ordering::SeqCst);
+        m.idle.store(8000, Ordering::SeqCst);
+        assert_eq!(m.used().await.1, Placement::Card, "5 GB fits in 8 GB");
+        m.manager.stop_all();
     }
 
     #[test]
