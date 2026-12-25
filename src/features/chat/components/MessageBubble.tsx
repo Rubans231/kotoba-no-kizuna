@@ -1,11 +1,12 @@
 import { memo, useState } from 'react';
 import { FileText, Languages, Link2, Music, Reply, Video } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
-import type { Annotation, ChatMessage } from '../../../core/types/chat';
+import type { ChatMessage } from '../../../core/types/chat';
 import type { VocabIntroduced } from '../../../core/types/companion';
 import { useShallow } from 'zustand/react/shallow';
 import { speakMessage } from '../../../lib/voice/voices';
 import { SpeakButton } from '../../voice/SpeakButton';
+import { annotationsOf } from '../annotationIndex';
 import { MessageText } from './MessageText';
 import type { HoverTarget, ReadingAids } from './MessageText';
 import { ProposalCard } from './ProposalCard';
@@ -49,8 +50,6 @@ interface MessageBubbleProps {
   onReply: (message: ChatMessage) => void;
 }
 
-const NO_ANNOTATIONS: Annotation[] = [];
-
 /**
  * One message and its tools. Memoized: a conversation re-renders when a
  * message lands or its state changes, and the other bubbles, each with its
@@ -59,12 +58,8 @@ const NO_ANNOTATIONS: Annotation[] = [];
  */
 export const MessageBubble = memo(function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply }: MessageBubbleProps) {
   const { vocab, quote, sources, proposals, attachments } = message.details;
-  const annotations = useBoundStore(
-    useShallow((s) => {
-      const mine = s.annotations.filter((a) => a.messageId === message.id);
-      return mine.length > 0 ? mine : NO_ANNOTATIONS;
-    }),
-  );
+  // Shallow: a new passage elsewhere leaves this message's list, and this bubble, as they are.
+  const annotations = useBoundStore(useShallow((s) => annotationsOf(s.annotations, message.id)));
   const [translated, setTranslated] = useState(false);
 
   const showQuoted = () => {
