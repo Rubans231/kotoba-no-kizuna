@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { AudioLines, Headphones, Mic } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Listening } from '../../../core/types/hearing';
 import { cancelListening, finishListening, startListening } from '../../../lib/voice/hearing';
+import { micLevel } from '../../../lib/voice/levels';
 import { changeVoiceSettings, useCanHear } from '../../../lib/voice/voices';
 
 const STATUS: Record<Listening['state'], string> = {
@@ -21,7 +22,8 @@ function useListeningHere(conversationId: string): Listening | null {
 export function VoiceButtons({ conversationId, name }: { conversationId: string; name: string }) {
   const canHear = useCanHear();
   const here = useListeningHere(conversationId);
-  const level = useBoundStore((s) => s.micLevel);
+  // Only these buttons re-render with the level, about 11 times a second while listening.
+  const level = useSyncExternalStore(micLevel.subscribe, micLevel.get);
   const holding = here?.mode === 'hold';
   const talking = here?.mode === 'conversation';
 

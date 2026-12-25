@@ -5,6 +5,7 @@ import { isHeadmasterChat } from '../headmasterChats';
 import type { HearingEvent, ListenMode } from '../../core/types/hearing';
 import { sendDraft } from '../chat';
 import { notify } from '../notify';
+import { micLevel } from './levels';
 import { stopSpeaking } from './player';
 
 /** Where what is heard goes. Kept after listening ends: the last words may still be written down. */
@@ -23,6 +24,7 @@ export async function startListening(conversationId: string, mode: ListenMode): 
   // The microphone would hear it.
   stopSpeaking();
   target = { conversationId, mode };
+  micLevel.set(0);
   setListening({ conversationId, mode, state: 'listening' });
   try {
     await invoke('start_listening', { mode, language: settings.voice.inputLanguage, lessonLanguage, headphones: settings.voice.headphones });
@@ -51,7 +53,7 @@ function handle(event: HearingEvent): void {
   const holding = store.listening?.mode === 'hold';
   switch (event.kind) {
     case 'level':
-      store.setMicLevel(event.level);
+      micLevel.set(event.level);
       break;
     case 'speaking':
       store.setListeningState('hearing');
