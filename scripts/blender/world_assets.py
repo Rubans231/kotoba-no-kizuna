@@ -109,7 +109,8 @@ class Asset:
         bm.free()
         for index in used:
             mesh.materials.append(material(ROLES[index]))
-        colours = mesh.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+        # Float, so stored as it is (linear): a byte colour is taken as sRGB and would come out much darker.
+        colours = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
         zs = [v.co.z for v in mesh.vertices] or [0]
         bounds = (min(zs), max(zs))
         for poly in mesh.polygons:
