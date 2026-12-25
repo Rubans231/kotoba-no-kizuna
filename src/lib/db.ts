@@ -73,6 +73,7 @@ export async function loadSettings(): Promise<AppSettings> {
     },
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
     world: { ...DEFAULT_SETTINGS.world, ...saved.world },
+    cheers: { ...DEFAULT_SETTINGS.cheers, ...saved.cheers },
     language: { ...DEFAULT_SETTINGS.language, ...saved.language },
     video: mergeVideo(saved.video),
     ui: mergeUi(saved.ui),

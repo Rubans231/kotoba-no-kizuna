@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
 import { SubjectSuggestion } from './features/subjects/SubjectSuggestion';
 import { Notifications } from './features/notifications/Notifications';
+import { CheerPopIn } from './features/favourite/Favourite';
 import { useBoundStore } from './store/useBoundStore';
 import type { AppTab } from './store/slices/createUiSlice';
 import { HomePage } from './features/home/HomePage';
@@ -271,6 +272,7 @@ function App() {
       </div>
       {paletteOpen && <CommandPalette />}
       <Notifications />
+      <CheerPopIn />
       <GenerationBar />
       <StudioBar />
       <RoomGuard />

@@ -6,6 +6,7 @@ import { changeSettings } from '../../../lib/settings';
 import { GeneralSettings, PomodoroSettings, StudyDefaults } from './StudySettings';
 import { ChatViewOptions, NetworkOptions } from './ChatSettings';
 import { EngineOptions } from './EngineSettings';
+import { FavouriteSettings } from '../../favourite/Favourite';
 import { ModelOptions } from './ModelSettings';
 import { Toggle } from './Toggle';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -133,7 +134,12 @@ export function SettingsPanel() {
       {section === 'Chat' && <ChatViewOptions />}
       {section === 'Voices' && <VoiceOptions />}
       {section === 'Network' && <NetworkOptions />}
-      {section === 'Companions' && <CharacterArtSettings />}
+      {section === 'Companions' && (
+        <>
+          <FavouriteSettings />
+          <CharacterArtSettings />
+        </>
+      )}
       {section === 'Models' && (
         <>
           <ModelOptions />

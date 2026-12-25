@@ -10,6 +10,7 @@ import type { HomeWidget } from '../../core/types/ui';
 import { PAGES } from '../shell/pages';
 import { DRAG_TAB } from '../shell/pageIcons';
 import { WidgetGallery, DRAG_WIDGET } from './WidgetGallery';
+import { FavouriteGreeting } from '../favourite/Favourite';
 import { CompanionWidget, DecksWidget, HeatmapWidget, IncompleteWidget, TodayWidget, WelcomeWidget } from './widgets';
 import '../../panels.css';
 import './home.css';
@@ -136,6 +137,7 @@ function Overview() {
         )}
       </div>
 
+      {!editing && <FavouriteGreeting />}
       {editing && <WidgetGallery widgets={widgets} onAdd={(id) => save(addWidget(widgets, id))} />}
 
       <div ref={grid} className={`home__grid ${editing ? 'home__grid--editing' : ''} ${dragging ? 'home__grid--dragging' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => onDrop(e, null)}>

@@ -15,6 +15,7 @@ import { videoClips } from './videoClips';
 import { barVoices } from '../barScript';
 import { barStage } from '../barStage';
 import { murmurVoices } from '../voice/murmurs';
+import { favouriteCheers } from '../cheers';
 
 let started = false;
 let loaded: () => void = () => {};
@@ -43,6 +44,8 @@ export async function startGeneration(): Promise<void> {
     addProducer(expressionFrames);
     // Their days: a few lines each, so they have lived while you were away.
     addProducer(diaries);
+    // The favourite's greetings, cheers and poses: she shows up every day.
+    addProducer(favouriteCheers);
     // Her "mhm" while listening: a few words, written and voiced once per language.
     addProducer(murmurVoices);
     // Each generated companion's own talents.

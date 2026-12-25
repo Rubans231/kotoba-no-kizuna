@@ -113,6 +113,8 @@ export interface AppSettings {
   storySound: { volume: number; muted: boolean };
   /** The world of each subject: its seed, by subject ID, once the player asked for another (src/features/world/). */
   world: { seeds: Record<string, number> };
+  /** The favourite companion's greetings and cheers (src/lib/cheers.ts): at all, in reviews, and spoken. */
+  cheers: { enabled: boolean; inReviews: boolean; voice: boolean };
   /** What was chosen in the first-run setup (or from a preset since): Restore downloads it again if it's gone. */
   setupChoice: { tier: string; art: boolean; gpu: string } | null;
   /** Fix known problems (a missing model, say) by itself, downloading what is needed. Off until the player ticks it (src/lib/recover.ts). */
@@ -151,6 +153,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   moments: true,
   storySound: { volume: 0.5, muted: false },
   world: { seeds: {} },
+  cheers: { enabled: true, inReviews: true, voice: true },
   autoTalk: false,
   grudges: {},
 };

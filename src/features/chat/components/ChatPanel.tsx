@@ -17,6 +17,7 @@ import { RelationshipBars } from './RelationshipBars';
 import { useAutoTalk } from '../useAutoTalk';
 import { useParallax } from '../useParallax';
 import { murmurId } from '../../../lib/voice/murmurs';
+import { HeartButton } from '../../favourite/Favourite';
 
 // Only the scene drifts: her `translate` is her voice's nods.
 const PARALLAX_LAYERS = { scene: '.chat-stage__bg' };
@@ -98,6 +99,7 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
             >
               <Radio size={13} /> Auto
             </button>
+            <HeartButton instanceId={instanceId} size={14} />
             <CompanionChats subjectId={subject.id} instanceId={instanceId} current={id} />
             <ChatSwitches subject={subject} />
           </div>

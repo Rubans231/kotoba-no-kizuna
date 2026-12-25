@@ -1,0 +1,151 @@
+/* The heart: grey until she is the favourite. */
+.heart--on {
+  color: #f27c9b;
+}
+
+/* ---------- Her pop-in during reviews: a corner, never over the card or the buttons ---------- */
+.cheer {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  max-width: min(420px, 60vw);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  animation: cheer-in 360ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.cheer__picture {
+  position: relative;
+  z-index: 1;
+  order: 2;
+  width: 132px;
+  height: 170px;
+  margin-left: -14px;
+  object-fit: cover;
+  object-position: top;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+}
+
+.cheer__bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 28px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px 16px 4px 16px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.cheer__bubble strong {
+  color: #f27c9b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cheer--review_streak .cheer__picture,
+.cheer--review_done .cheer__picture {
+  animation: cheer-hop 700ms ease-out 200ms;
+}
+
+@keyframes cheer-in {
+  from { opacity: 0; transform: translateY(24px) scale(0.96); }
+}
+
+@keyframes cheer-hop {
+  30% { transform: translateY(-10px); }
+  60% { transform: translateY(0); }
+  80% { transform: translateY(-4px); }
+}
+
+/* ---------- The greeting on the home page ---------- */
+.greeting {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  overflow: hidden;
+  min-height: 96px;
+  margin-bottom: 16px;
+  padding: 0 16px 0 8px;
+  background: linear-gradient(100deg, color-mix(in srgb, #f27c9b 14%, var(--surface)), var(--surface) 55%);
+}
+
+.greeting__picture {
+  align-self: flex-end;
+  width: 110px;
+  height: 110px;
+  object-fit: cover;
+  object-position: top;
+}
+
+.greeting__text {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 0;
+}
+
+.greeting__name {
+  color: #f27c9b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.greeting__line {
+  margin: 2px 0 0;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.greeting__tools {
+  display: flex;
+  gap: 4px;
+}
+
+.greeting--choose {
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+
+.greeting--choose p {
+  margin: 2px 0 0;
+}
+
+.greeting__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.greeting__choice {
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.greeting__choice--on {
+  border-color: #f27c9b;
+}
+
+.greeting__choice:hover {
+  border-color: #f27c9b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheer,
+  .cheer__picture {
+    animation: none !important;
+  }
+}

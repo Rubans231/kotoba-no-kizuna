@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { dayKey, endOfDay } from '../../lib/study/day';
 import { resolveOptions, subtreeIds } from '../../lib/study/decks';
@@ -6,6 +6,7 @@ import { cardsForToday, isAvailable, nextCardId, sessionOrder } from '../../lib/
 import { previewRatings } from '../../lib/study/scheduler';
 import { childrenOf } from '../../lib/study/decks';
 import { recordReview, saveCards, studyDataFrom, undoReview } from '../../lib/studyActions';
+import { ReviewCheers, cheer } from '../../lib/cheers';
 import type { Rating, SessionRequest, StudyCard } from '../../core/types/study';
 
 interface Step {
@@ -75,6 +76,13 @@ export function useStudySession(request: SessionRequest) {
   const [shown, setShown] = useState(() => show(order));
   const [history, setHistory] = useState<Step[]>([]);
   const reviewIds = useRef<string[]>([]);
+  const cheers = useRef(new ReviewCheers());
+  // She sees you off at the start of a session with cards in it.
+  useEffect(() => {
+    if (order.length > 0) cheer('review_start');
+    // Once, when the session opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The text may be edited while it is shown; the schedule is as it was.
   const live = useBoundStore((s) => (shown ? s.cards[shown.card.id] : undefined));
@@ -99,6 +107,10 @@ export function useStudySession(request: SessionRequest) {
   const rate = (rating: Rating) => {
     if (!shown || !card) return;
     const entry = recordReview(card, rating, Date.now() - shown.startedAt, preview ? preview[rating] : null);
+    // The favourite pops in now and then: a streak, a rough patch (src/lib/cheers.ts).
+    const moment = cheers.current.rated(rating);
+    if (moment) cheer(moment);
+    if (rest(card.id).length === 0 && !(practice && rating === 1)) cheer('review_done');
     reviewIds.current.push(entry.id);
     setHistory((h) => [...h, { card, order, reviewId: entry.id }]);
     advance(practice && rating === 1 ? [...rest(card.id), card.id] : rest(card.id));

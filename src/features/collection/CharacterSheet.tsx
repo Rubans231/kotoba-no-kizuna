@@ -6,6 +6,7 @@ import { rankOf } from '../../lib/talents';
 import { quote } from '../../lib/collectionActions';
 import { usePersona } from '../../lib/personaResolver';
 import { useCompanionArt } from '../../lib/useCompanionArt';
+import { HeartButton } from '../favourite/Favourite';
 import { aboutHer, getCurrentActivity } from '../../lib/companionStatus';
 import { diaryOf } from '../../lib/life';
 import { RELATIONSHIP_DIMENSIONS } from '../../lib/relationship';
@@ -88,7 +89,9 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
         <div className="csheet__info">
           <header>
             <span className="csheet__stars">{'★'.repeat(persona.rarity)}</span>
-            <h2>{persona.displayName}</h2>
+            <h2>
+              {persona.displayName} {instance && <HeartButton instanceId={instance.instanceId} size={17} />}
+            </h2>
             <p className="muted">
               {ARCHETYPES[persona.archetype] ?? persona.archetype} · {persona.specialty}
             </p>
