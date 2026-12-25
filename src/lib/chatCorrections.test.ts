@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** What the model answers to the next chat turn. */
+let answer = '';
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn((command: string) => Promise.resolve(command === 'send_chat_message' ? answer : null)),
+}));
+vi.mock('./subjectDb', async (original) => ({ ...(await original<object>()), upsertMessage: vi.fn(async () => {}) }));
+// Cards, bond and progress are saved in the background: to nowhere here.
+vi.mock('@tauri-apps/plugin-sql', () => ({ default: { load: async () => ({ execute: async () => ({ rowsAffected: 0 }), select: async () => [] }) } }));
+
+const { useBoundStore } = await import('../store/useBoundStore');
+const { sendDraft, tidyCorrections } = await import('./chat');
+const { CORRECTION_TAG } = await import('./studyActions');
+const { defaultRelationshipStats } = await import('./relationship');
+
+const CHARACTER = 'rin_slang';
+const INSTANCE = `inst_${CHARACTER}`;
+
+function setUp(language: string): string {
+  const subject = { id: 'subject_test', name: language ? 'Japanese' : 'Optics', description: '', level: '', topics: [], language, deckId: 'deck_test', schedule: [], createdAt: '' };
+  useBoundStore.setState({
+    subjects: [subject],
+    decks: { deck_test: { id: 'deck_test', name: subject.name, parentId: null } as never },
+    cards: {},
+    companions: {
+      [INSTANCE]: { instanceId: INSTANCE, characterId: CHARACTER, affectionLevel: 1, affectionXp: 0, relationshipStats: defaultRelationshipStats(), currentOutfitId: 'default', isFavorite: false, unlockedVoiceLines: [], updatedAt: '' } as never,
+    },
+    conversations: {},
+    activity: {},
+  });
+  return `${subject.id}:${INSTANCE}`;
+}
+
+const reply = (corrections: unknown) =>
+  JSON.stringify({
+    player_tone: 'neutral',
+    corrections,
+    expression: 'neutral',
+    speech: 'Almost!',
+    delivery: 'warm',
+    translation: 'Almost!',
+    vocab_introduced: [],
+    relationship_delta: { affection: 0, trust: 0, respect: 0, comfort: 0, friendship: 0, study_compatibility: 0, shared_memories: 0 },
+    player_state: 'unclear',
+    answer_check: 'none',
+  });
+
+async function say(chat: string, text: string) {
+  useBoundStore.getState().setDraft(chat, text);
+  await sendDraft(chat, { lookUp: false });
+}
+
+const cards = () => Object.values(useBoundStore.getState().cards);
+
+describe('putting the player right', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('keeps only real corrections, at most two', () => {
+    expect(
+      tidyCorrections([
+        { said: ' 私は学生がです ', better: '私は学生です', why: 'One particle.' },
+        { said: 'same', better: 'same', why: '' },
+        { said: '', better: 'x', why: '' },
+        { said: 'a', better: 'b' },
+        { said: 'c', better: 'd', why: 'e' },
+      ]),
+    ).toEqual([
+      { said: '私は学生がです', better: '私は学生です', why: 'One particle.' },
+      { said: 'a', better: 'b', why: '' },
+    ]);
+    expect(tidyCorrections(undefined)).toEqual([]);
+  });
+
+  it('in a language: shows the sentence said better under theirs, and makes a card of it', async () => {
+    const chat = setUp('ja');
+    answer = reply([{ said: '私は学生がです', better: '私は学生です', why: 'です already says "am"; no が.' }]);
+    await say(chat, '私は学生がです');
+
+    const [mine] = useBoundStore.getState().conversations[chat];
+    expect(mine.details.corrections).toEqual([{ said: '私は学生がです', better: '私は学生です', why: 'です already says "am"; no が.' }]);
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toMatchObject({ front: 'Say it better: 私は学生がです', back: '私は学生です', tags: [CORRECTION_TAG] });
+  });
+
+  it('in any other subject: the idea put right', async () => {
+    const chat = setUp('');
+    answer = reply([{ said: 'refraction is light bouncing off a mirror', better: 'Refraction is light bending as it passes into another medium.', why: 'Bouncing off is reflection.' }]);
+    await say(chat, 'so refraction is light bouncing off a mirror?');
+    expect(cards()[0]).toMatchObject({ front: 'Put it right: refraction is light bouncing off a mirror', tags: [CORRECTION_TAG] });
+  });
+
+  it('nothing when there was nothing wrong', async () => {
+    const chat = setUp('ja');
+    answer = reply([]);
+    await say(chat, '私は学生です');
+    expect(useBoundStore.getState().conversations[chat][0].details.corrections).toBeUndefined();
+    expect(cards()).toEqual([]);
+  });
+});

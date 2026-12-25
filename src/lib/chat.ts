@@ -6,7 +6,7 @@ import { BRACKET_RULES } from './autoTalk';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
-import type { CompanionReply } from '../core/types/companion';
+import type { CompanionReply, Correction } from '../core/types/companion';
 import { conversationId } from '../core/types/chat';
 import { earlierChatsWith } from './collection';
 import { effectsFor, giveResonance } from './talentActions';
@@ -30,7 +30,7 @@ import { HEADMASTER_NAME, askHeadmaster } from './headmaster';
 import { parseModelJson } from './modelJson';
 import { notify } from './notify';
 import { resolvePersona } from './personaResolver';
-import { learnWord } from './studyActions';
+import { CORRECTION_TAG, learnCorrection, learnWord } from './studyActions';
 import { subtreeIds } from './study/decks';
 import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
@@ -253,7 +253,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const basePrompt = buildSystemPrompt(persona, {
     relationshipStats: instance.relationshipStats,
     knownVocab: Object.values(store.cards)
-      .filter((card) => card.state !== 'new' && inDeck.has(card.deckId))
+      .filter((card) => card.state !== 'new' && inDeck.has(card.deckId) && !card.tags.includes(CORRECTION_TAG))
       .map((card) => card.front),
     subject,
     references: [...notes, ...material],
@@ -316,6 +316,12 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     createdAt: new Date().toISOString(),
   });
   for (const word of parsed.vocab_introduced) learnWord(word, subject, persona);
+  // Her corrections belong to what the player said: shown under it, and practised later. Never for a note of silence.
+  const corrections = parsed.corrections ?? [];
+  if (corrections.length > 0 && last.sender === 'player' && !last.details.hidden) {
+    putMessage({ ...last, details: { ...last.details, corrections } });
+    for (const correction of corrections) learnCorrection(correction, subject, persona);
+  }
   // A note of silence says nothing about how the player learns, and isn't talking with her.
   if (!last.details.hidden) recordObservations(observe(messages, parsed, { subjectId: subject.id, characterId: instance.characterId }, new Date()));
   recordLesson(instance.instanceId, parsed, !last.details.hidden);
@@ -324,12 +330,23 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
 function tidy(reply: CompanionReply, language = ''): CompanionReply {
   return {
     ...reply,
+    corrections: tidyCorrections(reply.corrections),
     speech: (language === 'ja' ? withoutRomaji(plainMath(reply.speech)) : plainMath(reply.speech)).trim(),
     translation: plainMath(reply.translation).trim(),
     vocab_introduced: reply.vocab_introduced
       .filter((item) => item.word.trim())
       .map((item) => ({ ...item, meaning: plainMath(item.meaning), nuance: plainMath(item.nuance), mnemonic: plainMath(item.mnemonic) })),
   };
+}
+
+/** Only real corrections: both sides there and different, at most two. Pure; exported for tests. */
+export function tidyCorrections(corrections: unknown): Correction[] {
+  if (!Array.isArray(corrections)) return [];
+  return corrections
+    .filter((c): c is Correction => typeof c?.said === 'string' && typeof c?.better === 'string')
+    .map((c) => ({ said: c.said.trim(), better: plainMath(c.better).trim(), why: typeof c.why === 'string' ? plainMath(c.why).trim() : '' }))
+    .filter((c) => c.said && c.better && c.said !== c.better)
+    .slice(0, 2);
 }
 
 /** What the reply's judgement showed about the player, for src/lib/learner/. */

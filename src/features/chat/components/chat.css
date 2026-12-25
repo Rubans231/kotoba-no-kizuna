@@ -265,6 +265,7 @@ rt {
 }
 
 .new-words,
+.corrections,
 .proposal {
   max-width: 85%;
   padding: 10px 14px;
@@ -291,6 +292,26 @@ rt {
 
 .new-words__hook {
   color: var(--gold);
+}
+
+.corrections > div {
+  margin-top: 6px;
+}
+
+/* What they wrote, struck through, and the right version under it. */
+.corrections__said {
+  color: var(--text-2);
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 120, 120, 0.7);
+}
+
+.corrections__better {
+  font-size: 14px;
+}
+
+.corrections__why {
+  margin-top: 2px;
+  color: var(--text-2);
 }
 
 .proposal {

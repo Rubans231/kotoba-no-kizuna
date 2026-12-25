@@ -1,5 +1,5 @@
 import { useBoundStore } from '../store/useBoundStore';
-import type { CompanionPersona, VocabIntroduced } from '../core/types/companion';
+import type { CompanionPersona, Correction, VocabIntroduced } from '../core/types/companion';
 import type { CardContent, Deck, Rating, ReviewEntry, SessionRequest, StudyCard } from '../core/types/study';
 import type { Subject } from '../core/types/subject';
 import * as studyDb from './studyDb';
@@ -17,6 +17,8 @@ import { today } from './today';
 export const JAPANESE_DECK_ID = 'deck_japanese';
 /** Set by the chat or the migration when a word was saved without a meaning. */
 export const INCOMPLETE_TAG = 'incomplete';
+/** Cards of the player's own mistakes, put right (learnCorrection). */
+export const CORRECTION_TAG = 'correction';
 const XP_PER_REVIEW = 5;
 /** Longer than this and the player has walked off. */
 const MAX_ANSWER_MS = 60_000;
@@ -184,6 +186,19 @@ export function learnWord(word: VocabIntroduced, subject: Subject, persona: Comp
       mnemonic: word.mnemonic,
       tags: word.meaning ? [] : [INCOMPLETE_TAG],
     },
+    subject,
+    persona,
+  );
+}
+
+/**
+ * A mistake the player made in a chat, to practise: their version on the
+ * front, the right one on the back, and why in the notes. In a language, the
+ * sentence said better; in any other subject, the idea put right.
+ */
+export function learnCorrection({ said, better, why }: Correction, subject: Subject, persona: CompanionPersona): void {
+  addFromChat(
+    { front: `${subject.language ? 'Say it better' : 'Put it right'}: ${said}`, reading: '', back: better, notes: why, mnemonic: '', tags: [CORRECTION_TAG] },
     subject,
     persona,
   );

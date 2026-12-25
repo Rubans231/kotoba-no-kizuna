@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import { FileText, Languages, Link2, Music, Reply, Video } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { ChatMessage } from '../../../core/types/chat';
-import type { VocabIntroduced } from '../../../core/types/companion';
+import type { Correction, VocabIntroduced } from '../../../core/types/companion';
 import { useShallow } from 'zustand/react/shallow';
 import { speakMessage } from '../../../lib/voice/voices';
 import { SpeakButton } from '../../voice/SpeakButton';
@@ -41,6 +41,27 @@ function NewWords({ items, aids }: { items: VocabIntroduced[]; aids: ReadingAids
   );
 }
 
+/** Under the player's message: what the companion put right, now also a card in the deck. */
+function Corrections({ items, aids }: { items: Correction[]; aids: ReadingAids }) {
+  const furiganaOnly = { words: false, furigana: aids.furigana };
+  return (
+    <div className="corrections">
+      <span className="card-label">Put right, and added to your deck</span>
+      {items.map((item) => (
+        <div key={item.said}>
+          <p className="corrections__said">
+            <MessageText text={item.said} aids={furiganaOnly} />
+          </p>
+          <p className="corrections__better">
+            <MessageText text={item.better} aids={furiganaOnly} />
+          </p>
+          {item.why && <p className="corrections__why">{item.why}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface MessageBubbleProps {
   message: ChatMessage;
   aids: ReadingAids;
@@ -57,7 +78,7 @@ interface MessageBubbleProps {
  * callbacks it gets must be stable (see Conversation).
  */
 export const MessageBubble = memo(function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply }: MessageBubbleProps) {
-  const { vocab, quote, sources, proposals, attachments } = message.details;
+  const { vocab, quote, sources, proposals, attachments, corrections } = message.details;
   // Shallow: a new passage elsewhere leaves this message's list, and this bubble, as they are.
   const annotations = useBoundStore(useShallow((s) => annotationsOf(s.annotations, message.id)));
   const [translated, setTranslated] = useState(false);
@@ -117,6 +138,7 @@ export const MessageBubble = memo(function MessageBubble({ message, aids, onHove
           <Link2 size={13} /> {sources.map((source) => source.title).join(' · ')}
         </p>
       )}
+      {corrections && corrections.length > 0 && <Corrections items={corrections} aids={aids} />}
       {vocab && vocab.length > 0 && <NewWords items={vocab} aids={aids} />}
       {proposals?.map((proposal) => (
         <ProposalCard key={proposal.id} message={message} proposal={proposal} />

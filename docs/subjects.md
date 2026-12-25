@@ -53,6 +53,19 @@ The bond with a companion is shared by all subjects. Defined in `src/data/teachi
 
 **Words** and **Furigana** are off at first. **Settings → Chat** removes the switches.
 
+### Your mistakes, put right
+
+When you get something wrong, the companion puts it right, in her reply and in a box under your
+message: your words struck through, the right version, and why. Each one also becomes a card
+in the subject's deck, tagged `correction`, so you practise it later:
+
+- **A language**: mistakes of grammar or wording in what you wrote in that language (not your
+  English). The card: *Say it better: your sentence* → the natural sentence.
+- **Any other subject**: a definition, fact or idea you mixed up. The card: *Put it right:
+  what you said* → the correct statement.
+
+At most two per message, the ones that matter most. Nothing for messages without mistakes.
+
 ## Internet
 
 Off by default. **Settings → Network** allows web search, web pages and YouTube.

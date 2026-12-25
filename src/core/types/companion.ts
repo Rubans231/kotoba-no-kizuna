@@ -50,6 +50,20 @@ export interface PromptContext {
   learnerBlock: string;
 }
 
+/**
+ * A mistake in the player's last message, put right: in a language, their
+ * grammar or wording; in any other subject, a definition or fact they got
+ * wrong. Shown under their message, and made into a card to practise.
+ */
+export interface Correction {
+  /** Their words, as written. */
+  said: string;
+  /** The natural, correct way to say it. */
+  better: string;
+  /** Why, in a few words of English. */
+  why: string;
+}
+
 export interface VocabIntroduced {
   word: string;
   reading: string;
@@ -75,6 +89,8 @@ export interface RelationshipDelta {
 export interface CompanionReply {
   /** How the player's last message treats her; older replies lack it. */
   player_tone?: PlayerTone;
+  /** What was wrong in the player's last message; older replies lack it. */
+  corrections?: Correction[];
   speech: string;
   /** How she says it, in English. */
   delivery: string;
@@ -161,9 +177,17 @@ const PLAYER_STATE_RULE =
 const ANSWER_CHECK_RULE =
   "if your previous turn asked the player a question that checks what they know, and their last message answers it: correct, partly or wrong; otherwise none";
 
+/** What counts as a mistake to put right: grammar and wording in a language, misunderstandings elsewhere. */
+function correctionRule(language: string): string {
+  const common = 'At most 2, the ones that matter most; said: their words as written, short; better: the correct version; why: a few words of English. Empty when there is nothing wrong, and always for a note in [brackets]. Put it right kindly in your speech too.';
+  return language
+    ? `mistakes of grammar or wording in the ${language} the player wrote in their last message (not typos in English, not their English). better: how a native speaker would say what they meant. ${common}`
+    : `things the player's last message got wrong about the subject: a definition, fact or idea mixed up (not opinions, not their grammar). better: the statement put right. ${common}`;
+}
+
 const DELIVERY_EXAMPLES = "'delighted, almost laughing' or 'gentle and reassuring'";
 
-const REPLY_SHAPE = `{"player_tone": "neutral", "expression": "neutral", "speech": "", "delivery": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}, "player_state": "unclear", "answer_check": "none"}`;
+const REPLY_SHAPE = `{"player_tone": "neutral", "corrections": [{"said": "", "better": "", "why": ""}], "expression": "neutral", "speech": "", "delivery": "", "translation": "", "vocab_introduced": [{"word": "", "reading": "", "meaning": "", "nuance": "", "mnemonic": "", "related_words": []}], "relationship_delta": {"affection": 0, "trust": 0, "respect": 0, "comfort": 0, "friendship": 0, "study_compatibility": 0, "shared_memories": 0}, "player_state": "unclear", "answer_check": "none"}`;
 
 /** The same person teaching something else: another language, or any other subject. */
 function buildSubjectPrompt(persona: CompanionPersona, ctx: PromptContext): string {
@@ -189,6 +213,7 @@ ONE TURN: teach one idea, in 2 to 6 sentences, then let the player respond, ofte
 
 REPLY with only this JSON: ${REPLY_SHAPE}
 - player_tone (judge it first): ${PLAYER_TONE_RULE}
+- corrections: ${correctionRule(language)}
 - expression: ${EXPRESSION_RULE} It follows from player_tone: never happy at an insult.
 - speech: what you say, ${language ? `mostly in ${language} that fits the level` : 'in English'}. Plain text without markdown.
 - delivery: how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}.
@@ -250,6 +275,7 @@ LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa"
 RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape (judge player_tone first; your expression and speech follow from it):
 {
   "player_tone": "${PLAYER_TONE_RULE}",
+  "corrections": [{ "said": "their words as written", "better": "the natural Japanese", "why": "a few words of English" }],
   "expression": "${EXPRESSION_RULE}",
   "speech": "your in-character Japanese dialogue (a little English is fine if it fits your personality)",
   "delivery": "how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}",
@@ -278,6 +304,8 @@ RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code f
 }
 
 Now and then, about every fifth turn, ask a short question about something you taught a few turns ago, to see what stayed.
+
+corrections: ${correctionRule('Japanese')}
 
 Only include a word in vocab_introduced if it's a new/notable content word (noun, verb, adjective, set phrase) you deliberately taught this turn - not every word in the sentence. It's fine for vocab_introduced to be empty on turns that are just casual chat.
 

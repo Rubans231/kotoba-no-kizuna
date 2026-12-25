@@ -1,4 +1,4 @@
-import type { VocabIntroduced } from './companion';
+import type { Correction, VocabIntroduced } from './companion';
 import type { Expression } from './expression';
 
 export interface Source {
@@ -48,6 +48,8 @@ export interface ChatMessage {
     proposals?: Proposal[];
     /** Pictures, sound or files the player shared. */
     attachments?: Attachment[];
+    /** What was wrong in it, put right by the companion who answered (player messages only). */
+    corrections?: Correction[];
   };
   createdAt: string;
 }
