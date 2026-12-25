@@ -5,14 +5,18 @@ import { humanGap } from './life';
  * Auto conversation (setting autoTalk, the Auto switch in the chat): the
  * player doesn't have to answer every line. When they stay silent, a note of
  * it goes to the model as a hidden turn, and she reacts like a person: after
- * a question she asks again, then more firmly, then shows she's annoyed at
- * being ignored, and waits; after anything else she goes on by herself for a
- * few steps. Also used when the player comes back after a while.
+ * a question she asks again, more simply; then checks whether they really
+ * don't want to answer; then lets it go, in her own way, and moves on. After
+ * anything else she goes on by herself for a few steps. Then she waits for
+ * them. Also used when the player comes back after a while.
+ *
+ * The player can cut in at any time by typing or speaking: she stops and
+ * listens (interruptNote in src/lib/chat.ts).
  */
 
-export const BRACKET_RULES = `NOTES IN BRACKETS: a message in [square brackets] is not something the player said: it tells you what is happening (they stay silent, they just came back). Never quote it or mention brackets; react to the situation naturally, in character, as a real person in the room would. Silence after your question: you may ask again more simply, then more firmly, and in the end show, in your own way, that you're annoyed or hurt at being ignored, and say you'll wait. Silence otherwise: go on by yourself with the next small step.`;
+export const BRACKET_RULES = `NOTES IN BRACKETS: a message in [square brackets] is not something the player said: it tells you what is happening (they stay silent, they just came back). Never quote it or mention brackets; react to the situation naturally, in character, as a real person in the room would. Silence after your question: ask again more simply; if still nothing, check whether they really don't want to answer (the way you would say "you really don't wanna answer?"); if still nothing, let the question go in your own way and move on. Always in your own personality and voice: teasing, sulky, gentle, dry, whatever you are. Silence otherwise: go on by yourself with the next small step.`;
 
-/** How many times she chases an unanswered question, and goes on alone. */
+/** How many times she chases an unanswered question (ask again, check, let go), and goes on alone. */
 export const MAX_NUDGES = 3;
 
 /** Whether her last sentence asks something. */
@@ -42,8 +46,8 @@ export interface Nudge {
 
 const CHASE = [
   "[The player hasn't answered your question; they've been quiet for a while. Ask again, more simply, maybe with a hint.]",
-  '[Still no answer. Ask once more, firmer: you are getting impatient, in your own way.]',
-  "[Still silent. Show that you're annoyed or hurt at being ignored, in character, and say you'll wait for their answer.]",
+  "[Still no answer. Check, in your own words and personality, whether they really don't want to answer, like \"You really don't wanna answer?\". Leave them an easy way in: a hint, or saying it's fine to guess.]",
+  "[Still silent. Let the question go, the way you would: a little sulky, teasing, or kind, whatever fits you. Then move on by yourself to something else.]",
 ];
 const GO_ON = "[The player is listening quietly and hasn't said anything. Go on by yourself: the next small step, a little story, or something to ask them.]";
 

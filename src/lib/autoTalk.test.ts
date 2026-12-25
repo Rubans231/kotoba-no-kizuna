@@ -12,13 +12,14 @@ describe('auto conversation', () => {
     expect(isQuestion('Let us begin.')).toBe(false);
   });
 
-  it('chases an unanswered question three times, each firmer, then waits', () => {
+  it('chases an unanswered question: asks again, checks they really won\'t answer, lets it go, then waits', () => {
     const chat = [msg('player', 'hi'), msg('companion', 'What is the heart for?')];
     const first = nextNudge(chat)!;
     expect(first).toMatchObject({ kind: 'chase', level: 1 });
     const after = (n: number) => [...chat, ...Array.from({ length: n }, (_, i) => [msg('player', `[nudge ${i}]`, true), msg('companion', 'Well? What is it for?')]).flat()];
     expect(nextNudge(after(1))).toMatchObject({ kind: 'chase', level: 2 });
-    expect(nextNudge(after(2))!.text).toContain('annoyed');
+    expect(nextNudge(after(1))!.text).toContain('really don\'t want to answer');
+    expect(nextNudge(after(2))!.text).toContain('Let the question go');
     expect(nextNudge(after(MAX_NUDGES))).toBeNull();
     expect(nudgesSince(after(2))).toBe(2);
   });

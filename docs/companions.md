@@ -87,6 +87,11 @@ These are kept in `settings.collection`.
   along (`src/lib/life.ts`). After a long time away she greets you first, in her own way.
 - **Auto** (the switch in the chat header). You don't have to answer every line: when you're
   quiet, once she has finished speaking and you aren't typing or talking, she goes on by
-  herself a few steps; after a question she asks again, then more firmly, then shows she's
-  annoyed at being ignored and waits (`src/lib/autoTalk.ts`). These notes of silence are sent
-  to the model in [brackets] and never shown in the chat.
+  herself a few steps; after a question she asks again, more simply, then checks whether you
+  really don't want to answer, then lets it go in her own way and moves on, and waits for you
+  (`src/lib/autoTalk.ts`). These notes of silence are sent to the model in [brackets] and never
+  shown in the chat. Auto works in a spoken conversation too.
+
+  You can cut in at any time: start typing, or start speaking in a spoken conversation, while
+  she is writing one of these, and she stops and listens. What she was writing is dropped. Her
+  answer to something you said is never cut off.
