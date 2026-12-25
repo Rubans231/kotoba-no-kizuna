@@ -201,7 +201,7 @@ function recentlyTaughtBlock({ recentlyTaught = [] }: PromptContext): string {
 function practisingBlock({ practising = [] }: PromptContext): string {
   if (practising.length === 0) return '';
   const list = practising.map(({ said, better }, i) => `${i + 1}. they said "${said}"; right: "${better}"`).join('\n');
-  return `\n\nMISTAKES THEY ARE PRACTISING (put right earlier; in their deck until they get them right):\n${list}`;
+  return `\n\nMISTAKES THEY ARE PRACTISING (put right earlier; in their deck until they get them right). Don't bring these up or correct them again yourself: they are only for noticing, in "fixed", when they get one right:\n${list}`;
 }
 
 /** When a mistake being practised counts as learned. */

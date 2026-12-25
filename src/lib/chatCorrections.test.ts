@@ -169,3 +169,29 @@ describe('a word already taught', () => {
     expect(cards()).toHaveLength(1);
   });
 });
+
+describe('checked against the message itself', () => {
+  it('drops a correction, and a "got it right", that belong to another message (例えば？ in the screenshot)', async () => {
+    const chat = setUp('ja');
+    answer = reply([{ said: '日本人ならどうやって断れるんですか', better: '日本人のやり方で、どうやって断れますか？', why: 'More natural.' }]);
+    await say(chat, '日本人ならどうやって断れるんですか');
+    expect(cards()).toHaveLength(1);
+
+    // The model mixes up the turns: it corrects the old sentence again and calls it mastered.
+    answer = reply([{ said: '日本人ならどうやって断れるんですか', better: 'x', why: '' }], [1]);
+    await say(chat, '例えば？');
+    const mine = useBoundStore.getState().conversations[chat].at(-2)!;
+    expect(mine.text).toBe('例えば？');
+    expect(mine.details.corrections).toBeUndefined();
+    expect(mine.details.mastered).toBeUndefined();
+    expect(cards()).toHaveLength(1);
+  });
+
+  it('she is told it is one conversation, to carry on from', async () => {
+    const chat = setUp('ja');
+    answer = reply([]);
+    await say(chat, 'こんにちは');
+    expect(prompt).toContain('ONE CONVERSATION');
+    expect(prompt).toContain('they said nothing');
+  });
+});

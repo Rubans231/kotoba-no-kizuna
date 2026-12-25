@@ -14,7 +14,14 @@ import { humanGap } from './life';
  * listens (interruptNote in src/lib/chat.ts).
  */
 
-export const BRACKET_RULES = `NOTES IN BRACKETS: a message in [square brackets] is not something the player said: it tells you what is happening (they stay silent, they just came back). Never quote it or mention brackets; react to the situation naturally, in character, as a real person in the room would. Silence after your question: ask again more simply; if still nothing, check whether they really don't want to answer (the way you would say "you really don't wanna answer?"); if still nothing, let the question go in your own way and move on. Always in your own personality and voice: teasing, sulky, gentle, dry, whatever you are. Silence otherwise: go on by yourself with the next small step.`;
+/**
+ * One ongoing conversation, not a string of separate lessons: without this a
+ * small model starts each turn afresh, jumps topics and thanks the player
+ * for what they never said.
+ */
+export const CONVERSATION_RULES = `ONE CONVERSATION: the messages above are what was just said between you, and this is the middle of it. Talk like a real person would: pick up from your own last line and from what they just said, answer what they actually asked, and let each turn follow from the one before, referring back naturally ("like the cushion words we just talked about"). Don't restart, greet again, or jump to something unrelated unless they do; to change topic, bridge to it. Never thank them for, agree with, or answer something they didn't say.`;
+
+export const BRACKET_RULES = `NOTES IN BRACKETS: a message in [square brackets] is not something the player said: they said nothing, it only tells you what is happening (they stay silent, they just came back). Never thank them, agree with them or answer them as if they had spoken. Never quote it or mention brackets; react to the situation naturally, in character, as a real person in the room would. Silence after your question: ask again more simply; if still nothing, check whether they really don't want to answer (the way you would say "you really don't wanna answer?"); if still nothing, let the question go in your own way and move on. Always in your own personality and voice: teasing, sulky, gentle, dry, whatever you are. Silence otherwise: go on by yourself from where you left off, with the next small step of what you were just talking about.`;
 
 /** How many times she chases an unanswered question (ask again, check, let go), and goes on alone. */
 export const MAX_NUDGES = 3;
@@ -49,7 +56,7 @@ const CHASE = [
   "[Still no answer. Check, in your own words and personality, whether they really don't want to answer, like \"You really don't wanna answer?\". Leave them an easy way in: a hint, or saying it's fine to guess.]",
   "[Still silent. Let the question go, the way you would: a little sulky, teasing, or kind, whatever fits you. Then move on by yourself to something else.]",
 ];
-const GO_ON = "[The player is listening quietly and hasn't said anything. Go on by yourself: the next small step, a little story, or something to ask them.]";
+const GO_ON = "[The player is listening quietly and hasn't said anything. Go on by yourself from where you left off: the next small step of what you were just talking about, an example of it, a little story about it, or a question about it.]";
 
 /** What the silence says now, if anything: nothing after she has waited enough, or when the last word isn't hers. Pure. */
 export function nextNudge(messages: ChatMessage[]): Nudge | null {

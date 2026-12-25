@@ -2,7 +2,7 @@ import { maybeMoment } from './story/moments';
 import { changeSettings } from './settings';
 import { CONDUCT_RULES, enforceConduct, grudgeBlock, nextGrudge } from './conduct';
 import { diaryOf, lastTalkedAt, lifeBlock } from './life';
-import { BRACKET_RULES } from './autoTalk';
+import { BRACKET_RULES, CONVERSATION_RULES } from './autoTalk';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
@@ -35,6 +35,7 @@ import { CORRECTION_TAG, correctionsIn, learnCorrection, learnWord, removeCards 
 import { subtreeIds } from './study/decks';
 import { activeSubject, chooseSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
+import { overlap } from './text/overlap';
 import { readsReplies, speakMessage, talksIn } from './voice/voices';
 import { isExpression } from '../core/types/expression';
 import { replyLanguage } from './i18n';
@@ -52,6 +53,13 @@ const TOKENS_PER_PICTURE = 1100;
 /** How far back in the chat, and how many unlearned cards, count as taught lately. */
 const TAUGHT_IN_LAST_MESSAGES = 30;
 const MAX_RECENTLY_TAUGHT = 40;
+/**
+ * Checked against the player's message, since a model can mix up turns: a
+ * correction must quote it (most of `said` is in it), and a mistake counts
+ * as got right only if its right form shares some wording with it.
+ */
+const QUOTES_IT = 0.6;
+const USES_IT = 0.2;
 /** How many of the player's mistakes being practised she is told of, the newest. */
 const MAX_PRACTISING = 8;
 
@@ -279,6 +287,7 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     (replyLanguage({ chat: true }) ? `\n\n${replyLanguage({ chat: true })}` : '') +
     (teaching.length ? `\n\nYOUR TALENTS (do these as often as they say):\n${teaching.map((l) => `- ${l}`).join('\n')}` : '') +
     (earlier ? `\n\nEARLIER CHATS WITH THIS PLAYER (you remember them; do not repeat yourself):\n${earlier}` : '') +
+    `\n\n${CONVERSATION_RULES}` +
     `\n\n${CONDUCT_RULES}` +
     grudgeBlock(store.settings.grudges[instance.instanceId] ?? null, now) +
     lifeBlock(persona, now, lastTalkedAt(store.conversations, instance.instanceId, last.createdAt), diaryOf(instance.characterId)) +
@@ -331,8 +340,8 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   // What she put right, and what they now get right, belong to what the player said: shown under
   // it. New mistakes become cards to practise; those they got right leave the deck. Never for a note of silence.
   if (last.sender === 'player' && !last.details.hidden) {
-    const corrections = parsed.corrections ?? [];
-    const mastered = (parsed.fixed ?? []).flatMap((n) => practising[n - 1] ?? []);
+    const corrections = (parsed.corrections ?? []).filter(({ said }) => overlap(said, last.text) >= QUOTES_IT);
+    const mastered = (parsed.fixed ?? []).flatMap((n) => practising[n - 1] ?? []).filter(({ card }) => overlap(card.back, last.text) >= USES_IT);
     if (corrections.length > 0 || mastered.length > 0) {
       putMessage({
         ...last,
