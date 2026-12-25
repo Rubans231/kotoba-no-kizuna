@@ -1,0 +1,514 @@
+{
+ "version": 1,
+ "roles": [
+  "bark",
+  "leaf",
+  "blossom",
+  "grass",
+  "flower",
+  "stone",
+  "wood",
+  "wall",
+  "roof",
+  "window",
+  "accent",
+  "cloth",
+  "skin",
+  "glow",
+  "sand"
+ ],
+ "assets": [
+  {
+   "name": "tree_broad_0",
+   "category": "tree",
+   "biomes": [
+    "meadow",
+    "autumn",
+    "coast",
+    "sakura"
+   ],
+   "collide": true,
+   "radius": 1.7,
+   "height": 4.69,
+   "triangles": 344
+  },
+  {
+   "name": "tree_broad_1",
+   "category": "tree",
+   "biomes": [
+    "meadow",
+    "autumn",
+    "coast",
+    "sakura"
+   ],
+   "collide": true,
+   "radius": 1.81,
+   "height": 4.88,
+   "triangles": 344
+  },
+  {
+   "name": "tree_broad_2",
+   "category": "tree",
+   "biomes": [
+    "meadow",
+    "autumn",
+    "coast",
+    "sakura"
+   ],
+   "collide": true,
+   "radius": 2.04,
+   "height": 4.77,
+   "triangles": 344
+  },
+  {
+   "name": "tree_broad_3",
+   "category": "tree",
+   "biomes": [
+    "meadow",
+    "autumn",
+    "coast",
+    "sakura"
+   ],
+   "collide": true,
+   "radius": 1.82,
+   "height": 4.41,
+   "triangles": 264
+  },
+  {
+   "name": "tree_blossom_0",
+   "category": "tree",
+   "biomes": [
+    "sakura"
+   ],
+   "collide": true,
+   "radius": 1.65,
+   "height": 4.52,
+   "triangles": 344
+  },
+  {
+   "name": "tree_blossom_1",
+   "category": "tree",
+   "biomes": [
+    "sakura"
+   ],
+   "collide": true,
+   "radius": 1.62,
+   "height": 4.24,
+   "triangles": 344
+  },
+  {
+   "name": "tree_blossom_2",
+   "category": "tree",
+   "biomes": [
+    "sakura"
+   ],
+   "collide": true,
+   "radius": 1.73,
+   "height": 4.38,
+   "triangles": 264
+  },
+  {
+   "name": "tree_pine_0",
+   "category": "tree",
+   "biomes": [
+    "forest",
+    "snow",
+    "meadow"
+   ],
+   "collide": true,
+   "radius": 1.43,
+   "height": 5.4,
+   "triangles": 132
+  },
+  {
+   "name": "tree_pine_1",
+   "category": "tree",
+   "biomes": [
+    "forest",
+    "snow",
+    "meadow"
+   ],
+   "collide": true,
+   "radius": 1.48,
+   "height": 5.58,
+   "triangles": 132
+  },
+  {
+   "name": "tree_pine_2",
+   "category": "tree",
+   "biomes": [
+    "forest",
+    "snow",
+    "meadow"
+   ],
+   "collide": true,
+   "radius": 1.39,
+   "height": 4.59,
+   "triangles": 104
+  },
+  {
+   "name": "tree_palm_0",
+   "category": "tree",
+   "biomes": [
+    "coast"
+   ],
+   "collide": true,
+   "radius": 2.15,
+   "height": 4.68,
+   "triangles": 184
+  },
+  {
+   "name": "tree_palm_1",
+   "category": "tree",
+   "biomes": [
+    "coast"
+   ],
+   "collide": true,
+   "radius": 2.18,
+   "height": 4.68,
+   "triangles": 184
+  },
+  {
+   "name": "bush_0",
+   "category": "bush",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": false,
+   "radius": 0.87,
+   "height": 0.87,
+   "triangles": 240
+  },
+  {
+   "name": "bush_1",
+   "category": "bush",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": false,
+   "radius": 0.69,
+   "height": 0.86,
+   "triangles": 240
+  },
+  {
+   "name": "bush_2",
+   "category": "bush",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": false,
+   "radius": 0.78,
+   "height": 0.86,
+   "triangles": 160
+  },
+  {
+   "name": "rock_0",
+   "category": "rock",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": true,
+   "radius": 1.3,
+   "height": 1.22,
+   "triangles": 20
+  },
+  {
+   "name": "rock_1",
+   "category": "rock",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": true,
+   "radius": 1.09,
+   "height": 0.96,
+   "triangles": 20
+  },
+  {
+   "name": "rock_2",
+   "category": "rock",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": true,
+   "radius": 0.91,
+   "height": 0.97,
+   "triangles": 20
+  },
+  {
+   "name": "rock_3",
+   "category": "rock",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": true,
+   "radius": 1.13,
+   "height": 1.04,
+   "triangles": 20
+  },
+  {
+   "name": "grass_0",
+   "category": "grass",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": false,
+   "radius": 0.2,
+   "height": 0.59,
+   "triangles": 7
+  },
+  {
+   "name": "grass_1",
+   "category": "grass",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "forest",
+    "coast",
+    "autumn",
+    "snow"
+   ],
+   "collide": false,
+   "radius": 0.17,
+   "height": 0.57,
+   "triangles": 7
+  },
+  {
+   "name": "flowers_0",
+   "category": "flower",
+   "biomes": [
+    "meadow",
+    "sakura",
+    "coast"
+   ],
+   "collide": false,
+   "radius": 0.31,
+   "height": 0.39,
+   "triangles": 140
+  },
+  {
+   "name": "house_0",
+   "category": "building",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 2.5,
+   "height": 4.48,
+   "triangles": 140
+  },
+  {
+   "name": "house_1",
+   "category": "building",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 2.05,
+   "height": 4.36,
+   "triangles": 140
+  },
+  {
+   "name": "house_2",
+   "category": "building",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 2.32,
+   "height": 4.46,
+   "triangles": 140
+  },
+  {
+   "name": "library_0",
+   "category": "landmark",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 4.9,
+   "height": 8.3,
+   "triangles": 184
+  },
+  {
+   "name": "tower_0",
+   "category": "landmark",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 2.6,
+   "height": 11.2,
+   "triangles": 120
+  },
+  {
+   "name": "shrine_0",
+   "category": "landmark",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 2.1,
+   "height": 3.7,
+   "triangles": 80
+  },
+  {
+   "name": "gate_0",
+   "category": "landmark",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 2.45,
+   "height": 3.98,
+   "triangles": 148
+  },
+  {
+   "name": "lantern_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 0.45,
+   "height": 2.05,
+   "triangles": 56
+  },
+  {
+   "name": "bench_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 0.8,
+   "height": 0.9,
+   "triangles": 48
+  },
+  {
+   "name": "fence_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 1.05,
+   "height": 0.9,
+   "triangles": 60
+  },
+  {
+   "name": "well_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 1.05,
+   "height": 2.8,
+   "triangles": 68
+  },
+  {
+   "name": "sign_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 0.5,
+   "height": 1.6,
+   "triangles": 24
+  },
+  {
+   "name": "crate_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 0.52,
+   "height": 0.8,
+   "triangles": 12
+  },
+  {
+   "name": "barrel_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 0.4,
+   "height": 0.95,
+   "triangles": 108
+  },
+  {
+   "name": "campfire_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 0.74,
+   "height": 0.9,
+   "triangles": 188
+  },
+  {
+   "name": "bridge_0",
+   "category": "prop",
+   "biomes": [
+    "village"
+   ],
+   "collide": true,
+   "radius": 3.0,
+   "height": 1.5,
+   "triangles": 156
+  },
+  {
+   "name": "traveler",
+   "category": "player",
+   "biomes": [],
+   "collide": false,
+   "radius": 0.42,
+   "height": 1.65,
+   "triangles": 220
+  }
+ ]
+}
