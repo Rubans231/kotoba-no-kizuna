@@ -235,8 +235,11 @@ export function generateWorld({ seed, biome: biomeId, names, density = 1, size =
     if (info) footprints.push({ x, z, r: info.radius * scale + 1 });
   };
   for (const region of regions) buildPlace(region, put, next);
+  // You start across the square from the library, looking at it.
   const hub = regions[0];
-  plan.spawn = { x: hub.x, z: hub.z + 10 };
+  const library = plan.placed.find((p) => p.asset === 'library_0');
+  const away = library ? Math.atan2(hub.x - library.x, hub.z - library.z) : 0;
+  plan.spawn = { x: hub.x + Math.sin(away) * 11, z: hub.z + Math.cos(away) * 11 };
 
   // --- Plants and rocks, in clumps, off the roads, water, slopes and buildings. ---
   const flora = Object.entries(biome.flora).flatMap(([asset, perHundred]) => {

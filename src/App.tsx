@@ -43,13 +43,13 @@ const DEV_USER_ID = 'usr_dev_test_01';
 const STARTER_CHARACTER_ID = 'rin_slang';
 
 /** Pages where the sidebar shrinks to icons. */
-const WIDE_PAGES: AppTab[] = ['study', 'chat', 'headmaster', 'gacha', 'studio', 'archive'];
+const WIDE_PAGES: AppTab[] = ['study', 'chat', 'headmaster', 'gacha', 'studio', 'archive', 'world'];
 
 /** Pages with drafts or results to come back to: once opened, they stay mounted. */
 const KEPT_PAGES: AppTab[] = ['chat', 'headmaster', 'add', 'gacha', 'studio'];
 
 /** Pages that scroll inside themselves. */
-const FULL_HEIGHT_PAGES: AppTab[] = ['chat', 'headmaster'];
+const FULL_HEIGHT_PAGES: AppTab[] = ['chat', 'headmaster', 'world'];
 
 function App() {
   const [ready, setReady] = useState(false);

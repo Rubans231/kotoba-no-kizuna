@@ -20,6 +20,7 @@ import { StatsPage } from '../../features/stats/StatsPage';
 import { LecturePage } from '../../features/lecture/LecturePage';
 import { HomeworkPage } from '../../features/lecture/HomeworkPage';
 import { StoriesPage } from '../../features/story/StoriesPage';
+import { WorldPage } from '../../features/world/WorldPage';
 
 /** The page of each tab, except the home page, which shows these as widgets. */
 export const PAGES: Partial<Record<AppTab, ComponentType>> = {
@@ -33,6 +34,7 @@ export const PAGES: Partial<Record<AppTab, ComponentType>> = {
   lecture: LecturePage,
   homework: HomeworkPage,
   stories: StoriesPage,
+  world: WorldPage,
   commissions: CommissionsPage,
   gacha: GachaScreen,
   shop: ShopPage,

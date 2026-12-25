@@ -111,6 +111,8 @@ export interface AppSettings {
   moments: boolean;
   /** The sound of the place behind a story (a café, a train): how loud, and whether at all. */
   storySound: { volume: number; muted: boolean };
+  /** The world of each subject: its seed, by subject ID, once the player asked for another (src/features/world/). */
+  world: { seeds: Record<string, number> };
   /** What was chosen in the first-run setup (or from a preset since): Restore downloads it again if it's gone. */
   setupChoice: { tier: string; art: boolean; gpu: string } | null;
   /** Fix known problems (a missing model, say) by itself, downloading what is needed. Off until the player ticks it (src/lib/recover.ts). */
@@ -148,6 +150,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   setupChoice: null,
   moments: true,
   storySound: { volume: 0.5, muted: false },
+  world: { seeds: {} },
   autoTalk: false,
   grudges: {},
 };

@@ -36,8 +36,8 @@ export function useKeybinds(): void {
       if (!step) return;
       const { activeTab, session } = useBoundStore.getState();
       const typing = isTyping(event.target);
-      // Plain keys belong to the text field, and to the rating keys of a study session.
-      if (isPlain(step) && step !== 'Escape' && (typing || (activeTab === 'study' && session))) return;
+      // Plain keys belong to the text field, to the rating keys of a study session, and to walking in the world.
+      if (isPlain(step) && step !== 'Escape' && (typing || (activeTab === 'study' && session) || activeTab === 'world')) return;
       if (typing && !worksWhileTyping(step) && !matcher.active) return;
       // Escape only leaves a text field; anywhere else it is for what is open.
       if (step === 'Escape' && !typing) {

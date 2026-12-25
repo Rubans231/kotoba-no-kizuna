@@ -72,6 +72,7 @@ export async function loadSettings(): Promise<AppSettings> {
       idleMinutes: { ...DEFAULT_SETTINGS.engines.idleMinutes, ...saved.engines?.idleMinutes },
     },
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
+    world: { ...DEFAULT_SETTINGS.world, ...saved.world },
     language: { ...DEFAULT_SETTINGS.language, ...saved.language },
     video: mergeVideo(saved.video),
     ui: mergeUi(saved.ui),
