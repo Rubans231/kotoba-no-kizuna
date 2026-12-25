@@ -77,6 +77,20 @@ async fn send_chat_message(
     result
 }
 
+/// The graphics card's memory, for Settings > Engines: total and free, MB. Null
+/// without NVIDIA's tools (the app then can't tell, and doesn't split models).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CardMemory {
+    total_mb: u64,
+    free_mb: u64,
+}
+
+#[tauri::command]
+async fn graphics_memory() -> Option<CardMemory> {
+    run_blocking_value(engines::specs::card_memory_mb).await.ok().flatten().map(|(total_mb, free_mb)| CardMemory { total_mb, free_mb })
+}
+
 /// Calls off a chat turn sent with this `request_id`. Nothing if it has
 /// finished already.
 #[tauri::command]
@@ -1178,6 +1192,7 @@ fn main() {
             look_up_words,
             send_chat_message,
             cancel_chat_message,
+            graphics_memory,
             model_modalities,
             generate_character_concept,
             generate_character_look,

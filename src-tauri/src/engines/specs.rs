@@ -135,6 +135,8 @@ fn llm(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
         env: setting("LOCAL_LLM_API_KEY").map(|key| ("LLAMA_API_KEY".into(), key)).into_iter().collect(),
         memory_mb: size_mb(&model) + projector.map(|p| size_mb(&p)).unwrap_or(0) + 1200,
         log,
+        // Read from the model file, so that it can be split between the card and the processor.
+        layers: crate::models::gguf::block_count(&model),
     })
 }
 
@@ -183,6 +185,7 @@ fn comfyui(log: PathBuf) -> Result<Spec, String> {
         env: vec![],
         memory_mb: 7500,
         log,
+        layers: None,
     })
 }
 
@@ -209,6 +212,7 @@ fn speech_server(program: PathBuf, model: PathBuf, port: u16, log: PathBuf) -> R
         env: vec![("SPEECH_NO_UPDATE_CHECK".into(), "1".into())],
         memory_mb: size_mb(&model) + 400,
         log,
+        layers: None,
     })
 }
 
@@ -227,6 +231,17 @@ fn hearing(data_dir: &Path, log: PathBuf) -> Result<Spec, String> {
     spec.cpu_args = Some(vec![]);
     spec.memory_mb = 0;
     Ok(spec)
+}
+
+/// The graphics card's memory in MB: (total, free). None without NVIDIA's tools.
+pub fn card_memory_mb() -> Option<(u64, u64)> {
+    let mut command = std::process::Command::new("nvidia-smi");
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    let output = command.args(["--query-gpu=memory.total,memory.free", "--format=csv,noheader,nounits"]).output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut numbers = text.lines().next()?.split(',').map(|n| n.trim().parse::<u64>().ok());
+    Some((numbers.next()??, numbers.next()??))
 }
 
 /// Free memory of the graphics card in MB. None without NVIDIA's tools.

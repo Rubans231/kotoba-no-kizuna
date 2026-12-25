@@ -10,6 +10,11 @@
 //!   takes precedence over work in the background, but nothing is interrupted.
 //! - An engine that was already running, started by the player, is used and
 //!   never stopped.
+//! - If the language model still doesn't fit, as many of its layers as fit go
+//!   on the card and the rest on the processor (slower), or all of it on the
+//!   processor if almost nothing fits. Its status says so (`placement`), and
+//!   the app tells the player and offers a lighter model (src/lib/vram.ts).
+//!   When the card has room again, it goes back on the card.
 
 pub mod bundled;
 pub mod install;
@@ -53,6 +58,21 @@ pub struct Spec {
     /// A guess, until it has been measured.
     pub memory_mb: u64,
     pub log: PathBuf,
+    /// The model's layers, if it can run split between the card and the
+    /// processor (llama-server's `-ngl`); None for the others.
+    pub layers: Option<u32>,
+}
+
+/// Where an engine runs.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Placement {
+    /// All on the graphics card: as fast as it gets.
+    Card,
+    /// Split: some layers on the card, the rest on the processor. Slower.
+    Partial,
+    /// All on the processor. Much slower.
+    Cpu,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
@@ -74,6 +94,13 @@ pub struct Status {
     pub busy: bool,
     /// Why it can't be started by the app, if so.
     pub problem: Option<String>,
+    /// Where it runs now (Card while stopped).
+    pub placement: Placement,
+    /// Split: how many of its `layers` are on the card.
+    pub gpu_layers: Option<u32>,
+    pub layers: Option<u32>,
+    /// About how much of the card it takes (measured, else guessed), MB.
+    pub memory_mb: Option<u64>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -104,6 +131,12 @@ struct Slot {
     child: Option<Child>,
     /// Started on the processor: while training had the card, or because it was full.
     on_cpu: bool,
+    /// Started split: this many layers on the card, the rest on the processor.
+    gpu_layers: Option<u32>,
+    /// Its model's layers, from when it was started.
+    layers: Option<u32>,
+    /// Its guess of memory, from when it was started.
+    guessed_mb: Option<u64>,
     /// When it last failed to start on the card for lack of memory.
     card_full_at: Option<Instant>,
     state: State,
@@ -166,6 +199,28 @@ const FOREGROUND_WAIT: Duration = Duration::from_secs(330);
 const CARD_RETRY: Duration = Duration::from_secs(600);
 /// How long an engine may be too busy to answer before it counts as stuck.
 const PATIENCE: Duration = Duration::from_secs(60);
+/// Left free on the card when a model is split: the driver and the screen need some.
+const RESERVE_MB: u64 = 600;
+/// Fewer layers than this on the card aren't worth it: the processor alone is about as fast.
+const MIN_LAYERS_ON_CARD: u32 = 4;
+
+/// When nothing more can be stopped and it still doesn't fit: as many of its
+/// layers on the card as fit, or the processor. As before if it can't be
+/// split or the free memory can't be told: it copes with less, only slower.
+fn split(spec: &Spec, needed: u64, free: Option<u64>) -> Room {
+    let (Some(free), Some(layers)) = (free, spec.layers) else { return Room::Card };
+    if free >= needed {
+        return Room::Card;
+    }
+    let on_card = (layers as u64 * free.saturating_sub(RESERVE_MB) / needed.max(1)) as u32;
+    if on_card >= MIN_LAYERS_ON_CARD {
+        Room::Partial(on_card.min(layers.saturating_sub(1)))
+    } else if spec.cpu_args.is_some() {
+        Room::CpuOnly
+    } else {
+        Room::Card
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Health {
@@ -177,6 +232,8 @@ enum Health {
 
 enum Room {
     Card,
+    /// This many layers on the card, the rest on the processor.
+    Partial(u32),
     CpuOnly,
     /// Something has to finish first.
     Wait,
@@ -190,7 +247,7 @@ impl Manager {
         card_is_taken: impl Fn() -> bool + Send + Sync + 'static,
         on_change: impl Fn(Vec<Status>) + Send + Sync + 'static,
     ) -> Arc<Self> {
-        let slot = || Slot { child: None, on_cpu: false, card_full_at: None, state: State::Stopped, leases: 0, last_used: Instant::now(), measured_mb: None };
+        let slot = || Slot { child: None, on_cpu: false, gpu_layers: None, layers: None, guessed_mb: None, card_full_at: None, state: State::Stopped, leases: 0, last_used: Instant::now(), measured_mb: None };
         Arc::new(Manager {
             inner: Mutex::new(Inner { slots: ALL.into_iter().map(|e| (e, slot())).collect(), config: Config::default() }),
             starting: tokio::sync::Mutex::new(()),
@@ -218,7 +275,21 @@ impl Manager {
         ALL.into_iter()
             .map(|engine| {
                 let slot = &inner.slots[&engine];
-                Status { engine, state: slot.state, busy: slot.leases > 0, problem: (self.spec_of)(engine).err() }
+                let placement = match (slot.child.is_some(), slot.on_cpu, slot.gpu_layers) {
+                    (true, true, _) => Placement::Cpu,
+                    (true, false, Some(_)) => Placement::Partial,
+                    _ => Placement::Card,
+                };
+                Status {
+                    engine,
+                    state: slot.state,
+                    busy: slot.leases > 0,
+                    problem: (self.spec_of)(engine).err(),
+                    placement,
+                    gpu_layers: slot.gpu_layers.filter(|_| placement == Placement::Partial),
+                    layers: slot.layers,
+                    memory_mb: slot.measured_mb.or(slot.guessed_mb),
+                }
             })
             .collect()
     }
@@ -286,11 +357,25 @@ impl Manager {
                 // Released between attempts: who waits for room must not keep others from starting.
                 let _starting = self.starting.lock().await;
                 let health = self.health(engine).await;
+                // Split, and alone: would all of it fit on the card now? (It holds its share of the card already.)
+                let split_now = {
+                    let inner = self.lock();
+                    let slot = &inner.slots[&engine];
+                    slot.gpu_layers.zip(slot.layers).zip(slot.guessed_mb).filter(|_| slot.child.is_some() && slot.leases == 1)
+                };
+                let fits_now = match split_now {
+                    Some(((on_card, layers), needed)) => self.memory_now().await.is_some_and(|free| free + needed * on_card as u64 / layers.max(1) as u64 >= needed),
+                    None => false,
+                };
                 let (ours, alone, slow_for_no_reason) = {
                     let inner = self.lock();
                     let slot = &inner.slots[&engine];
                     let card_was_full = slot.card_full_at.is_some_and(|at| at.elapsed() < CARD_RETRY);
-                    (slot.child.is_some(), slot.leases == 1, slot.on_cpu && slot.leases == 1 && !(self.card_is_taken)() && !card_was_full)
+                    (
+                        slot.child.is_some(),
+                        slot.leases == 1,
+                        !(self.card_is_taken)() && ((slot.on_cpu && slot.leases == 1 && !card_was_full) || fits_now),
+                    )
                 };
                 silent_since = (health == Health::NotYet).then(|| silent_since.unwrap_or_else(Instant::now));
                 let stuck = silent_since.is_some_and(|since| since.elapsed() > PATIENCE);
@@ -311,15 +396,7 @@ impl Manager {
                         match self.make_room(engine, &spec, urgency).await {
                             Room::Wait => {}
                             room => {
-                                let cpu_only = matches!(room, Room::CpuOnly);
-                                match self.start(engine, &spec, cpu_only).await {
-                                    // The card is full with something that isn't ours: the processor will do.
-                                    Err(_) if !cpu_only && spec.cpu_args.is_some() && ran_out_of_memory(&spec.log) => {
-                                        self.lock().slots.get_mut(&engine).expect("every engine has a slot").card_full_at = Some(Instant::now());
-                                        self.start(engine, &spec, true).await?;
-                                    }
-                                    started => started?,
-                                }
+                                self.start_where_it_fits(engine, &spec, room).await?;
                                 return Ok(lease);
                             }
                         }
@@ -361,8 +438,37 @@ impl Manager {
             match next {
                 Some(idle) => self.stop(idle).await,
                 None if others_are_busy => return Room::Wait,
-                // Nothing of ours is in the way. They cope with less, only slower.
-                None => return Room::Card,
+                // Nothing of ours is in the way, and it still doesn't fit: split it, if it can be.
+                None => return split(spec, needed, free),
+            }
+        }
+    }
+
+    /// Starts it as `room` says; if the card turns out too full after all (something
+    /// that isn't ours), split it, then on the processor.
+    async fn start_where_it_fits(&self, engine: Engine, spec: &Spec, room: Room) -> Result<(), String> {
+        let mut room = room;
+        // On the processor for lack of room (not for training): try the card again only after a while.
+        if matches!(room, Room::CpuOnly) && !(self.card_is_taken)() {
+            self.lock().slots.get_mut(&engine).expect("every engine has a slot").card_full_at = Some(Instant::now());
+        }
+        loop {
+            let (cpu_only, gpu_layers) = match room {
+                Room::CpuOnly => (true, None),
+                Room::Partial(layers) => (false, Some(layers)),
+                _ => (false, None),
+            };
+            match self.start(engine, spec, cpu_only, gpu_layers).await {
+                Err(_) if !cpu_only && spec.cpu_args.is_some() && ran_out_of_memory(&spec.log) => {
+                    self.lock().slots.get_mut(&engine).expect("every engine has a slot").card_full_at = Some(Instant::now());
+                    let needed = spec.memory_mb;
+                    room = match (room, split(spec, needed, self.memory_now().await)) {
+                        // Split already, or it can't be: the processor.
+                        (Room::Partial(_), _) | (_, Room::Card) => Room::CpuOnly,
+                        (_, next) => next,
+                    };
+                }
+                started => return started,
             }
         }
     }
@@ -371,13 +477,15 @@ impl Manager {
         tokio::task::block_in_place(|| (self.free_memory)())
     }
 
-    async fn start(&self, engine: Engine, spec: &Spec, cpu_only: bool) -> Result<(), String> {
+    async fn start(&self, engine: Engine, spec: &Spec, cpu_only: bool, gpu_layers: Option<u32>) -> Result<(), String> {
         let before = self.memory_now().await;
         self.set_state(engine, State::Starting);
         let mut command = Command::new(&spec.program);
         command.args(&spec.args).envs(spec.env.iter().cloned()).stdin(Stdio::null());
         if cpu_only {
             command.args(spec.cpu_args.iter().flatten());
+        } else if let Some(layers) = gpu_layers {
+            command.args(["-ngl".to_string(), layers.to_string()]);
         }
         if let Some(dir) = &spec.dir {
             command.current_dir(dir);
@@ -392,6 +500,9 @@ impl Manager {
                 let slot = inner.slots.get_mut(&engine).expect("every engine has a slot");
                 slot.child = Some(child);
                 slot.on_cpu = cpu_only;
+                slot.gpu_layers = gpu_layers.filter(|_| !cpu_only);
+                slot.layers = spec.layers;
+                slot.guessed_mb = Some(spec.memory_mb);
             }
             Err(e) => {
                 self.set_state(engine, State::Stopped);
@@ -414,7 +525,8 @@ impl Manager {
             }
             tokio::time::sleep(POLL).await;
         }
-        if let (false, Some(before), Some(after)) = (cpu_only, before, self.memory_now().await) {
+        // Only all on the card says what it needs; split, it takes what was left.
+        if let (false, None, Some(before), Some(after)) = (cpu_only, gpu_layers, before, self.memory_now().await) {
             // ComfyUI loads its models later, so never less than the guess for it.
             let used = before.saturating_sub(after) + 300;
             let measured = if engine == Engine::Comfy { used.max(spec.memory_mb) } else { used };
@@ -624,8 +736,13 @@ mod tests {
         dir: PathBuf,
     }
 
-    /// Small web servers stand in for the engines. Each "uses" memory while its port is open.
     fn setup(sizes: [u64; 4]) -> Setup {
+        setup_with(sizes, None)
+    }
+
+    /// Small web servers stand in for the engines. Each "uses" memory while its port is open.
+    /// `llm_layers`: the language model can be split, with this many layers.
+    fn setup_with(sizes: [u64; 4], llm_layers: Option<u32>) -> Setup {
         let dir = std::env::temp_dir().join(format!("kotoba-engines-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ports: HashMap<Engine, u16> = ALL.into_iter().map(|engine| (engine, free_port())).collect();
@@ -634,14 +751,17 @@ mod tests {
             .zip(sizes)
             .map(|(engine, memory_mb)| {
                 let port = ports[&engine];
+                // A web server that ignores arguments after its port, as a real engine takes -ngl.
+                let server = "import sys, http.server as h; h.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), h.SimpleHTTPRequestHandler).serve_forever()";
                 let spec = Spec {
                     program: "python3".into(),
-                    args: ["-m", "http.server", "--bind", "127.0.0.1", &port.to_string()].map(String::from).to_vec(),
+                    args: vec!["-c".into(), server.into(), port.to_string()],
                     cpu_args: (engine != Engine::Comfy).then(Vec::new),
                     dir: Some(dir.clone()),
                     env: vec![],
                     memory_mb,
                     log: dir.join(format!("{engine:?}.log")),
+                    layers: llm_layers.filter(|_| engine == Engine::Llm),
                 };
                 (engine, spec)
             })
@@ -782,6 +902,45 @@ mod tests {
         drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
         assert!(!s.manager.lock().slots[&Engine::Llm].on_cpu, "back on the card");
         s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn splits_a_model_too_big_for_the_card_and_says_so() {
+        // 15 GB on a 12 GB card: 40 * (12000 - 600) / 15000 = 30 layers on the card.
+        let s = setup_with([15_000, 7000, 2000, 500], Some(40));
+        let lease = s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap();
+        let status = s.manager.status().into_iter().find(|x| x.engine == Engine::Llm).unwrap();
+        assert_eq!(status.state, State::Running);
+        assert_eq!(status.placement, Placement::Partial);
+        assert_eq!((status.gpu_layers, status.layers), (Some(30), Some(40)));
+        assert_eq!(s.manager.lock().slots[&Engine::Llm].measured_mb, None, "split, it says nothing of what it needs");
+        // Asked again while it still doesn't fit: kept as it is, not started again.
+        let pid = s.manager.lock().slots[&Engine::Llm].child.as_ref().unwrap().id();
+        drop(lease);
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        assert_eq!(s.manager.lock().slots[&Engine::Llm].child.as_ref().unwrap().id(), pid);
+        s.finish();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn runs_on_the_processor_when_almost_nothing_fits() {
+        // 200 GB: 2 layers of 40 would fit, not worth it.
+        let s = setup_with([200_000, 7000, 2000, 500], Some(40));
+        drop(s.manager.acquire(Engine::Llm, Urgency::Now).await.unwrap());
+        let status = s.manager.status().into_iter().find(|x| x.engine == Engine::Llm).unwrap();
+        assert_eq!(status.placement, Placement::Cpu);
+        assert_eq!(status.gpu_layers, None);
+        s.finish();
+    }
+
+    #[test]
+    fn splits_by_what_is_free() {
+        let spec = |layers| Spec { program: "x".into(), args: vec![], cpu_args: Some(vec![]), dir: None, env: vec![], memory_mb: 10_000, log: "x".into(), layers };
+        assert!(matches!(split(&spec(Some(40)), 10_000, Some(12_000)), Room::Card));
+        assert!(matches!(split(&spec(Some(40)), 10_000, Some(5_600)), Room::Partial(20)));
+        assert!(matches!(split(&spec(Some(40)), 10_000, Some(700)), Room::CpuOnly));
+        assert!(matches!(split(&spec(None), 10_000, Some(5_000)), Room::Card), "can't be split: as before");
+        assert!(matches!(split(&spec(Some(40)), 10_000, None), Room::Card), "free memory unknown: as before");
     }
 
     #[tokio::test(flavor = "multi_thread")]
