@@ -195,6 +195,11 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
     composer?.dispose();
     composer = null;
     bloom = null;
+    // The lights too: materials are only compiled again without shadows when
+    // no light casts one. Otherwise the last shadow map stays on the scene, frozen.
+    scene.traverse((object) => {
+      if ((object as THREE.Light).isLight) object.castShadow = false;
+    });
     renderer.shadowMap.enabled = false;
     resize();
   };
