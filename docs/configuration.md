@@ -73,7 +73,13 @@ When each one runs:
 - It stops after its idle time, 10 minutes for the language model, 2 for ComfyUI and 5
   for the voices, and when the app closes.
 - If the graphics card is full, engines without work are stopped for the next one. Work
-  is never interrupted. Pictures drawn in the background wait until a conversation has
+  is never interrupted.
+- If the language model still doesn't fit, as many of its layers as fit go on the card and
+  the rest on the processor, or all of it on the processor when almost nothing fits. A
+  notification says so and that replies are slower, and offers a lighter model that fits your
+  card (one you have, else one to download). It goes back on the card by itself once there is
+  room. **Settings > Engines** shows where each engine runs and what takes the card's memory
+  (NVIDIA cards; without `nvidia-smi` the app can't tell, and doesn't split). Pictures drawn in the background wait until a conversation has
   paused for 3 minutes.
 - During LoRA training, the language model and the voices run on the processor, which is
   slower.

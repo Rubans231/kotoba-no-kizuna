@@ -8,6 +8,19 @@ export interface EngineStatus {
   busy: boolean;
   /** Why the app can't start it, if so. */
   problem: string | null;
+  /** Where it runs: all on the graphics card, split with the processor (slower), or on the processor (much slower). */
+  placement: 'card' | 'partial' | 'cpu';
+  /** Split: how many of its `layers` are on the card. */
+  gpuLayers: number | null;
+  layers: number | null;
+  /** About how much of the card it takes, MB (measured, else guessed). */
+  memoryMb: number | null;
+}
+
+/** The graphics card's memory (graphics_memory), MB. */
+export interface CardMemory {
+  totalMb: number;
+  freeMb: number;
 }
 
 export interface EngineSettings {

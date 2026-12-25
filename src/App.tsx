@@ -19,6 +19,7 @@ import * as subjectDb from './lib/subjectDb';
 import * as lectureDb from './lib/lecture/db';
 import { refreshCommissions } from './lib/commissions';
 import { followEngines, warmUp } from './lib/engines';
+import { watchGraphicsMemory } from './lib/vram';
 import { readsReplies } from './lib/voice/voices';
 import { followHearing } from './lib/voice/hearing';
 import { followVoiceLevel, stopSpeaking } from './lib/voice/player';
@@ -150,6 +151,7 @@ function App() {
         convertOldProgress();
         await applyNetworkSettings(settings.network);
         await followEngines(settings.engines);
+        watchGraphicsMemory();
         await followHearing();
         await followVoiceLevel();
         await followSetup();

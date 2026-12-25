@@ -300,3 +300,23 @@ textarea.field {
 .storage__part small { color: var(--muted); }
 .storage .row { margin-top: 12px; }
 .storage__freed { color: var(--success, #6cd98a); margin: 10px 0 0; }
+
+/* Settings > Engines: the graphics card's memory, a part for each engine on it. */
+.vram {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 12px;
+}
+.vram__bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--surface-sunken, rgba(127, 127, 127, 0.2));
+}
+.vram__part { height: 100%; }
+.vram__part--llm { background: var(--accent); }
+.vram__part--comfy { background: #d59a5a; }
+.vram__part--voice { background: #8fb86a; }
+.vram__part--hearing { background: #9b8ad6; }
