@@ -124,7 +124,9 @@ Two things to know first:
 **1. Back up your progress**, with the app closed:
 
 ```bash
-cp ~/.config/com.rubans231.kotobanokizuna/kotoba.db ~/kotoba-backup-$(date +%F).db
+mkdir -p ~/kotoba-backup-$(date +%F)
+# With kotoba.db-wal: after a crash, the newest progress is still in that one.
+cp ~/.config/com.rubans231.kotobanokizuna/kotoba.db* ~/kotoba-backup-$(date +%F)/
 ```
 
 **2. Check and build** (from the repository, on the branch you want to build):

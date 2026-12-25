@@ -126,7 +126,7 @@ listed at the top of `src-tauri/comfyui/train_anima_lora.sh`.
 
 | File | Folder | Contents |
 |---|---|---|
-| `kotoba.db` | config | All progress. Copy it, with the app closed, to back up |
+| `kotoba.db` | config | All progress. To back up, copy `kotoba.db*` with the app closed: after a crash the newest is in `kotoba.db-wal` |
 | `.env` | config | Settings |
 | `generated_images/` | data | Character art |
 | `lora_datasets/` | data | Training images and captions |
