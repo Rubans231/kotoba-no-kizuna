@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
 import { Pencil } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { artSrc } from '../../lib/artUrl';
@@ -23,7 +23,9 @@ export function ProfileHero({ characterId, onChange }: { characterId: string; on
   const { art, assets, choice } = useHeroChoices(characterId);
   const persona = usePersona(characterId);
   const instance = useBoundStore((s) => Object.values(s.companions).find((c) => c.characterId === characterId));
-  const [line] = useState(() => (instance?.isFavorite ? cheerFor(greetingFor(new Date().getHours()))?.text : null));
+  // Only the favourite speaks here; again when she becomes it.
+  const isFavourite = Boolean(instance?.isFavorite);
+  const line = useMemo(() => (isFavourite && characterId ? cheerFor(greetingFor(new Date().getHours()))?.text : null), [characterId, isFavourite]);
   const view = choice ? heroView(choice, art, assets, characterId) : null;
   const src = view ? (view.file ? artSrc(view.src) : view.src) : null;
   const name = persona?.displayName ?? '';

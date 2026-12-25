@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Heart, Volume2 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
@@ -97,7 +97,10 @@ export function FavouriteGreeting() {
   const companions = useBoundStore((s) => s.companions);
   const enabled = useBoundStore((s) => s.settings.cheers.enabled);
   const persona = usePersona(favourite?.characterId ?? '');
-  const [greeting] = useState(() => cheerFor(greetingFor(new Date().getHours())));
+  // Again whenever the favourite changes: chosen here, the greeting follows at once.
+  // Keyed on who she is, not on her record, so the line doesn't change when her bond does.
+  const favouriteId = favourite?.characterId;
+  const greeting = useMemo(() => (favouriteId ? cheerFor(greetingFor(new Date().getHours())) : null), [favouriteId]);
   const picture = useCheerPicture(favourite?.characterId ?? '', greeting?.pose ?? null);
 
   // Spoken the first time the home page is opened each day.
