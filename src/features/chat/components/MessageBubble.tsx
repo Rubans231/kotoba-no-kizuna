@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { FileText, Languages, Link2, Music, Reply, Video } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Annotation, ChatMessage } from '../../../core/types/chat';
@@ -51,7 +51,13 @@ interface MessageBubbleProps {
 
 const NO_ANNOTATIONS: Annotation[] = [];
 
-export function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply }: MessageBubbleProps) {
+/**
+ * One message and its tools. Memoized: a conversation re-renders when a
+ * message lands or its state changes, and the other bubbles, each with its
+ * words split and furigana laid out, stay as they are. For that the
+ * callbacks it gets must be stable (see Conversation).
+ */
+export const MessageBubble = memo(function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply }: MessageBubbleProps) {
   const { vocab, quote, sources, proposals, attachments } = message.details;
   const annotations = useBoundStore(
     useShallow((s) => {
@@ -122,4 +128,4 @@ export function MessageBubble({ message, aids, onHover, onLeave, onPick, onReply
       ))}
     </div>
   );
-}
+});
