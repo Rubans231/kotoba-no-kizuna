@@ -9,13 +9,21 @@
 Needs only the Python standard library plus the `comfy` command. Safe to
 re-run: an existing install is kept, and models already on disk are skipped.
 See README.md in this folder for the manual equivalent.
+
+What it installs gets the versions in tested-versions.json: ComfyUI's commit,
+each node's version or commit, and (on a fresh install) the Python packages.
+--latest takes the newest of everything instead. To update the versions, run
+`comfy node save-snapshot` on a setup that works and copy the file over
+tested-versions.json.
 """
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -70,6 +78,17 @@ MODELS = [
 ]
 BASE_MODEL = (f"{ANIMA}/diffusion_models/anima-base-v1.0.safetensors", "diffusion_models", 4182218328)
 
+# The tested setup, as a ComfyUI-Manager snapshot (`comfy node save-snapshot`).
+TESTED = HERE / "tested-versions.json"
+TESTED_PYTHON = (3, 12)
+TESTED_CUDA = "13.0"
+# PyTorch's build differs per graphics card; the tested one is NVIDIA's, so
+# on other cards these are left to comfy-cli.
+GPU_PACKAGES = {"torch", "torchvision", "torchaudio", "triton"}
+GPU_PREFIXES = ("nvidia-", "cuda-")
+# The installer's own tools: whichever version is running it.
+NOT_PINNED = {"pip", "setuptools", "uv", "comfy-cli"}
+
 # LoRA training. Its own environment, because sd-scripts pins versions that
 # differ from ComfyUI's. train_anima_lora.sh looks in these two folders.
 SD_SCRIPTS_REPO = "https://github.com/kohya-ss/sd-scripts"
@@ -91,22 +110,107 @@ def folder_name(node: str) -> str:
     return node.rstrip("/").rsplit("/", 1)[-1].lower()
 
 
+def git(folder: Path, *args: str) -> None:
+    print("+ git -C", folder, *args, flush=True)
+    subprocess.run(["git", "-C", str(folder), *args], check=True)
+
+
+def tested() -> dict:
+    return json.loads(TESTED.read_text(encoding="utf-8"))
+
+
+def constraints(versions: dict, gpu: str | None) -> list[str]:
+    """The snapshot's Python packages as `name==version` lines for pip/uv."""
+    lines = []
+    for spec in versions.get("pips", {}):
+        name, pinned, _ = spec.partition("==")
+        name = name.strip().lower()
+        if not pinned or any(c in spec for c in " @/;") or name in NOT_PINNED:
+            continue  # URLs and local paths aren't versions
+        if (name in GPU_PACKAGES or name.startswith(GPU_PREFIXES)) and gpu != "nvidia":
+            continue
+        lines.append(spec.strip())
+    return lines
+
+
+def pinned(node: str, versions: dict) -> tuple[str, str | None]:
+    """What to install for a node, and the commit to check out afterwards (git only)."""
+    registry = versions.get("cnr_custom_nodes", {})
+    if node in registry:
+        return f"{node}@{registry[node]}", None
+    for url, info in versions.get("git_custom_nodes", {}).items():
+        if folder_name(url) == folder_name(node) and not info.get("disabled"):
+            return url, info["hash"]
+    return node, None
+
+
+def check_out(node_dir: Path, node: str, commit: str) -> None:
+    folder = next((p for p in node_dir.iterdir() if p.name.lower() == folder_name(node)), None)
+    if folder is None:
+        raise SystemExit(f"{node} was installed, but its folder isn't in {node_dir}.")
+    try:
+        git(folder, "checkout", "--quiet", commit)
+    except subprocess.CalledProcessError:
+        git(folder, "fetch", "--quiet", "origin", commit)  # a shallow clone
+        git(folder, "checkout", "--quiet", commit)
+
+
 def install(args: argparse.Namespace) -> None:
     workspace: Path = args.workspace
-    if (workspace / "main.py").exists():
+    versions = {} if args.latest else tested()
+    fresh = not (workspace / "main.py").exists()
+
+    # Constraints pin every package that pip or uv installs, including those
+    # comfy-cli and the nodes install, to the tested version. Only on a fresh
+    # install with the tested Python: they could downgrade an existing setup.
+    pins = constraints(versions, args.gpu) if fresh else []
+    if pins and sys.version_info[:2] != TESTED_PYTHON:
+        print(f"Python {sys.version.split()[0]} isn't the tested {TESTED_PYTHON[0]}.{TESTED_PYTHON[1]}: packages aren't pinned.")
+        pins = []
+    if pins:
+        with tempfile.NamedTemporaryFile("w", suffix="-constraints.txt", delete=False, encoding="utf-8") as file:
+            file.write("\n".join(pins) + "\n")
+        os.environ["PIP_CONSTRAINT"] = os.environ["UV_CONSTRAINT"] = file.name
+    try:
+        install_pinned(args, workspace, versions, fresh)
+    finally:
+        if pins:
+            os.unlink(file.name)
+
+
+def install_pinned(args: argparse.Namespace, workspace: Path, versions: dict, fresh: bool) -> None:
+    if not fresh:
         print(f"ComfyUI already installed in {workspace}")
+        commit = versions.get("comfyui")
+        if commit and (workspace / ".git").exists():
+            head = subprocess.run(["git", "-C", str(workspace), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            if head and head != commit:
+                print(f"  Note: it is at {head[:10]}; the app was tested with {commit[:10]}. It is left as it is.")
     else:
-        comfy(workspace, "install", f"--{args.gpu}")
+        command = ["install", f"--{args.gpu}"]
+        if versions.get("comfyui"):
+            command.append(f"--commit={versions['comfyui']}")
+            if args.gpu == "nvidia":
+                command.append(f"--cuda-version={TESTED_CUDA}")
+        comfy(workspace, *command)
 
     # Packs installed by hand may differ in case from their registry ID;
     # installing again would leave two copies.
     node_dir = workspace / "custom_nodes"
     installed = {p.name.lower() for p in node_dir.iterdir() if p.is_dir()} if node_dir.is_dir() else set()
+    checked_out = False
     for node in REQUIRED_NODES + (EXTRA_NODES if args.extras else []):
         if folder_name(node) in installed:
             print(f"Already installed: {folder_name(node)}")
             continue
-        comfy(workspace, "node", "install", "--exit-on-fail", node)
+        spec, commit = pinned(node, versions)
+        comfy(workspace, "node", "install", "--exit-on-fail", spec)
+        if commit:
+            check_out(node_dir, spec, commit)
+            checked_out = True
+    if checked_out:
+        # The nodes' requirements were installed for their newest commit.
+        comfy(workspace, "node", "restore-dependencies")
 
     for source in sorted(p for p in BUNDLED_NODES.iterdir() if p.is_dir()):
         shutil.copytree(source, node_dir / source.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
@@ -228,6 +332,7 @@ def main() -> int:
     parser.add_argument("--base", action="store_true", help="also download anima-base-v1.0 (training against Base)")
     parser.add_argument("--extras", action="store_true", help="also install optional node packs the app doesn't use")
     parser.add_argument("--training", action="store_true", help="only install the LoRA training tools (Linux, NVIDIA)")
+    parser.add_argument("--latest", action="store_true", help="install the newest versions, not the tested ones in tested-versions.json")
     parser.add_argument("--check", action="store_true", help="only check a running ComfyUI")
     parser.add_argument("--url", default="http://127.0.0.1:8188", help="for --check; default: %(default)s")
     args = parser.parse_args()

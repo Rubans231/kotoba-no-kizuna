@@ -8,8 +8,28 @@ splash art. The app runs without it.
 3. [Verify](#3-verify)
 4. [Optional: LoRA training](#optional-lora-training)
 
-Tested with ComfyUI 0.48, comfy-cli 1.31 and Python 3.12 on Arch Linux with an
-RTX 4070 Ti (12 GB), with llama-server running on the same GPU.
+Tested with ComfyUI 0.48 (commit `6fe8a346`), comfy-cli 1.31, Python 3.12 and
+PyTorch 2.14.1 with CUDA 13.0 on CachyOS with an RTX 4070 Ti (12 GB), with
+llama-server running on the same GPU.
+
+### Tested versions
+
+`setup_comfyui.py` installs the versions in `tested-versions.json`: ComfyUI's commit,
+each node's registry version or git commit, and, on a fresh install with Python 3.12,
+every Python package.
+An existing ComfyUI is not changed; the script only says when its commit differs.
+
+On NVIDIA it installs PyTorch for CUDA 13.0, which needs a driver from the 580 series
+or newer and a GTX 16 or RTX 20-series card or newer. On other cards PyTorch is left to
+comfy-cli.
+
+To update them, on a setup where the app's art works:
+
+```bash
+comfy node save-snapshot --output tested-versions.json   # then replace the one here
+```
+
+`--latest` ignores them and takes the newest of everything, to try a newer setup.
 
 ## Requirements
 
@@ -51,6 +71,7 @@ For `--gpu`, use `nvidia`, `amd`, `m-series` (Apple Silicon) or `cpu`.
 |---|---|
 | `--base` | Also download `anima-base-v1.0`, for training against Base |
 | `--extras` | Also install node packs that are useful by hand but not used by the app |
+| `--latest` | Newest versions instead of those in `tested-versions.json` |
 | `--workspace PATH` | Install somewhere other than `~/comfy/ComfyUI`. Then set the paths in [Configuration](../../docs/configuration.md#comfyui) |
 
 The script is safe to re-run. It keeps an existing ComfyUI, adds what is missing and

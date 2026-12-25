@@ -37,6 +37,7 @@
       "comfyui/workflows/": "comfyui/workflows/",
       "comfyui/train_anima_lora.sh": "comfyui/train_anima_lora.sh",
       "comfyui/setup_comfyui.py": "comfyui/setup_comfyui.py",
+      "comfyui/tested-versions.json": "comfyui/tested-versions.json",
       "comfyui/custom_nodes/": "comfyui/custom_nodes/"
     },
     "icon": [
