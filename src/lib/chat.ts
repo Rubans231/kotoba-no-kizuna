@@ -6,7 +6,7 @@ import { BRACKET_RULES } from './autoTalk';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import { buildSystemPrompt } from '../core/types/companion';
-import type { CompanionReply, Correction } from '../core/types/companion';
+import type { CompanionReply, Correction, VocabIntroduced } from '../core/types/companion';
 import { conversationId } from '../core/types/chat';
 import { earlierChatsWith } from './collection';
 import { effectsFor, giveResonance } from './talentActions';
@@ -14,6 +14,7 @@ import { RESONANCE } from './talents';
 import { isHeadmasterChat } from './headmasterChats';
 import { currentHeadmasterChat, openHeadmasterChat } from './headmasterActions';
 import type { ChatMessage, Source } from '../core/types/chat';
+import type { StudyCard } from '../core/types/study';
 import type { Subject } from '../core/types/subject';
 import { advanceCommission } from './commissions';
 import { insertObservation, upsertCompanion } from './db';
@@ -48,6 +49,9 @@ const REFERENCE_SHARE = 0.25;
 const MAX_PASSAGES = 4;
 /** What a picture takes of the context, about, once the model has looked at it. */
 const TOKENS_PER_PICTURE = 1100;
+/** How far back in the chat, and how many unlearned cards, count as taught lately. */
+const TAUGHT_IN_LAST_MESSAGES = 30;
+const MAX_RECENTLY_TAUGHT = 40;
 /** How many of the player's mistakes being practised she is told of, the newest. */
 const MAX_PRACTISING = 8;
 
@@ -254,11 +258,13 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const inDeck = subtreeIds(store.decks, subject.deckId);
   // Numbered in the prompt; `fixed` in her reply names them by number.
   const practising = correctionsIn(inDeck, MAX_PRACTISING);
+  const deckCards = Object.values(store.cards).filter((card) => inDeck.has(card.deckId) && !card.tags.includes(CORRECTION_TAG));
+  const taughtHere = taughtInChat(messages);
+  const recentlyTaught = recentlyTaughtWords(taughtHere, deckCards);
   const basePrompt = buildSystemPrompt(persona, {
     relationshipStats: instance.relationshipStats,
-    knownVocab: Object.values(store.cards)
-      .filter((card) => card.state !== 'new' && inDeck.has(card.deckId) && !card.tags.includes(CORRECTION_TAG))
-      .map((card) => card.front),
+    knownVocab: deckCards.filter((card) => card.state !== 'new').map((card) => card.front),
+    recentlyTaught,
     subject,
     references: [...notes, ...material],
     enabledEffects: effectsFor(instance.characterId).globalEffects,
@@ -312,7 +318,8 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
     text: parsed.speech,
     translation: parsed.translation,
     details: {
-      vocab: parsed.vocab_introduced,
+      // "New in your deck" only for what is: not taught earlier in this chat, not a card already.
+      vocab: newWords(parsed.vocab_introduced, taughtHere, deckCards),
       delivery: parsed.delivery,
       // Older models or replies without it stay neutral.
       expression: isExpression(parsed.expression) ? parsed.expression : 'neutral',
@@ -351,6 +358,31 @@ function tidy(reply: CompanionReply, language = ''): CompanionReply {
       .filter((item) => item.word.trim())
       .map((item) => ({ ...item, meaning: plainMath(item.meaning), nuance: plainMath(item.nuance), mnemonic: plainMath(item.mnemonic) })),
   };
+}
+
+/** The words she taught in this chat lately (her "New in your deck"). Pure; exported for tests. */
+export function taughtInChat(messages: ChatMessage[]): Set<string> {
+  return new Set(messages.slice(-TAUGHT_IN_LAST_MESSAGES).flatMap((m) => (m.sender === 'companion' ? (m.details.vocab ?? []).map((v) => v.word) : [])));
+}
+
+/**
+ * What she must not teach again: the words of this chat lately, then the
+ * newest cards of the deck that aren't learned yet (knownVocab has the
+ * learned ones). Without it she taught a word just added again and again,
+ * since to her it wasn't known. Pure; exported for tests.
+ */
+export function recentlyTaughtWords(taughtHere: Set<string>, deckCards: StudyCard[]): string[] {
+  const unlearned = deckCards
+    .filter((card) => card.state === 'new')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((card) => card.front);
+  return [...new Set([...taughtHere, ...unlearned])].slice(0, MAX_RECENTLY_TAUGHT);
+}
+
+/** Of the words she lists, those really new: not taught in this chat lately, and no card yet. Pure; exported for tests. */
+export function newWords(words: VocabIntroduced[], taughtHere: Set<string>, deckCards: StudyCard[]): VocabIntroduced[] {
+  const inDeck = new Set(deckCards.map((card) => card.front));
+  return words.filter((word) => !taughtHere.has(word.word) && !inDeck.has(word.word));
 }
 
 /** Only real corrections: both sides there and different, at most two. Pure; exported for tests. */

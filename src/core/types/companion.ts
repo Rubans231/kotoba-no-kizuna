@@ -41,6 +41,8 @@ export interface CompanionPersona {
 export interface PromptContext {
   relationshipStats: RelationshipStats;
   knownVocab: string[];
+  /** Words taught lately: in this chat, or in the deck but not learned yet. Not to be taught again. */
+  recentlyTaught?: string[];
   subject: Subject;
   /** Passages from the player's material or the web that fit the message. */
   references: { title: string; text: string }[];
@@ -189,6 +191,12 @@ function correctionRule(language: string): string {
     : `things the player's last message got wrong about the subject: a definition, fact or idea mixed up (not opinions, not their grammar). better: the statement put right. ${common}`;
 }
 
+/** Words already taught lately: she moves on instead of teaching them again. Empty when there are none. */
+function recentlyTaughtBlock({ recentlyTaught = [] }: PromptContext): string {
+  if (recentlyTaught.length === 0) return '';
+  return `\n\nALREADY TAUGHT LATELY: ${recentlyTaught.join(', ')}. Never put these in vocab_introduced again, and don't keep explaining them: one example or one question about a word is enough, then move on to something new. Use them in passing, so they come back.`;
+}
+
 /** The mistakes the player is practising, numbered for `fixed`; empty when there are none. */
 function practisingBlock({ practising = [] }: PromptContext): string {
   if (practising.length === 0) return '';
@@ -225,7 +233,7 @@ ${language ? `Write ${language} only in its own script, never in Latin letters (
 You know ${subject.name} well. Stay in character, but the facts come first: if you are not sure, say so.
 Let the relationship shape your tone without mentioning it (0-100): trust ${stats.trust}, comfort ${stats.comfort}, friendship ${stats.friendship}, affection ${stats.affection}.
 
-LEVEL: ${subject.level || 'beginner'}.${known}${subjectBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
+LEVEL: ${subject.level || 'beginner'}.${known}${subjectBlock(ctx)}${recentlyTaughtBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
 
 ONE TURN: teach one idea, in 2 to 6 sentences, then let the player respond, often with a question that makes them use it. Correct mistakes kindly and say what was right about them.
 
@@ -289,7 +297,7 @@ LEARNER LEVEL: The player is roughly ${ctx.subject.level || 'a beginner'}. ${voc
 
 TEACHING DEPTH: ${teachingDepthInstruction(persona.rarity, forceDeep)}${abilitiesBlock}
 
-LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
+LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${recentlyTaughtBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
 
 RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape (judge player_tone first; your expression and speech follow from it):
 {

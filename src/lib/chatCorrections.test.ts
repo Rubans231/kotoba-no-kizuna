@@ -38,7 +38,7 @@ function setUp(language: string): string {
   return `${subject.id}:${INSTANCE}`;
 }
 
-const reply = (corrections: unknown, fixed: unknown = []) =>
+const reply = (corrections: unknown, fixed: unknown = [], vocab: unknown[] = []) =>
   JSON.stringify({
     player_tone: 'neutral',
     corrections,
@@ -47,7 +47,7 @@ const reply = (corrections: unknown, fixed: unknown = []) =>
     speech: 'Almost!',
     delivery: 'warm',
     translation: 'Almost!',
-    vocab_introduced: [],
+    vocab_introduced: vocab,
     relationship_delta: { affection: 0, trust: 0, respect: 0, comfort: 0, friendship: 0, study_compatibility: 0, shared_memories: 0 },
     player_state: 'unclear',
     answer_check: 'none',
@@ -148,5 +148,24 @@ describe('getting a practised mistake right', () => {
     await say(chat, 'こんにちは');
     expect(prompt).not.toContain('MISTAKES THEY ARE PRACTISING');
     expect(prompt).toContain('fixed: always []');
+  });
+});
+
+describe('a word already taught', () => {
+  const ODAYAKA = { word: '穏やか', reading: 'おだやか', meaning: 'calm', nuance: '', mnemonic: '', related_words: [] };
+
+  it('is not taught again: she is told so, and it is not shown as new a second time', async () => {
+    const chat = setUp('ja');
+    answer = reply([], [], [ODAYAKA]);
+    await say(chat, '穏やかって何？');
+    const first = useBoundStore.getState().conversations[chat].at(-1)!;
+    expect(first.details.vocab?.map((v) => v.word)).toEqual(['穏やか']);
+
+    // She lists it again, as in the screenshot: told it was taught, and not shown as new.
+    answer = reply([], [], [ODAYAKA]);
+    await say(chat, 'しましょう');
+    expect(prompt).toContain('ALREADY TAUGHT LATELY: 穏やか.');
+    expect(useBoundStore.getState().conversations[chat].at(-1)!.details.vocab).toEqual([]);
+    expect(cards()).toHaveLength(1);
   });
 });
