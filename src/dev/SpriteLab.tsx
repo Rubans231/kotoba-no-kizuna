@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParallax } from '../features/chat/useParallax';
-import { useBoundStore } from '../store/useBoundStore';
+import { voiceLevel } from '../lib/voice/levels';
 import { EXPRESSIONS } from '../core/types/expression';
 import type { Expression } from '../core/types/expression';
 import { CharacterSprite } from '../features/chat/components/CharacterSprite';
@@ -18,7 +18,7 @@ export function SpriteLab() {
     const timer = window.setInterval(() => {
       const t = performance.now() / 1000;
       const level = Math.max(0, Math.sin(t * 28) * 0.09 + Math.sin(t * 5.3) * 0.05 + 0.06);
-      useBoundStore.getState().setVoiceLevel(level);
+      voiceLevel.set(level);
     }, 25);
     return () => window.clearInterval(timer);
   }, [speaking]);

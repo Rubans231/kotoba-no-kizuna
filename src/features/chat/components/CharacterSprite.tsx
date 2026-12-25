@@ -7,6 +7,7 @@ import { frameKey } from '../../../lib/generation/expressionFrames';
 import type { Pose } from '../../../lib/generation/expressionFrames';
 import { BODY_POSE, FLAP, LipTracker, amplitude, mouthFallbacks, nextGlanceMs } from '../../../lib/characterMotion';
 import type { MouthShape } from '../../../lib/characterMotion';
+import { voiceLevel } from '../../../lib/voice/levels';
 import './characterMotion.css';
 
 /** How fast the mouth moves when a reply lands without a voice. */
@@ -54,12 +55,13 @@ function useVoiceMouth(on: boolean): MouthShape {
       return;
     }
     const tracker = new LipTracker();
-    const unsubscribe = useBoundStore.subscribe((state, before) => {
-      if (state.voiceLevel !== before.voiceLevel) tracker.push(performance.now(), state.voiceLevel);
-    });
+    const unsubscribe = voiceLevel.subscribe((level) => tracker.push(performance.now(), level));
     let frame = 0;
+    let last: MouthShape = 'closed';
     const tick = () => {
-      setShape(tracker.at(performance.now(), useBoundStore.getState().settings.ui.lipSyncDelayMs));
+      // A re-render only when the mouth changes, not on every frame.
+      const next = tracker.at(performance.now(), useBoundStore.getState().settings.ui.lipSyncDelayMs);
+      if (next !== last) setShape((last = next));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -88,10 +90,8 @@ function useTalkMotion(element: React.RefObject<HTMLImageElement | null>, on: bo
     let target = 0;
     let value = 0;
     let last = performance.now();
-    const unsubscribe = useBoundStore.subscribe((state, before) => {
-      // Speech is about 0.05 to 0.2; this is 0 to 1.
-      if (state.voiceLevel !== before.voiceLevel) target = Math.min(1, Math.max(0, (state.voiceLevel - 0.02) / 0.14));
-    });
+    // Speech is about 0.05 to 0.2; this is 0 to 1.
+    const unsubscribe = voiceLevel.subscribe((level) => (target = Math.min(1, Math.max(0, (level - 0.02) / 0.14))));
     let frame = 0;
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);

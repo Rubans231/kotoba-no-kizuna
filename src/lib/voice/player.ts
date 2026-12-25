@@ -3,6 +3,7 @@ import { useBoundStore } from '../../store/useBoundStore';
 import type { SpokenLine, Voice } from '../../core/types/voice';
 import { followEvent } from '../backendEvents';
 import { notify } from '../notify';
+import { voiceLevel } from './levels';
 import { directions, splitForSpeech, spokenLanguage } from './speech';
 
 /** Fixed, so that a character sounds the same every time. */
@@ -62,9 +63,9 @@ export async function speak({ id, text, voice, language, delivery = '' }: Speech
   }
 }
 
-/** Keeps the store's voiceLevel up to date. Call once at startup. */
+/** Keeps voiceLevel (./levels) up to date. Call once at startup. */
 export function followVoiceLevel(): Promise<void> {
-  return followEvent<number>('voice-level', (level) => useBoundStore.getState().setVoiceLevel(level));
+  return followEvent<number>('voice-level', (level) => voiceLevel.set(level));
 }
 
 export function stopSpeaking(): void {
