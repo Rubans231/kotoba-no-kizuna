@@ -99,6 +99,8 @@ export interface Block {
 export interface CityPlan {
   seed: number;
   style: StyleId;
+  /** 1, or more for the stress test: also of the traffic and the crowd. */
+  density: number;
   blocks: Block[];
   buildings: Building[];
   props: Prop[];
@@ -126,7 +128,7 @@ export function generateCity({ seed, style: styleId, names, title, density = 1 }
   const next = random(seed);
   const one = <T,>(items: readonly T[]): T => items[Math.floor(next() * items.length)];
   const between = ([a, b]: readonly [number, number]) => a + next() * (b - a);
-  const plan: CityPlan = { seed, style: styleId, blocks: [], buildings: [], props: [], signs: [], bridges: [], districts: [], solids: [], skyline: [], spawn: { x: 0, z: 24 } };
+  const plan: CityPlan = { seed, style: styleId, density, blocks: [], buildings: [], props: [], signs: [], bridges: [], districts: [], solids: [], skyline: [], spawn: { x: 0, z: 20 } };
 
   const put = (piece: string, x: number, z: number, turn = 0, options: { y?: number; scale?: number; solid?: number; colour?: string } = {}) => {
     const { y = KERB, scale = 1, solid = 0, colour } = options;
@@ -234,6 +236,9 @@ export function generateCity({ seed, style: styleId, names, title, density = 1 }
         const tower = build(x, z - 12, 23, 23, true, style.centre.body, style.centre.height);
         tower.top = 'crown_halo';
         tower.facade = 'glass';
+        tower.colour = style.glass[0];
+        // With the lit ribs.
+        tower.seed = 0.95;
         put('fountain', x, z + 11, 0, { solid: 4.7 });
         for (const s of [-1, 1]) {
           put('kiosk', x + 19 * s, z + 4, (-Math.PI / 2) * s, { solid: 1.7 });
@@ -269,7 +274,7 @@ export function generateCity({ seed, style: styleId, names, title, density = 1 }
         }
         put('kiosk', x - 10, z + 21, Math.PI, { solid: 1.7 });
         plan.signs.push({ x: x + 12, y: 4, z: z + 22, turn: 0, w: 9, h: 2.6, word: district, topic: names.length > 0, colour: style.accents[district % style.accents.length] });
-        districts[district] = { name: (names[district] ?? `District ${district + 1}`).slice(0, 48), x, z, landmark, spot: { x: x + 4, z: z + 14 }, arrive: { x, z: z + 22 }, accent: style.accents[district % style.accents.length] };
+        districts[district] = { name: (names[district] ?? `District ${district + 1}`).slice(0, 48), x, z, landmark, spot: { x: x + 4, z: z + 14 }, arrive: { x, z: z + 19 }, accent: style.accents[district % style.accents.length] };
       } else if (park) {
         for (let k = 0; k < 16 * density; k++) {
           const px = x + (next() - 0.5) * inner * 2;

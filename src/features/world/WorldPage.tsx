@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Gauge, MessageCircle, Shuffle } from 'lucide-react';
+import { Building2, Gauge, MessageCircle, Shuffle, Trees } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
 import { artSrc } from '../../lib/artUrl';
@@ -11,19 +11,23 @@ import { hashText } from '../../lib/world/random';
 import { Scene3D } from '../scene3d/Scene3D';
 import { use3d } from '../scene3d/use3d';
 import type { WorldPerson, WorldSceneParams, WorldStatus } from './worldScene';
+import { CityView } from './city/CityView';
 import './world.css';
 
 /** How many times more plants the stress test draws. */
 const STRESS = 3;
 
 /**
- * The world of the active subject, to walk around in: its land from the
- * subject's seed, a place for each of its topics, and the companions at
- * them. The active companion walks with you.
+ * The world of the active subject, to walk around in: a city in the style of
+ * the subject (city/), or the countryside, its land from the subject's seed.
+ * Either has a place for each topic and the companions at them; the active
+ * companion walks with you.
  */
 export function WorldPage() {
   const subject = useBoundStore((s) => s.subjects.find((x) => x.id === s.activeSubjectId) ?? s.subjects[0]);
-  const seeds = useBoundStore((s) => s.settings.world.seeds);
+  const world = useBoundStore((s) => s.settings.world);
+  const seeds = world.seeds;
+  const inCity = world.land !== 'countryside';
   const companions = useBoundStore((s) => s.companions);
   const activeCompanionId = useBoundStore((s) => s.activeCompanionId);
   const procedural = useBoundStore((s) => s.proceduralCharacters);
@@ -36,8 +40,8 @@ export function WorldPage() {
   const seed = subject ? (seeds[subject.id] ?? hashText(subject.id)) : 1;
   const biome = biomeFor(subject?.language ?? '', seed);
   const plan = useMemo(
-    () => generateWorld({ seed, biome, names: subject?.topics ?? [], density: stress ? STRESS : 1 }),
-    [seed, biome, subject?.topics, stress],
+    () => (inCity ? null : generateWorld({ seed, biome, names: subject?.topics ?? [], density: stress ? STRESS : 1 })),
+    [inCity, seed, biome, subject?.topics, stress],
   );
 
   const spriteOf = useCallback(
@@ -50,14 +54,16 @@ export function WorldPage() {
     return persona ? { name: persona.displayName, sprite: spriteOf(active.characterId) } : null;
   }, [active, procedural, spriteOf]);
   // The others wait at the places, one each; the library is yours.
-  const people = useMemo<WorldPerson[]>(() => {
-    const others = Object.values(companions).filter((c) => c.instanceId !== activeCompanionId);
-    return plan.regions.slice(1).flatMap((region, i) => {
-      const instance = others[i];
-      const persona = instance && resolvePersona(instance.characterId, procedural);
-      return persona ? [{ id: instance.instanceId, name: persona.displayName, sprite: spriteOf(instance.characterId), x: region.spot.x, z: region.spot.z }] : [];
-    });
-  }, [companions, activeCompanionId, procedural, plan, spriteOf]);
+  const others = useMemo(
+    () =>
+      Object.values(companions).flatMap((instance) => {
+        if (instance.instanceId === activeCompanionId) return [];
+        const persona = resolvePersona(instance.characterId, procedural);
+        return persona ? [{ id: instance.instanceId, name: persona.displayName, sprite: spriteOf(instance.characterId) }] : [];
+      }),
+    [companions, activeCompanionId, procedural, spriteOf],
+  );
+  const people = useMemo<WorldPerson[]>(() => (plan?.regions.slice(1) ?? []).flatMap((region, i) => (others[i] ? [{ ...others[i], ...region.spot }] : [])), [plan, others]);
 
   const talk = useCallback((instanceId: string) => {
     const { setActiveCompanion, setActiveTab } = useBoundStore.getState();
@@ -66,11 +72,11 @@ export function WorldPage() {
   }, []);
   // The scene keeps what it was made with; only these callbacks reach it later.
   const onStatus = useRef(setStatus).current;
-  const params = useMemo<WorldSceneParams>(() => ({ plan, companion, people, onStatus, onTalk: talk }), [plan, companion, people, onStatus, talk]);
+  const params = useMemo<WorldSceneParams | null>(() => plan && { plan, companion, people, onStatus, onTalk: talk }, [plan, companion, people, onStatus, talk]);
 
   const newWorld = () => {
     if (!subject) return;
-    changeSettings({ world: { seeds: { ...seeds, [subject.id]: (seed * 1103515245 + 12345) >>> 0 } } });
+    changeSettings({ world: { ...world, seeds: { ...seeds, [subject.id]: (Math.imul(seed, 1103515245) + 12345) >>> 0 } } });
   };
 
   if (!subject) return <p className="muted world-empty">Make a subject first: its world is made from it.</p>;
@@ -86,10 +92,33 @@ export function WorldPage() {
     );
   }
 
+  const landSwitch = (
+    <button className="btn btn--small" onClick={() => changeSettings({ world: { ...world, land: inCity ? 'countryside' : 'city' } })} title="The city, or the countryside">
+      {inCity ? <Trees size={13} /> : <Building2 size={13} />} {inCity ? 'Countryside' : 'City'}
+    </button>
+  );
+  if (!params) {
+    return (
+      <CityView
+        key={subject.id}
+        subject={subject}
+        seed={seed}
+        quality={quality}
+        companion={companion}
+        companionKey={activeCompanionId ?? ''}
+        others={others}
+        onTalk={talk}
+        onNewWorld={newWorld}
+        onFail={() => setFailed(true)}
+        landSwitch={landSwitch}
+      />
+    );
+  }
+
   return (
     <div className="world-page">
       <Scene3D
-        key={`${seed}:${stress}:${activeCompanionId ?? ''}:${people.length}`}
+        key={`${seed}:${biome}:${stress}:${subject.topics.join('|')}:${activeCompanionId ?? ''}:${people.length}`}
         quality={quality}
         load={() => import('./worldScene').then((m) => m.createWorldScene)}
         params={params}
@@ -104,6 +133,7 @@ export function WorldPage() {
           {status?.place && <div className="world-place">{status.place}</div>}
         </div>
         <div className="world-tools">
+          {landSwitch}
           <button className={`btn btn--small ${stress ? 'btn--active' : ''}`} aria-pressed={stress} onClick={() => setStress((s) => !s)} title={`${STRESS} times the plants, to see how much this computer draws`}>
             <Gauge size={13} /> Stress test
           </button>

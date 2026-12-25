@@ -112,7 +112,7 @@ export interface AppSettings {
   /** The sound of the place behind a story (a café, a train): how loud, and whether at all. */
   storySound: { volume: number; muted: boolean };
   /** The world of each subject: its seed, by subject ID, once the player asked for another (src/features/world/). */
-  world: { seeds: Record<string, number> };
+  world: { seeds: Record<string, number>; land: 'city' | 'countryside' };
   /** The favourite companion's greetings and cheers (src/lib/cheers.ts): at all, in reviews, and spoken. */
   cheers: { enabled: boolean; inReviews: boolean; voice: boolean };
   /** What was chosen in the first-run setup (or from a preset since): Restore downloads it again if it's gone. */
@@ -152,7 +152,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   setupChoice: null,
   moments: true,
   storySound: { volume: 0.5, muted: false },
-  world: { seeds: {} },
+  world: { seeds: {}, land: 'city' },
   cheers: { enabled: true, inReviews: true, voice: true },
   autoTalk: false,
   grudges: {},

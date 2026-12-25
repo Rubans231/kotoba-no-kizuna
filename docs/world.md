@@ -1,6 +1,41 @@
 # The world
 
-**World** in the sidebar: the land of the active subject, to walk around in, in third person.
+**World** in the sidebar: the active subject's world, to walk around in, in third person. It
+opens in the **city** (a demo); **Countryside** switches to the open land, and the choice is kept.
+
+## The city
+
+Seven kinds, chosen from the subject (`src/lib/world/city/styles.ts`):
+
+| City | Subjects |
+|---|---|
+| Neon metropolis | Japanese, Chinese, Korean |
+| Grand boulevards | European languages; history, law, philosophy, literature, art |
+| Desert skyline | Arabic, Hindi |
+| Science city | Physics, mathematics, programming, engineering |
+| Garden city | Biology, medicine, chemistry, the environment |
+| Financial district | Economics, business, accounting, statistics |
+| Metropolis | Anything else |
+
+A language wins; otherwise the words of the subject's name count most, then its description and
+topics. The shop signs are in the language being learned, the big screens show the topics, and
+each topic (up to eight) has a district with a landmark, where one of your companions waits.
+The companion you chat with follows you. Companions are pictures for now.
+
+| Key | |
+|---|---|
+| W A S D or the arrows | Walk |
+| Shift | Run |
+| Space | Jump |
+| Drag | Look around, also up at the towers |
+| Wheel | Closer or further |
+| M | The map: click a district to go there |
+| T | Sunset, night, day |
+| E | Talk to whoever is close |
+
+What the demo doesn't have yet: sound, interiors, quests, and lessons in the world.
+
+## The countryside
 
 - **Places**: the library in the middle, where you start, and one place for each topic of the
   subject (4 to 8 in all), named after it: a village, a shrine, a tower or a camp. Roads join
@@ -37,7 +72,17 @@ app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
   buildings, plants (`generate.ts`), walking and collisions (`movement.ts`), the six biomes and
   their colours (`biomes.ts`). The same seed gives the same world, so only the seed is kept
   (`settings.world.seeds`, by subject).
-- `src/features/world/`: the page, and the three.js scene (`worldScene.ts`).
+- `src/features/world/`: the page, and the countryside's three.js scene (`worldScene.ts`).
+- `src/lib/world/city/`: the city from a seed, pure and tested (`styles.ts`, `plan.ts`,
+  `walk.ts`, `traffic.ts`). `src/features/world/city/`: its scene, a file for each thing it
+  draws (`facade`, `streets`, `signs`, `life`, `atmosphere`, `character`).
+- The city's kit and the main character are modelled, and the character rigged, in Blender
+  from code. The walking, running and jumping are animated in `character.ts`:
+
+  ```bash
+  blender -b --factory-startup --python scripts/blender/world_city.py
+  blender -b --factory-startup --python scripts/blender/world_character.py
+  ```
 - The kit: `scripts/blender/world_assets.py` builds every tree, rock, building and prop in
   Blender, from code:
 
