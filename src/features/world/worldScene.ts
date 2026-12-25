@@ -410,7 +410,9 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
     const moving = forward !== 0 || strafe !== 0;
     if (moving) {
       const speed = (keys.has('shift') ? RUN : WALK) * dt;
-      const angle = view.yaw + Math.atan2(strafe, forward) + Math.PI;
+      // Forward is away from the camera (yaw + π); right turns clockwise from it, seen from above,
+      // so strafing subtracts. (Adding it had A and D mirrored.)
+      const angle = view.yaw + Math.PI - Math.atan2(strafe, forward);
       const dx = Math.sin(angle) * speed;
       const dz = Math.cos(angle) * speed;
       const moved = moveWithCollisions(plan, obstacles, player.position.x, player.position.z, dx, dz, 0.35);
