@@ -16,7 +16,7 @@ llama-server running on the same GPU.
 
 `setup_comfyui.py` installs the versions in `tested-versions.json`: ComfyUI's commit,
 each node's registry version or git commit, and, on a fresh install with Python 3.12,
-every Python package.
+every Python package. `training-constraints.txt` does the same for LoRA training.
 An existing ComfyUI is not changed; the script only says when its commit differs.
 
 On NVIDIA it installs PyTorch for CUDA 13.0, which needs a driver from the 580 series

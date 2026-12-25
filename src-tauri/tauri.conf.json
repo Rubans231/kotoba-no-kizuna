@@ -38,6 +38,7 @@
       "comfyui/train_anima_lora.sh": "comfyui/train_anima_lora.sh",
       "comfyui/setup_comfyui.py": "comfyui/setup_comfyui.py",
       "comfyui/tested-versions.json": "comfyui/tested-versions.json",
+      "comfyui/training-constraints.txt": "comfyui/training-constraints.txt",
       "comfyui/custom_nodes/": "comfyui/custom_nodes/"
     },
     "icon": [

@@ -95,6 +95,7 @@ SD_SCRIPTS_REPO = "https://github.com/kohya-ss/sd-scripts"
 SD_SCRIPTS_VERSION = "v0.13.1"
 TRAINING_HOME = Path.home() / "comfy"
 TORCH = ["torch==2.14.1", "torchvision==0.29.1", "--index-url", "https://download.pytorch.org/whl/cu130"]
+TRAINING_CONSTRAINTS = HERE / "training-constraints.txt"
 
 # The workflows the app submits. regional and t2i_upscale are manual-only.
 APP_WORKFLOWS = ["t2i_base", "single_ipa", "double_ipa", "four_ipa", "i2i", "inpaint", "face_mask"]
@@ -232,7 +233,7 @@ def install_pinned(args: argparse.Namespace, workspace: Path, versions: dict, fr
     print("\nDone. (Re)start ComfyUI with: comfy launch\nThen verify with:         python setup_comfyui.py --check")
 
 
-def install_training() -> None:
+def install_training(latest: bool) -> None:
     def run(*command: str, cwd: Path | None = None) -> None:
         print("+", " ".join(command), flush=True)
         subprocess.run(command, check=True, cwd=cwd)
@@ -249,6 +250,8 @@ def install_training() -> None:
     if not Path(python).exists():
         run(*([uv, "venv", "--python", "3.12"] if uv else [sys.executable, "-m", "venv"]), str(venv))
     pip = [uv, "pip", "install", "--python", python] if uv else [python, "-m", "pip", "install"]
+    if not latest:
+        pip += ["--constraint", str(TRAINING_CONSTRAINTS)]
     run(*pip, *TORCH)
     run(*pip, "-r", "requirements.txt", cwd=scripts)  # it contains "-e .", so cwd matters
     run(python, "-c", "import torch; assert torch.cuda.is_available(), 'PyTorch cannot see an NVIDIA GPU'")
@@ -345,7 +348,7 @@ def main() -> int:
     if args.gpu is None and not args.training and not (args.workspace / "main.py").exists():
         parser.error("--gpu is required to install ComfyUI")
     try:
-        install_training() if args.training else install(args)
+        install_training(args.latest) if args.training else install(args)
     except FileNotFoundError as error:
         hint = " - run: pip install comfy-cli" if error.filename == "comfy" else ""
         print(f"`{error.filename}` not found{hint}", file=sys.stderr)
