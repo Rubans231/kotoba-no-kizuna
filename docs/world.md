@@ -33,7 +33,8 @@ The companion you chat with follows you. Companions are pictures for now.
 | T | Sunset, night, day |
 | E | Talk to whoever is close |
 
-What the demo doesn't have yet: sound, interiors, quests, and lessons in the world.
+**Voices** (at the top) turns the people's voices on or off; off, their words still show over their
+heads. What the demo doesn't have yet: interiors, and lessons in the world.
 
 ## Playing in the city
 
@@ -42,7 +43,9 @@ What the demo doesn't have yet: sound, interiors, quests, and lessons in the wor
 | Near | E |
 |---|---|
 | A companion | Her menu: chat with her, ask if she needs anything (her quest), or what her quest needs now: give her the drink, tell her how it went, be quizzed |
-| A passer-by | They stop, turn to you and say something, in the language of the subject, with its reading and meaning |
+| Anyone in the street | They stop and turn to you: talk (see [The people](#the-people)) |
+| Someone's dropped shopping | Pick it up: what it is, in the language |
+| Their car, with their suitcase | Put it in the boot |
 | A vending machine | Drinks named in the language (5 shards): read them to know which is which. You run faster for a minute |
 | A shop sign (facing it) | What it says and means; **Add to my deck** makes it a card |
 | A bench | Sit down; E or a step stands you up |
@@ -54,6 +57,50 @@ diamond on the map, show where to go. Done, it pays XP and shards and brings you
 her. One quest at a time; they are kept per subject (`settings.world.quests`).
 The rules are `src/lib/world/quests.ts`, what the city says `src/lib/world/city/encounters.ts`
 (both tested), the game's side `src/features/world/city/Play.tsx`.
+
+## The people
+
+About 200 people live in the city, each someone: a name in the language (田中健二, read
+たなかけんじ), an age, a life (office workers, students, old people, parents with their
+children, dog walkers, couriers, tourists, travellers with luggage, shoppers, joggers,
+friends out together, street cleaners), a temper (warm or curt, trusting or wary, proud,
+talkative, always in a hurry) and a voice.
+
+- **Their day.** Their needs grow (thirst, hunger, rest, company, errands, work, home) and
+  the most pressing sends them somewhere: a vending machine, a shop, a café, a bench, the
+  park, their work, home, the bus stop. They walk the pavements, wait at the crossings for
+  their green, go into buildings and come out again, take the bus and come back. At night
+  most go home.
+- **What they say.** On the phone, to whoever walks with them (friends chat, a child asks
+  "are we there yet?"), to themselves when something goes wrong, a "good morning" to you in
+  passing. The words show over their heads (their reading and meaning when you are close),
+  and with the voice model they are spoken: from where they stand, moving as they walk
+  past. Footsteps, and the street behind it all.
+- **What happens to them.** A traveller drags two suitcases to a parked car, resting every
+  few steps, then drives off. A shopper drops their bag and picks things up one by one. A
+  tourist loses their way and stands looking about. Left alone, they manage by themselves.
+- **Talking to them.** E stops them. They open as they would: busy and walking on, wary,
+  glad to see you again, asking the way. The choices fit what they are dealing with (offer
+  to help, show them the way, offer your drink, ask what they are doing, their name), each
+  said in the language; anything else, type it: the language model answers in their
+  character and situation, in the language, and what you say can change what they do (they
+  may walk with you, go somewhere else, sit down, or end it). Whether they let you help
+  depends on who they are: a proud old man can manage by himself, a wary one says no
+  thanks, someone in a hurry has no time; asking again can change their mind. Their lines
+  can go into your deck.
+- **Helping.** Carry their suitcase to the car (the beacon shows where) and put it in with
+  E; pick up their shopping; take someone lost where they are going (they follow you). It
+  pays XP and shards, and they remember.
+- **They remember you.** How often you met, how they feel about you, whether you know their
+  name, and a few things that happened, per subject and city (`settings.world.people`).
+
+The people are `src/lib/world/city/people/` (pure and tested): who they are (`persona.ts`),
+the pavements and crossings (`paths.ts`), where they go (`places.ts`), their day
+(`town.ts`), what they say (`lines.ts`: Japanese, Chinese, Korean, Spanish, French, German,
+English otherwise) and talking with them (`talk.ts`). Drawn by
+`src/features/world/city/people.ts`, heard through `sound.ts` (the `speech_audio` command
+gives the page a line's WAV, placed in 3D with Web Audio), their words over them by
+`bubbles.ts`, and the conversation is `Talk.tsx`.
 
 ## The countryside
 

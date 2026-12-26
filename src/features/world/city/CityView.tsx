@@ -1,6 +1,16 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Gauge, Map as MapIcon, Moon, Shuffle, Sun, Sunset, X } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
+import { Gauge, Map as MapIcon, Moon, Shuffle, Sun, Sunset, Volume2, VolumeX, X } from 'lucide-react';
+import { useBoundStore } from '../../../store/useBoundStore';
+import { changeSettings } from '../../../lib/settings';
+import { signPhrase } from '../../../lib/world/city/encounters';
+import { Streets as Pavements } from '../../../lib/world/city/people/paths';
+import { findPlaces } from '../../../lib/world/city/people/places';
+import { Town } from '../../../lib/world/city/people/town';
+import type { PlayerState } from '../../../lib/world/city/people/town';
+import { signWords } from '../../../lib/world/city/styles';
+import { CitySound } from './sound';
 import type { Subject } from '../../../core/types/subject';
 import type { QualityProfile } from '../../../lib/scene3d/quality';
 import { BLOCK, RIVER, SIZE, generateCity } from '../../../lib/world/city/plan';
@@ -77,6 +87,24 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
 
   const topics = subject.topics;
   const plan = useMemo(() => generateCity({ seed, style, names: topics, title: subject.name, density: stress ? STRESS : 1 }), [seed, style, topics, subject.name, stress]);
+  const language = subject.language;
+  // Its people: the same for the same city; made again with it.
+  const town = useMemo(() => {
+    const pavements = new Pavements(plan);
+    const places = findPlaces(plan, pavements, signWords(plan.style, language), language);
+    return new Town(plan, pavements, places, language, { density: plan.density, signPhrase: (word) => signPhrase(word, language) });
+  }, [plan, language]);
+  const player = useMemo<PlayerState>(() => ({ x: plan.spawn.x, z: plan.spawn.z, facing: 0, carrying: null }), [town]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Their voices and steps, and the street behind them: while the page is open.
+  const [sound, setSound] = useState<CitySound | null>(null);
+  useEffect(() => {
+    const made = new CitySound();
+    setSound(made);
+    return () => made.dispose();
+  }, []);
+  const volume = useBoundStore((s) => s.settings.voice.volume);
+  useEffect(() => sound?.setVolume(volume ?? 1), [sound, volume]);
+  const voices = useBoundStore((s) => s.settings.world.voices !== false);
   const people = useMemo<WorldPerson[]>(
     () => plan.districts.slice(1).flatMap((district, i) => (others[i] ? [{ ...others[i], ...district.spot }] : [])),
     [plan, others],
@@ -86,12 +114,16 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     else setHourIndex((i) => (i + 1) % HOURS.length);
   }, []);
   const hour = HOURS[hourIndex];
-  const play = useCityPlay({ subject, plan, people, status, onTalk });
+  const play = useCityPlay({ subject, plan, people, status, onTalk, town, player, sound });
+  useEffect(() => {
+    void invoke('play_ambience', { kind: hour.hour === 'night' ? 'night' : 'street', volume: 0.18 * (volume ?? 1) }).catch(() => {});
+  }, [hour.hour, volume]);
+  useEffect(() => () => void invoke('stop_ambience').catch(() => {}), []);
   const targetKey = play.target ? `${Math.round(play.target.x)},${Math.round(play.target.z)}` : '';
   const target = useMemo(() => play.target, [targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const params = useMemo<CitySceneParams>(
-    () => ({ plan, language: subject.language, topics, companion, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, onStatus: setStatus, onAction: play.onAction, onKey }),
-    [plan, subject.language, topics, companion, people, hour.hour, travel, target, play.boostUntil, play.onAction, onKey],
+    () => ({ plan, language: subject.language, topics, companion, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, town, player, sound, nameOf: play.nameOf, onTownEvent: play.onTownEvent, onStatus: setStatus, onAction: play.onAction, onKey }),
+    [plan, subject.language, topics, companion, people, hour.hour, travel, target, play.boostUntil, town, player, sound, play.nameOf, play.onTownEvent, play.onAction, onKey],
   );
   // The scene is made once: it is made again when what it was made from changes.
   const madeFrom = JSON.stringify([subject.id, subject.name, topics, seed, style, stress, companionKey, companion?.sprite, people.map((p) => [p.id, p.sprite])]);
@@ -117,6 +149,17 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
           {landSwitch}
           <button className="btn btn--small" onClick={() => onKey('hour')} title="Day, sunset or night (T)">
             <hour.Icon size={13} /> {hour.label}
+          </button>
+          <button
+            className={`btn btn--small ${voices ? 'btn--active' : ''}`}
+            aria-pressed={voices}
+            onClick={() => {
+              const { world } = useBoundStore.getState().settings;
+              changeSettings({ world: { ...world, voices: !voices } });
+            }}
+            title={voices ? 'People speak aloud (needs the voice model). Click for their words only.' : 'People’s words only. Click to hear them speak.'}
+          >
+            {voices ? <Volume2 size={13} /> : <VolumeX size={13} />} Voices
           </button>
           <button className="btn btn--small" onClick={() => onKey('map')} title="The map, to go to a district at once (M)">
             <MapIcon size={13} /> Map

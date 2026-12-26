@@ -11,6 +11,12 @@ import { loadCharacter } from './character';
 import { Cutout } from './cutout';
 import { addBridges, addBuildings } from './facade';
 import { addLife } from './life';
+import { addTownsfolk } from './people';
+import { Bubbles } from './bubbles';
+import type { CitySound } from './sound';
+import { line } from '../../../lib/world/city/people/lines';
+import { describe } from '../../../lib/world/city/people/persona';
+import type { PlayerState, Town, TownEvent } from '../../../lib/world/city/people/town';
 import { Many, loadPieces, makeMaterials, placed } from './pieces';
 import type { Shared } from './pieces';
 import { addSigns } from './signs';
@@ -25,7 +31,12 @@ import { addStreets } from './streets';
 /** What the player can do where they stand, with E. */
 export type CityAction =
   | { kind: 'talk'; id: string; name: string }
-  | { kind: 'ask'; walker: number }
+  /** Someone of the town, by their number: they stop, turned to the player, until let go. */
+  | { kind: 'person'; id: number }
+  /** Someone's dropped shopping. */
+  | { kind: 'pickup'; id: number; index: number }
+  /** Their suitcase, into their car. */
+  | { kind: 'deliver'; id: number }
   | { kind: 'buy' }
   | { kind: 'read'; text: string }
   | { kind: 'sit' }
@@ -55,6 +66,15 @@ export interface CitySceneParams {
   target: { x: number; z: number } | null;
   /** Running faster until then (Date.now()): a drink from a machine. */
   boostUntil: number;
+  /** The people of the city (src/lib/world/city/people/), and what the player does with them. */
+  town: Town;
+  player: PlayerState;
+  /** Their voices and footsteps, if sound can play. */
+  sound: CitySound | null;
+  /** Someone's name, if the player knows it. */
+  nameOf: (id: number) => string | null;
+  /** Something happened to someone (helped, arrived): for the game. */
+  onTownEvent: (event: TownEvent) => void;
   onStatus: (status: CityStatus) => void;
   /** E on what is near (CityStatus.action); talking to a passer-by has already stopped them. */
   onAction: (action: CityAction) => void;
@@ -134,7 +154,12 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   }
 
   const life = addLife(stage, plan, pieces, materials, shared, plan.density);
+  const { town } = initial;
+  const folk = addTownsfolk(stage, town, pieces, materials);
+  const bubbles = new Bubbles(renderer.domElement.parentElement ?? document.body, initial.language);
+  let nightNow = 0;
   const atmosphere = makeAtmosphere(stage, shared, initial.hour, (night) => {
+    nightNow = night;
     materials.setNight(night);
     streets.setNight(night);
     life.setNight(night);
@@ -182,7 +207,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       player.rotation.y = out;
       velocity.set(0, 0);
     } else if (action.kind === 'stand') standUp();
-    else if (action.kind === 'ask') life.hold(action.walker, 7);
+    else if (action.kind === 'person') town.hold(action.id, 600);
     params.onAction(action);
   };
   const standUp = () => {
@@ -197,8 +222,21 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     const facing = player.rotation.y;
     const ahead = (px: number, pz: number) => ((px - x) * Math.sin(facing) + (pz - z) * Math.cos(facing)) / Math.max(0.01, Math.hypot(px - x, pz - z));
     if (near) return { kind: 'talk', id: near.id, name: near.name, label: `Talk to ${near.name}` };
-    const walker = life.nearestWalker(x, z, ASK_DISTANCE);
-    if (walker) return { kind: 'ask', walker: walker.index, label: 'Talk to them' };
+    const mine = params.player;
+    const car = town.carNear(mine);
+    if (car !== null) return { kind: 'deliver', id: car, label: 'Put the suitcase in the car' };
+    const item = town.itemNear(x, z);
+    if (item) {
+      const thing = line(params.language, 'items', item.item);
+      return { kind: 'pickup', id: item.id, index: item.index, label: `Pick up the ${thing.say}${thing.meaning !== thing.say ? ` (${thing.meaning})` : ''}` };
+    }
+    const someone = town.nearest(x, z, ASK_DISTANCE);
+    if (someone !== null) {
+      const person = town.people[someone];
+      const s = person.situation;
+      const hint = s?.kind === 'luggage' && s.help !== 'carrying' ? ' · struggling with a suitcase' : s?.kind === 'spill' ? ' · dropped their shopping' : s?.kind === 'lost' && person.activity === 'lost' ? ' · looks lost' : person.following === 'player' ? ' · walking with you' : '';
+      return { kind: 'person', id: someone, label: `Talk to ${params.nameOf(someone) ?? describe(person.persona)}${hint}` };
+    }
     if (machines.some((m) => Math.hypot(m.x - x, m.z - z) < USE_DISTANCE)) return { kind: 'buy', label: 'Buy a drink' };
     if (benches.some((b) => Math.hypot(b.x - x, b.z - z) < SIT_DISTANCE)) return { kind: 'sit', label: 'Sit down' };
     let sign: (typeof readable)[number] | null = null;
@@ -208,7 +246,9 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       if (d < best && ahead(candidate.x, candidate.z) > 0.3) [sign, best] = [candidate, d];
     }
     if (sign) {
-      const text = sign.topic ? initial.topics[sign.word] : words[sign.word];
+      // As signs.ts draws it.
+      const from = sign.topic && initial.topics.length ? initial.topics : words;
+      const text = from[sign.word % from.length];
       if (text) return { kind: 'read', text, label: `Read “${text}”` };
     }
     return null;
@@ -239,6 +279,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     if (!KEYS.has(key)) return;
     event.preventDefault();
     intro = INTRO_S;
+    params.sound?.wake();
     keys.add(key);
     if (event.repeat) return;
     if (key === ' ') jump = true;
@@ -252,6 +293,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   let dragging: { id: number; x: number; y: number } | null = null;
   const onPointerDown = (event: PointerEvent) => {
     dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    params.sound?.wake();
     intro = INTRO_S;
     // A button clicked before would take Space as a click.
     (document.activeElement as HTMLElement | null)?.blur();
@@ -308,6 +350,16 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   let airborne = false;
   let frames = 0;
   let since = 0;
+  const onRoad: { x: number; z: number }[] = [];
+  /** How far each has walked since their last footstep, and the player. */
+  const walked = new Float32Array(town.people.length);
+  let playerWalked = 0;
+  const lens = camera.position;
+  const head = (id: number) => {
+    const p = town.people[id];
+    if (!p || p.activity === 'inside' || p.activity === 'gone') return null;
+    return { x: p.x, y: KERB + p.persona.look.size * 1.72 - (p.activity === 'sit' ? 0.42 : p.activity === 'crouch' ? 0.4 : 0), z: p.z };
+  };
 
   stage.onFrame((t, dt) => {
     now = t;
@@ -418,7 +470,51 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       ring.scale.setScalar(1 + ((t * 0.8) % 1) * 0.6);
     }
     halos.forEach((halo, i) => halo.rotation.set(Math.sin(t * 0.35 + i * 2) * 0.3, 0, Math.cos(t * 0.28 + i * 2) * 0.3));
-    life.update(t, dt, player.position, companion?.root.position ?? null);
+    // The people: a step of their day, drawn, heard.
+    const mine = params.player;
+    mine.x = player.position.x;
+    mine.z = player.position.z;
+    mine.facing = player.rotation.y;
+    town.step({ time: t, dt: Math.min(dt, 0.1), player: mine, night: nightNow, solids });
+    onRoad.length = 0;
+    town.onRoad(onRoad);
+    life.update(t, dt, player.position, companion?.root.position ?? null, onRoad);
+    folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, carrying: mine.carrying !== null });
+    for (const event of town.events.splice(0)) {
+      if (event.kind !== 'said') {
+        params.onTownEvent(event);
+        continue;
+      }
+      const { said } = event;
+      bubbles.add(said.id, said.phrase, said.how, t);
+      const who = town.people[said.id];
+      params.sound?.say(said.phrase.say, who.persona.voice, params.language, () => head(said.id), {
+        delivery: said.how === 'phone' ? 'On the phone.' : said.how === 'mutter' ? 'Muttering to themselves.' : '',
+        // While the voice plays, the words stay up.
+        done: (played) => played && bubbles.keep(said.id, now + 1.2),
+      });
+    }
+    bubbles.update(t, camera, stage.size, head);
+    if (params.sound) {
+      const { sound } = params;
+      town.people.forEach((p, i) => {
+        if (p.speed < 0.2 || (p.x - lens.x) ** 2 + (p.z - lens.z) ** 2 > 120) return;
+        walked[i] += p.speed * dt;
+        const stride = p.speed > 2.4 ? 1.25 : 0.72 * p.persona.look.size;
+        if (walked[i] > stride) {
+          walked[i] -= stride;
+          sound.footstep(p.x, KERB, p.z, p.speed > 2.4 ? 0.8 : 0.45);
+        }
+      });
+      if (!airborne && speed > 0.5 && !seat) {
+        playerWalked += speed * dt;
+        if (playerWalked > (speed > WALK + 1 ? 1.3 : 0.75)) {
+          playerWalked = 0;
+          sound.footstep(player.position.x, height, player.position.z, 0.5);
+        }
+      }
+      sound.update(camera);
+    }
     atmosphere.update(dt, player.position);
 
     frames++;
@@ -447,7 +543,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
 
   // Development: the lab can stand you somewhere and look somewhere, to check the city without walking it.
   if (import.meta.env.DEV) {
-    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, life, skipIntro: () => (intro = INTRO_S) };
+    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, life, town, skipIntro: () => (intro = INTRO_S) };
   }
 
   return {
@@ -475,6 +571,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onMenu);
+      bubbles.dispose();
       atmosphere.dispose();
     },
   };

@@ -213,3 +213,138 @@
   stroke: #1b1f2a;
   stroke-width: 4;
 }
+
+/* What people say, over their heads (bubbles.ts). */
+.city-bubbles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.city-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 260px;
+  padding: 5px 10px 6px;
+  border-radius: 12px;
+  background: rgba(250, 248, 242, 0.93);
+  color: #1d1f27;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  text-align: center;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+
+.city-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  border: 6px solid transparent;
+  border-bottom: none;
+  border-top-color: rgba(250, 248, 242, 0.93);
+  transform: translateX(-50%);
+}
+
+/* On the phone, and to themselves: lighter, in italics. */
+.city-bubble--phone,
+.city-bubble--mutter {
+  background: rgba(30, 34, 46, 0.82);
+  color: #eef0f6;
+  font-style: italic;
+}
+
+.city-bubble--phone::after,
+.city-bubble--mutter::after {
+  border-top-color: rgba(30, 34, 46, 0.82);
+}
+
+.city-bubble__say {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.city-bubble__reading,
+.city-bubble__meaning {
+  display: none;
+  font-size: 11px;
+  line-height: 1.25;
+  opacity: 0.7;
+}
+
+/* Close up, their reading and meaning too. */
+.city-bubble--near .city-bubble__reading,
+.city-bubble--near .city-bubble__meaning {
+  display: block;
+}
+
+/* Talking with someone (Talk.tsx). */
+.city-talk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(520px, 90%);
+  max-height: min(62vh, 560px);
+}
+
+.city-talk__log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.city-talk__line {
+  position: relative;
+  max-width: 88%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.city-talk__line p {
+  margin: 0;
+}
+
+.city-talk__line--you {
+  align-self: flex-end;
+  background: rgba(80, 170, 200, 0.18);
+  text-align: right;
+}
+
+.city-talk__tools {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.city-talk__thinking {
+  margin: 0;
+  animation: city-thinking 1s ease-in-out infinite alternate;
+}
+
+@keyframes city-thinking {
+  from { opacity: 0.3; }
+}
+
+.city-talk__say {
+  display: flex;
+  gap: 6px;
+}
+
+.city-talk__say input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+}

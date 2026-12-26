@@ -23,7 +23,7 @@ export const SIZE = BLOCKS * PITCH + ROAD;
 /** The middle of each street, the same both ways. */
 export const STREETS = Array.from({ length: BLOCKS + 1 }, (_, i) => (i - BLOCKS / 2) * PITCH);
 /** The river takes the place of this row of blocks; its embankments are walked. */
-const RIVER_ROW = 2;
+export const RIVER_ROW = 2;
 export const RIVER = { from: RIVER_ROW * PITCH - BLOCK / 2 + PAVEMENT, to: RIVER_ROW * PITCH + BLOCK / 2 - PAVEMENT };
 /** The railway's loop runs over these streets. */
 export const RAIL = { half: PITCH * 1.5, height: 13, corner: 14 };

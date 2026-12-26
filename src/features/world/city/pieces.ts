@@ -91,7 +91,7 @@ export function makeMaterials(accent: string): Materials {
 }
 
 /** Roles whose colour is each one's own. */
-const COLOURED = new Set(['paint', 'canopy', 'cloth', 'trousers', 'walkerhair']);
+const COLOURED = new Set(['paint', 'canopy', 'cloth', 'trousers', 'walkerhair', 'skin']);
 
 /** So many of one piece: a draw per role, however many there are. */
 export class Many {
@@ -117,7 +117,7 @@ export class Many {
     for (const { mesh } of this.meshes) mesh.setMatrixAt(index, matrix);
   }
 
-  /** The colour of the roles that have one per instance; `role`: only that one's. */
+  /** The colour of the roles that have one per instance; `role`: only that one's. Skin's multiplies its own. */
   colour(index: number, colour: THREE.Color, role?: string): void {
     for (const part of this.meshes) if (COLOURED.has(part.role) && (!role || part.role === role)) part.mesh.setColorAt(index, colour);
   }

@@ -9,12 +9,15 @@ import { changeSettings } from '../../../lib/settings';
 import { subtreeIds } from '../../../lib/study/decks';
 import { CORRECTION_TAG, addFromChat } from '../../../lib/studyActions';
 import type { CityPlan } from '../../../lib/world/city/plan';
-import { drinks, signPhrase, walkerLine } from '../../../lib/world/city/encounters';
+import { drinks, signPhrase } from '../../../lib/world/city/encounters';
 import type { Phrase } from '../../../lib/world/city/encounters';
 import { NO_QUESTS, advance, objective, questsFor, quizQuestion } from '../../../lib/world/quests';
 import type { Quest, QuestEvent, QuestLog } from '../../../lib/world/quests';
 import type { WorldPerson } from '../worldScene';
+import type { PlayerState, Town } from '../../../lib/world/city/people/town';
 import type { CityAction, CityStatus } from './cityScene';
+import type { CitySound } from './sound';
+import { usePersonTalk } from './Talk';
 
 /**
  * Playing in the city: what happens when the player uses what is near
@@ -29,7 +32,6 @@ const DRINK_PRICE = 5;
 const BOOST_MS = 60_000;
 
 type Dialog =
-  | { kind: 'say'; who: string; phrase: Phrase }
   | { kind: 'sign'; phrase: Phrase; added: boolean }
   | { kind: 'vending' }
   | { kind: 'companion'; id: string; name: string }
@@ -45,9 +47,13 @@ interface PlayOptions {
   status: CityStatus | null;
   /** To her chat. */
   onTalk: (instanceId: string) => void;
+  /** The people of the city, the player among them, and their sound. */
+  town: Town;
+  player: PlayerState;
+  sound: CitySound | null;
 }
 
-export function useCityPlay({ subject, plan, people, status, onTalk }: PlayOptions) {
+export function useCityPlay({ subject, plan, people, status, onTalk, town, player, sound }: PlayOptions) {
   const world = useBoundStore((s) => s.settings.world);
   const log: QuestLog = world.quests?.[subject.id] ?? NO_QUESTS;
   const quests = useMemo(() => questsFor(subject.id, plan.districts, people.map((p, i) => ({ id: p.id, name: p.name, district: i + 1 }))), [subject.id, plan.districts, people]);
@@ -86,6 +92,19 @@ export function useCityPlay({ subject, plan, people, status, onTalk }: PlayOptio
     [quests, subject.id, saveLog],
   );
 
+  const district0 = status?.district ?? null;
+  const talk = usePersonTalk({
+    subject,
+    plan,
+    town,
+    player,
+    sound,
+    drink: carrying,
+    onDrinkGiven: () => setCarrying(null),
+    // Talking to anyone counts, for "ask three people".
+    onTalked: () => happened({ kind: 'asked', district: district0 }),
+  });
+
   // Arriving in a district counts (a quest may send you there).
   const district = status?.district ?? null;
   const lastDistrict = useRef<number | null>(null);
@@ -100,9 +119,15 @@ export function useCityPlay({ subject, plan, people, status, onTalk }: PlayOptio
         case 'talk':
           setDialog({ kind: 'companion', id: action.id, name: action.name });
           break;
-        case 'ask':
-          setDialog({ kind: 'say', who: 'A passer-by', phrase: walkerLine(subject.language, action.walker) });
-          happened({ kind: 'asked', district: status?.district ?? null });
+        case 'person':
+          setDialog(null);
+          talk.open(action.id);
+          break;
+        case 'pickup':
+          town.pickUp(action.id, action.index);
+          break;
+        case 'deliver':
+          town.deliver(player);
           break;
         case 'buy':
           setDialog({ kind: 'vending' });
@@ -116,7 +141,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk }: PlayOptio
           break;
       }
     },
-    [subject.language, status?.district, happened],
+    [subject.language, happened, talk, town, player],
   );
 
   const buy = (drink: Phrase) => {
@@ -152,7 +177,8 @@ export function useCityPlay({ subject, plan, people, status, onTalk }: PlayOptio
     // Only when the quest moves on, or roughly when the player does (for the nearest machine).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, log.active, plan, people, Math.round((status?.x ?? 0) / 20), Math.round((status?.z ?? 0) / 20)]);
-  const targetPoint = target ? { x: target.x, z: target.z } : null;
+  // Helping someone comes first: their car, or where you are taking them.
+  const targetPoint = talk.target ?? (target ? { x: target.x, z: target.z } : null);
 
   const tracker: ReactNode =
     active && log.active ? (
@@ -199,9 +225,6 @@ export function useCityPlay({ subject, plan, people, status, onTalk }: PlayOptio
       </>
     );
     switch (dialog.kind) {
-      case 'say':
-        panel = frame(dialog.who, said(dialog.phrase), <button className="btn btn--small" onClick={close}>Bye</button>);
-        break;
       case 'sign':
         panel = frame(
           'A shop sign',
@@ -338,5 +361,19 @@ export function useCityPlay({ subject, plan, people, status, onTalk }: PlayOptio
     }
   }
 
-  return { onAction, target: targetPoint, boostUntil, tracker, panel, dialogOpen: dialog !== null, closeDialog: close };
+  if (!panel) panel = talk.panel;
+  return {
+    onAction,
+    target: targetPoint,
+    boostUntil,
+    tracker,
+    panel,
+    dialogOpen: dialog !== null || talk.talkingTo !== null,
+    closeDialog: () => {
+      close();
+      talk.close();
+    },
+    onTownEvent: talk.onTownEvent,
+    nameOf: talk.nameOf,
+  };
 }

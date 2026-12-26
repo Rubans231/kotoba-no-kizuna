@@ -383,6 +383,101 @@ def walker_arm(m):
     m.ball("skin", (0, 0, -0.56), (0.04, 0.05, 0.06), 1)
 
 
+# --- What people wear and carry. Worn pieces sit on the walker's own origin
+# (its feet); held ones hang from the hand at 0; the dog and the luggage stand
+# on the ground. `paint` is each one's own colour. ---------------------------
+
+
+@piece
+def walker_hair_long(m):
+    m.loft("walkerhair", [(0, 0.06, z, rx, ry, None) for z, rx, ry in ((1.25, 0.1, 0.06), (1.4, 0.125, 0.08), (1.56, 0.135, 0.11), (1.66, 0.13, 0.125))], 10)
+
+
+@piece
+def walker_skirt(m):
+    m.loft("trousers", [(0, 0, z, rx, ry, None) for z, rx, ry in ((0.5, 0.24, 0.2), (0.72, 0.2, 0.15), (0.92, 0.165, 0.12))], 12)
+
+
+@piece
+def prop_cap(m):
+    m.ball("paint", (0, 0.02, 1.69), (0.135, 0.135, 0.075), 2)
+    m.box("paint", (0.2, 0.14, 0.02), (0, -0.14, 1.67), tilt=-0.15)
+
+
+@piece
+def prop_backpack(m):
+    m.box("paint", (0.3, 0.15, 0.4), (0, 0.2, 0.98), bevel=0.04)
+    m.box("dark", (0.22, 0.04, 0.16), (0, 0.28, 1.02), bevel=0.02)
+
+
+@piece
+def prop_parcel(m):
+    m.box("wood", (0.46, 0.36, 0.32), (0, -0.34, 0.98), bevel=0.01)
+    m.box("white", (0.47, 0.05, 0.33), (0, -0.34, 0.978))
+
+
+@piece
+def prop_broom(m):
+    m.rod("wood", (0.32, -0.35, 0.05), (0.26, 0.05, 1.35), 0.018, segments=6)
+    m.box("dark", (0.32, 0.07, 0.16), (0.32, -0.37, 0.0), turn=0.1)
+
+
+@piece
+def prop_phone(m):
+    m.box("dark", (0.07, 0.012, 0.14), (0, 0, -0.07), bevel=0.008)
+    m.box("screen", (0.06, 0.004, 0.12), (0, -0.008, -0.06))
+
+
+@piece
+def prop_can(m):
+    m.rod("paint", (0, 0, -0.12), (0, 0, 0), 0.032, segments=10)
+
+
+@piece
+def prop_bag(m):
+    m.box("paint", (0.32, 0.16, 0.36), (0, 0, -0.46), bevel=0.01)
+    for x in (-0.07, 0.07):
+        m.rod("dark", (x, 0, -0.1), (0, 0, 0), 0.008, segments=5)
+
+
+@piece
+def prop_briefcase(m):
+    m.box("dark", (0.42, 0.1, 0.3), (0, 0, -0.36), bevel=0.02)
+    m.box("metal", (0.12, 0.03, 0.05), (0, 0, -0.07))
+
+
+@piece
+def prop_cane(m):
+    m.rod("dark", (0, 0, -0.86), (0, 0, 0), 0.014, segments=6)
+    m.rod("dark", (0, 0, 0), (0, -0.1, 0.02), 0.016, segments=6)
+
+
+@piece
+def prop_suitcase(m):
+    m.box("paint", (0.44, 0.26, 0.62), (0, 0, 0.06), bevel=0.04)
+    for x in (-0.14, 0.14):
+        m.rod("dark", (x, 0.1, 0.04), (x, 0.13, 0.04), 0.04, segments=8)
+        m.rod("metal", (x, 0.12, 0.68), (x, 0.12, 0.98), 0.01, segments=5)
+    m.box("dark", (0.32, 0.03, 0.04), (0, 0.12, 0.96), bevel=0.01)
+
+
+@piece
+def prop_item(m):
+    m.box("paint", (0.14, 0.1, 0.12), (0, 0, 0), bevel=0.015)
+
+
+@piece
+def prop_dog(m):
+    m.loft("paint", [(0, y, 0.42, r, r * 1.1, None) for y, r in ((0.26, 0.06), (0.16, 0.12), (-0.1, 0.13), (-0.24, 0.09))], 10)
+    m.ball("paint", (0, -0.32, 0.56), (0.1, 0.12, 0.1), 2)
+    m.ball("dark", (0, -0.44, 0.54), (0.03, 0.03, 0.03), 1)
+    for x in (-0.065, 0.065):
+        m.ball("paint", (x, -0.3, 0.66), (0.03, 0.025, 0.06), 1)
+        for y in (-0.16, 0.17):
+            m.rod("paint", (x, y, 0), (x, y, 0.4), 0.03, segments=6)
+    m.rod("paint", (0, 0.26, 0.45), (0, 0.4, 0.6), 0.02, 0.012, segments=6)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     total = 0
