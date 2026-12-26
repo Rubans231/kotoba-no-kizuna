@@ -31,24 +31,32 @@ The companion you chat with follows you. Companions are pictures for now.
 | Wheel | Closer or further |
 | M | The map: click a district to go there |
 | T | Sunset, night, day |
-| E | Talk to whoever is close |
+| E | Do what's shown (talk, pick up, buy, sit, knock...); 1 to 4 the other things |
+| U · Q · F · G | With what you hold: use it (drink, eat, read), put it down, throw it, give it to whoever is near |
+| V | Wave |
 
 **Voices** (at the top) turns the people's voices on or off; off, their words still show over their
 heads. What the demo doesn't have yet: interiors, and lessons in the world.
 
 ## Playing in the city
 
-**E** uses what is nearest; the prompt at the bottom says what it will do.
+Anyone and anything in the street can be dealt with: **E** does what the prompt at the bottom
+shows, **1** to **4** the other things; what you hold shows there too.
 
-| Near | E |
+| Near | What you can do |
 |---|---|
 | A companion | Her menu: chat with her, ask if she needs anything (her quest), or what her quest needs now: give her the drink, tell her how it went, be quizzed |
-| Anyone in the street | They stop and turn to you: talk (see [The people](#the-people)) |
-| Someone's dropped shopping | Pick it up: what it is, in the language |
-| Their car, with their suitcase | Put it in the boot |
-| A vending machine | Drinks named in the language (5 shards): read them to know which is which. You run faster for a minute |
-| A shop sign (facing it) | What it says and means; **Add to my deck** makes it a card |
+| Anyone | Talk (see [The people](#the-people)); give them what you hold; offer to carry their load if it's heavy; pet their dog |
+| Anything on the ground | Pick it up (it may be someone's: they'll want it back), kick it |
+| A vending machine | Buy a drink (in the language, 5 shards): it's in your hand; drink it (U) to run faster for a minute, or give it away. Kick it: now and then a can drops out |
+| A kiosk | Food, a newspaper, flowers, a drink |
+| A bin | Throw away what you hold; kick it over (and see who minds) |
 | A bench | Sit down; E or a step stands you up |
+| A door | Knock: whoever lives there, if in, comes to the door |
+| A bus stop | Wait: the bus comes and takes you (and whoever waits) to a district |
+| The fountain | Toss a coin in and make a wish |
+| A tree, a lamp, a parked car, a traffic light | Shake it, kick it, look at it |
+| A shop sign (facing it) | What it says and means; **Add to my deck** makes it a card |
 
 **Quests.** Each companion waiting in a district has an errand: bring her a drink, go and ask
 three people in another district, read three shop signs, or answer three questions from your
@@ -62,45 +70,64 @@ The rules are `src/lib/world/quests.ts`, what the city says `src/lib/world/city/
 
 About 200 people live in the city, each someone: a name in the language (田中健二, read
 たなかけんじ), an age, a life (office workers, students, old people, parents with their
-children, dog walkers, couriers, tourists, travellers with luggage, shoppers, joggers,
-friends out together, street cleaners), a temper (warm or curt, trusting or wary, proud,
-talkative, always in a hurry) and a voice.
+children, dog walkers, couriers, tourists, travellers, shoppers, joggers, friends out
+together, street cleaners), a temper (warm or curt, trusting or wary, proud, tidy or careless,
+talkative, always in a hurry), how well they know the city, how much they can carry, and a
+voice. Nothing that happens to them is a scripted scene: it comes from who they are, what
+they have, and what happens around them, the player included.
 
-- **Their day.** Their needs grow (thirst, hunger, rest, company, errands, work, home) and
-  the most pressing sends them somewhere: a vending machine, a shop, a café, a bench, the
-  park, their work, home, the bus stop. They walk the pavements, wait at the crossings for
-  their green, go into buildings and come out again, take the bus and come back. At night
-  most go home.
-- **What they say.** On the phone, to whoever walks with them (friends chat, a child asks
-  "are we there yet?"), to themselves when something goes wrong, a "good morning" to you in
-  passing. The words show over their heads (their reading and meaning when you are close),
-  and with the voice model they are spoken: from where they stand, moving as they walk
-  past. Footsteps, and the street behind it all.
-- **What happens to them.** A traveller drags two suitcases to a parked car, resting every
-  few steps, then drives off. A shopper drops their bag and picks things up one by one. A
-  tourist loses their way and stands looking about. Left alone, they manage by themselves.
-- **Talking to them.** E stops them. They open as they would: busy and walking on, wary,
-  glad to see you again, asking the way. The choices fit what they are dealing with (offer
-  to help, show them the way, offer your drink, ask what they are doing, their name), each
-  said in the language; anything else, type it: the language model answers in their
-  character and situation, in the language, and what you say can change what they do (they
-  may walk with you, go somewhere else, sit down, or end it). Whether they let you help
-  depends on who they are: a proud old man can manage by himself, a wary one says no
-  thanks, someone in a hurry has no time; asking again can change their mind. Their lines
-  can go into your deck.
-- **Helping.** Carry their suitcase to the car (the beacon shows where) and put it in with
-  E; pick up their shopping; take someone lost where they are going (they follow you). It
-  pays XP and shards, and they remember.
-- **They remember you.** How often you met, how they feel about you, whether you know their
-  name, and a few things that happened, per subject and city (`settings.world.people`).
+- **Their day.** Needs (thirst, hunger, rest, company, errands, work, home) send them
+  somewhere: a vending machine, a kiosk, a shop, a café, a bench, the park, their work, home,
+  the bus stop, their car. They walk the pavements and wait at the crossings for their green,
+  go in and come out, and use things: a drink is bought, drunk, and the can binned (or dropped
+  where they stand, by the careless); shopping goes in a bag; a parcel is delivered; luggage
+  goes in the boot and the car drives off. At night most go home.
+- **What they carry weighs.** Too much for them and they slow down, stop to rest, sigh; heavy
+  things slip. A bag that falls spills. Whoever notices (at once, or later if they're in a
+  hurry) goes back for it and picks it up, one thing at a time; someone kind who sees it may
+  pick it up and bring it back to them. Lost in a strange city, they stop and look about, then
+  ask someone the way.
+- **They see what happens.** Something of theirs picked up, rubbish dropped, a bump, something
+  thrown at someone, a machine kicked, someone in the road, a wave, a knock at their door, being
+  followed about. Each reacts as who they are (`react.ts`): a word, a look, a wave back, going
+  up to whoever did it (to ask for their things back, to tell them off, or for a chat), keeping
+  away, chasing after them. The tidy pick up rubbish; cleaners come for it.
+- **Their habits.** Phone calls, chats with whoever walks with them, a hello to neighbours and
+  colleagues they meet (they stop for a word), a look at the phone or the watch, a stretch, a
+  yawn late at night, a look at whoever lingers close (the wary look away), personal space.
+  Moods, that what happens to them moves.
+- **What they say** shows over their heads (their reading and meaning when you are close), and
+  with the voice model is spoken from where they stand, moving as they walk past. Footsteps, the
+  sounds of things (a horn when you stand in the road, a clang, a knock), and the street behind.
+- **Talking to them.** E stops them, or answers someone who came up to you. They open as they
+  would: busy and walking on, wary, glad to see you, or with what they came to ask. The choices
+  fit the moment (what they asked, what you hold, a heavy load, a dog), each said in the
+  language; anything else, type it: the language model answers in their character, knowing
+  what they saw you do, and what you say can change what they do (walk with you, go elsewhere,
+  sit down, give you something, take what you hold out, leave). Their lines can go into your
+  deck.
+- **They remember you**, and what you tend to do shapes the city. Everything you do is counted
+  (`tendencies.ts`), overall and by district, and makes a name for you: kind, mischievous,
+  sociable, lively, curious, generous. Strangers take you by it; what happens around you is
+  chosen by it (`director.ts`): known to help, people who struggle ask you for a hand and the
+  lost ask you the way; known to give, people ask you for things; sociable, talkers come up
+  for a chat; mischievous, people keep their distance and the proud come to tell you off; and
+  where you like to linger, a regular turns up and recognises you. Old deeds fade.
+- **Imagine** (at the top): the language model also proposes, now and then, something that
+  happens with someone nearby, in a small language of steps (go somewhere, come up to you and
+  say something, ask for something, drop what they hold, give it to you...), checked against
+  the world before it's done. Off, the rules alone decide.
 
 The people are `src/lib/world/city/people/` (pure and tested): who they are (`persona.ts`),
-the pavements and crossings (`paths.ts`), where they go (`places.ts`), their day
-(`town.ts`), what they say (`lines.ts`: Japanese, Chinese, Korean, Spanish, French, German,
-English otherwise) and talking with them (`talk.ts`). Drawn by
-`src/features/world/city/people.ts`, heard through `sound.ts` (the `speech_audio` command
-gives the page a line's WAV, placed in 3D with Web Audio), their words over them by
-`bubbles.ts`, and the conversation is `Talk.tsx`.
+the pavements and crossings (`paths.ts`), where they go (`places.ts`), the city's things
+(`things.ts`), their day and everything they do (`town.ts`), how they take what happens
+(`react.ts`), the player's name in the city (`tendencies.ts`), what happens next
+(`director.ts`), what can be done with what (`verbs.ts`), what they say (`lines.ts`: Japanese,
+Chinese, Korean, Spanish, French, German, English otherwise) and talking with them
+(`talk.ts`). Drawn by `src/features/world/city/people.ts`, heard through `sound.ts` (the
+`speech_audio` command gives the page a line's WAV, placed in 3D with Web Audio), their words
+over them by `bubbles.ts`, and the conversation is `Talk.tsx`. What they remember and what you
+tend to do are kept per subject (`settings.world.people`, `settings.world.tendencies`).
 
 ## The countryside
 

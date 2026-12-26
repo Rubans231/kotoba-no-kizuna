@@ -1,25 +1,42 @@
 import * as THREE from 'three';
 import type { Stage } from '../../scene3d/engine/stage';
 import { KERB } from '../../../lib/world/city/plan';
+import type { Thing, ThingKind } from '../../../lib/world/city/people/things';
 import type { Person, Town } from '../../../lib/world/city/people/town';
+import { groundAt } from '../../../lib/world/city/walk';
 import { Many, placed } from './pieces';
 import type { Materials, Pieces } from './pieces';
 
 /**
- * The townsfolk drawn: each one's body, clothes and hair in their colours,
- * moving as they do what they do (walking, waiting, sitting, on the phone,
- * carrying luggage, crouching to pick things up, sweeping), with what they
- * carry, their dogs, the parked cars and the shopping on the pavement. What
+ * The townsfolk and their things, drawn: each one's body, clothes and hair
+ * in their colours, moving as they do (walking, waiting, sitting, crouching
+ * to pick something up, resting under a load, drinking, sweeping, talking
+ * with their hands), their habits (a look at the phone, the watch, a
+ * stretch, a yawn, a wave), what they hold (a suitcase rolled behind, a
+ * parcel at the chest, a bag, a drink) and whatever lies where it fell. What
  * they do is the town's (src/lib/world/city/people/town.ts); this only draws.
  */
 
-const ITEM_COLOURS = ['#d9323a', '#e8c27a', '#f4f4f0', '#f2e6cf', '#f39a2b', '#e0412f'];
-const PARKED = ['#e9ecef', '#20242b', '#9aa3ab', '#b8333f', '#2f5fa8', '#3f8f86'];
-const SPILLS = 24;
+const PAINT = ['#e9ecef', '#20242b', '#9aa3ab', '#b8333f', '#2f5fa8', '#3f8f86', '#e3b04b', '#7a4fa0'];
+const FOOD = ['#d9323a', '#e8c27a', '#f4f4f0', '#f2e6cf', '#f39a2b', '#e0412f'];
+const FLOWERS = ['#f06292', '#ffd54f', '#ba68c8', '#ff8a65'];
+
+/** How each kind of thing is drawn: the piece, how many at most, how it lies on the ground. */
+const DRAWN: Partial<Record<ThingKind, { piece: string; most: number; lift: number; lying?: number }>> = {
+  suitcase: { piece: 'prop_suitcase', most: 120, lift: 0 },
+  bag: { piece: 'prop_bag', most: 200, lift: 0.82 },
+  parcel: { piece: 'prop_parcel', most: 80, lift: -0.98 },
+  can: { piece: 'prop_can', most: 160, lift: 0.04, lying: Math.PI / 2 },
+  empty: { piece: 'prop_can', most: 160, lift: 0.04, lying: Math.PI / 2 },
+  food: { piece: 'prop_item', most: 300, lift: 0 },
+  wrapper: { piece: 'prop_wrapper', most: 160, lift: 0 },
+  newspaper: { piece: 'prop_newspaper', most: 60, lift: 0.02, lying: -Math.PI / 2 },
+  flowers: { piece: 'prop_flowers', most: 40, lift: 0.05, lying: Math.PI / 2 },
+  ball: { piece: 'prop_ball', most: 60, lift: 0 },
+};
 
 export interface Townsfolk {
-  /** `player`: where they are, and whether they roll someone's suitcase. */
-  update(t: number, dt: number, player: { x: number; y: number; z: number; turn: number; carrying: boolean }): void;
+  update(t: number, dt: number, player: { x: number; y: number; z: number; turn: number; holding: number | null }): void;
 }
 
 export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials: Materials): Townsfolk {
@@ -35,19 +52,31 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
   const skirts = make('walker_skirt');
   const caps = make('prop_cap', n, { shadow: false });
   const backpacks = make('prop_backpack');
-  const parcels = make('prop_parcel');
   const brooms = make('prop_broom');
   const phones = make('prop_phone', n, { shadow: false });
-  const bags = make('prop_bag');
   const briefcases = make('prop_briefcase');
   const canes = make('prop_cane', n, { shadow: false });
-  const suitcases = make('prop_suitcase', n + 1);
   const dogs = make('prop_dog');
-  const items = make('prop_item', SPILLS, { shadow: false });
-  const parkedList = [...town.cars.values()];
-  const parked = make('car_sedan', parkedList.length);
-  parkedList.forEach((_, i) => parked.colour(i, colour.set(PARKED[i % PARKED.length])));
-  for (let k = 0; k < SPILLS; k++) items.colour(k, colour.set(ITEM_COLOURS[k % ITEM_COLOURS.length]));
+  // Things: one set of each kind, for wherever they are (held or lying).
+  const drawn = new Map<ThingKind, { many: Many; used: number; most: number }>();
+  const byPiece = new Map<string, { many: Many; used: number; most: number }>();
+  for (const [kind, d] of Object.entries(DRAWN) as [ThingKind, NonNullable<(typeof DRAWN)[ThingKind]>][]) {
+    let slot = byPiece.get(d.piece);
+    if (!slot) {
+      const most = Object.values(DRAWN).filter((x) => x?.piece === d.piece).reduce((s, x) => s + (x?.most ?? 0), 0);
+      slot = { many: make(d.piece, most, { shadow: d.piece === 'prop_suitcase' }), used: 0, most };
+      byPiece.set(d.piece, slot);
+    }
+    drawn.set(kind, slot);
+  }
+  // What stands: bins, parked cars.
+  const bins = town.things.all.filter((t) => t.kind === 'bin');
+  const binMeshes = new Many(scene, pieces, materials, 'prop_bin', bins.length);
+  bins.forEach((b, i) => binMeshes.set(i, placed(matrix, b.x, KERB, b.z, b.turn)));
+  binMeshes.done();
+  const cars = town.things.all.filter((t) => t.kind === 'car');
+  const parked = make('car_sedan', cars.length);
+  cars.forEach((_, i) => parked.colour(i, colour.set(PAINT[i % PAINT.length])));
 
   town.people.forEach(({ persona: { look } }, i) => {
     const coat = new THREE.Color(look.coat);
@@ -58,8 +87,6 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
     skirts.colour(i, colour.set(look.trousers));
     caps.colour(i, colour.set(look.cap ?? '#000'));
     backpacks.colour(i, colour.set(look.trousers).offsetHSL(0.3, 0.2, 0.1));
-    bags.colour(i, colour.set(ITEM_COLOURS[i % ITEM_COLOURS.length]).lerp(new THREE.Color('#f2ead8'), 0.6));
-    suitcases.colour(i, colour.set(PARKED[(i * 7) % PARKED.length]));
     dogs.colour(i, colour.set(look.dog ?? '#000'));
     for (const k of [0, 1]) {
       arms.colour(i * 2 + k, coat, 'cloth');
@@ -67,36 +94,61 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
       legs.colour(i * 2 + k, colour.set(look.trousers));
     }
   });
-  suitcases.colour(n, colour.set('#3f8f86'));
 
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const lens = stage.camera.position;
   const hand = new THREE.Vector3();
-  // Each one's stride, moving with how fast they go.
   const gait = new Float32Array(n);
   const dogGait = new Float32Array(n);
 
-  /** Where a hand is, for what they hold: swung `swing` about the shoulder. */
-  const handAt = (p: Person, side: 1 | -1, swing: number, size: number, ground: number, out: THREE.Vector3) => {
-    const [cx, sx] = [Math.cos(p.turn) * side, -Math.sin(p.turn) * side];
-    const reach = 0.56 * size;
-    return out.set(
-      p.x + cx * 0.215 * size - Math.sin(p.turn) * Math.sin(swing) * reach,
-      ground + 1.33 * size - Math.cos(swing) * reach,
-      p.z + sx * 0.215 * size - Math.cos(p.turn) * Math.sin(swing) * reach,
-    );
+  /** Where a hand is: swung `swing` about the shoulder, arm `length` long. */
+  const handAt = (x: number, z: number, turn: number, side: 1 | -1, swing: number, size: number, ground: number, length = 0.56) => {
+    const [cx, sx] = [Math.cos(turn) * side, -Math.sin(turn) * side];
+    const reach = length * size;
+    return hand.set(x + cx * 0.215 * size - Math.sin(turn) * Math.sin(swing) * reach, ground + 1.33 * size - Math.cos(swing) * reach, z + sx * 0.215 * size - Math.cos(turn) * Math.sin(swing) * reach);
+  };
+
+  /** Draws a thing: in a hand, rolled behind, at the chest, or lying where it is. */
+  const drawThing = (thing: Thing, at: 'ground' | { x: number; z: number; turn: number; ground: number; size: number; side: 1 | -1; swing: number; moving: boolean; drinking?: boolean }) => {
+    const d = DRAWN[thing.kind];
+    const slot = drawn.get(thing.kind);
+    if (!d || !slot || slot.used >= slot.most) return;
+    const k = slot.used++;
+    const paint = thing.kind === 'food' ? FOOD[thing.variant % FOOD.length] : thing.kind === 'flowers' ? FLOWERS[thing.variant % FLOWERS.length] : thing.kind === 'empty' ? '#b9bec4' : PAINT[(thing.variant * 7 + 3) % PAINT.length];
+    slot.many.colour(k, colour.set(paint));
+    if (at === 'ground') {
+      const y = Math.max(thing.y, groundAt(thing.x, thing.z));
+      if (thing.kind === 'parcel') slot.many.set(k, placed(matrix, thing.x - Math.sin(thing.turn) * 0.34, y + d.lift, thing.z - Math.cos(thing.turn) * 0.34, thing.turn));
+      else slot.many.set(k, placed(matrix, thing.x, y + d.lift, thing.z, thing.turn, 1, d.lying ?? 0));
+      return;
+    }
+    const { x, z, turn, ground, size, side, swing, moving } = at;
+    if (thing.kind === 'suitcase') {
+      // Rolled behind on their side when walking, stood beside when not.
+      const [cx, sx] = [Math.cos(turn) * side * 0.3, -Math.sin(turn) * side * 0.3];
+      const behind = moving ? 0.55 : 0.1;
+      slot.many.set(k, placed(matrix, x - Math.sin(turn) * behind + cx, KERB, z - Math.cos(turn) * behind + sx, turn, size, moving ? -0.45 : 0));
+      return;
+    }
+    if (thing.kind === 'parcel') {
+      slot.many.set(k, placed(matrix, x, ground, z, turn, size));
+      return;
+    }
+    const h = handAt(x, z, turn, side, swing, size, ground, at.drinking ? 0.31 : 0.56);
+    slot.many.set(k, placed(matrix, h.x, h.y + (at.drinking ? 0.12 : 0), h.z, turn, size));
   };
 
   return {
     update(t, dt, player) {
+      for (const slot of byPiece.values()) slot.used = 0;
+      const held = new Set<number>();
       for (let i = 0; i < n; i++) {
-        const p = town.people[i];
+        const p: Person = town.people[i];
         const { look } = p.persona;
-        const out = p.activity === 'inside' || p.activity === 'gone';
-        // Nobody in front of the lens, and nobody who is in.
-        const s = out || ((p.x - lens.x) ** 2 + (p.z - lens.z) ** 2 < 2.6 && lens.y < 3.5) ? 0 : look.size;
+        const s = p.pose === 'hidden' || ((p.x - lens.x) ** 2 + (p.z - lens.z) ** 2 < 2.6 && lens.y < 3.5) ? 0 : look.size;
+        for (const thingId of p.hands) held.add(thingId);
         if (s === 0) {
-          for (const many of [tops, hair, skirts, caps, backpacks, parcels, brooms, phones, bags, briefcases, canes, suitcases, dogs]) many.set(i, hidden);
+          for (const many of [tops, hair, skirts, caps, backpacks, brooms, phones, briefcases, canes, dogs]) many.set(i, hidden);
           for (const k of [0, 1]) {
             legs.set(i * 2 + k, hidden);
             arms.set(i * 2 + k, hidden);
@@ -107,95 +159,90 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
         gait[i] += dt * (moving ? 2.3 + p.speed * 2.2 : 0);
         const stride = moving ? Math.sin(gait[i] + p.persona.seed * 6) * Math.min(1, p.speed / 1.2) : 0;
         const running = p.speed > 2.4;
-        const sitting = p.activity === 'sit';
-        const crouching = p.activity === 'crouch' || p.activity === 'load';
-        const onPhone = t < p.phoneUntil && !sitting;
-        const sweeping = p.activity === 'sweep';
-        const hunch = look.hunch + (p.activity === 'rest' ? 0.25 : 0) + (running ? 0.12 : 0) + (p.situation?.kind === 'luggage' && p.situation.help !== 'carrying' ? 0.08 : 0);
-        // Sitting, down onto the seat; crouching, knees bent.
+        const pose = p.pose;
+        const sitting = pose === 'sit';
+        const crouching = pose === 'crouch';
+        const things = p.hands.map((id) => town.things.all[id]);
+        const parcel = things.some((th) => th.kind === 'parcel');
+        const gesture = p.gesture ?? (t < p.phoneUntil ? 'phone' : null);
+        const hunch = look.hunch + (pose === 'rest' ? 0.3 : 0) + (running ? 0.12 : 0) + (moving && town.strain(i) > 1 ? 0.1 : 0);
         const drop = sitting ? 0.42 * s : crouching ? 0.38 * s : 0;
-        const ground = KERB + Math.abs(stride) * 0.03 * (running ? 3 : 1) - drop;
-        tops.set(i, placed(matrix, p.x, ground, p.z, p.turn, s, hunch + (crouching ? 0.5 : 0)));
+        const ground = groundAt(p.x, p.z) + Math.abs(stride) * 0.03 * (running ? 3 : 1) - drop;
+        // A look about: the body turns a little, to and fro.
+        const turn = p.turn + (gesture === 'lookAround' ? Math.sin(t * 1.6 + i) * 0.6 : 0);
+        tops.set(i, placed(matrix, p.x, ground, p.z, turn, s, hunch + (crouching ? 0.5 : 0)));
         hair.set(i, look.longHair ? matrix : hidden);
         caps.set(i, look.cap ? matrix : hidden);
         backpacks.set(i, p.persona.carried === 'backpack' ? matrix : hidden);
-        parcels.set(i, p.persona.carried === 'parcel' && p.activity !== 'inside' ? matrix : hidden);
-        skirts.set(i, look.skirt ? placed(matrix, p.x, ground, p.z, p.turn, s) : hidden);
-        // Legs: swinging, or forward on a bench, or bent.
+        skirts.set(i, look.skirt ? placed(matrix, p.x, ground, p.z, turn, s) : hidden);
         const legSwing = sitting ? -1.45 : crouching ? -1.1 : stride * (running ? 0.8 : 0.45);
         for (const [k, mirrored] of [[0, 1], [1, -1]] as const) {
-          const [cx, sx] = [Math.cos(p.turn) * mirrored, -Math.sin(p.turn) * mirrored];
-          const swing = sitting || crouching ? legSwing : legSwing * mirrored;
-          legs.set(i * 2 + k, placed(matrix, p.x + cx * 0.08 * s, ground + 0.91 * s, p.z + sx * 0.08 * s, p.turn, [s, crouching ? s * 0.75 : s, s], swing));
+          const [cx, sx] = [Math.cos(turn) * mirrored, -Math.sin(turn) * mirrored];
+          legs.set(i * 2 + k, placed(matrix, p.x + cx * 0.08 * s, ground + 0.91 * s, p.z + sx * 0.08 * s, turn, [s, crouching ? s * 0.75 : s, s], sitting || crouching ? legSwing : legSwing * mirrored));
         }
-        // Arms: the right one may hold a phone to the ear, a broom, the luggage.
-        const armSwing = -stride * (running ? 0.9 : 0.35);
-        const sweep = sweeping ? Math.sin(t * 3 + i) * 0.35 - 0.5 : 0;
-        const rightArm = onPhone ? -2.6 : sweeping ? sweep : p.persona.carried === 'parcel' ? -1.2 : sitting ? -0.5 : armSwing;
-        const leftArm = p.persona.carried === 'parcel' ? -1.2 : sweeping ? sweep * 0.8 : sitting ? -0.5 : crouching ? -0.9 : -armSwing;
-        for (const [k, mirrored, swing] of [[0, 1, leftArm], [1, -1, rightArm]] as const) {
-          const [cx, sx] = [Math.cos(p.turn) * mirrored, -Math.sin(p.turn) * mirrored];
-          // On the phone: the forearm up to the ear, shorter.
-          const bent = k === 1 && onPhone;
-          arms.set(i * 2 + k, placed(matrix, p.x + cx * 0.215 * s, ground + 1.33 * s, p.z + sx * 0.215 * s, p.turn, bent ? [s, s * 0.55, s] : s, swing));
+        // Arms: swinging, or busy.
+        const swingArm = -stride * (running ? 0.9 : 0.35);
+        const talking = pose === 'talk' ? Math.sin(t * 3.1 + i) * 0.25 - 0.35 : 0;
+        const sweep = pose === 'sweep' ? Math.sin(t * 3 + i) * 0.35 - 0.5 : 0;
+        let right = sitting ? -0.5 : crouching ? -0.9 : pose === 'rest' ? -0.5 : swingArm + talking;
+        let left = sitting ? -0.5 : crouching ? -0.9 : pose === 'rest' ? -0.5 : -swingArm + talking * 0.6;
+        let rightShort = false;
+        if (pose === 'sweep') right = left = sweep;
+        if (parcel) right = left = -1.2;
+        if (pose === 'drink') [right, rightShort] = [-2.5, true];
+        if (gesture === 'phone' || gesture === 'yawn') [right, rightShort] = [-2.6, true];
+        if (gesture === 'watch') left = -1.5;
+        if (gesture === 'stretch') right = left = -3;
+        if (gesture === 'wave') right = -2.9 + Math.sin(t * 9) * 0.25;
+        const reading = things.some((th) => th.kind === 'newspaper') && (sitting || pose === 'stand');
+        if (reading) right = left = -1.1;
+        for (const [k, mirrored, swing, short] of [[0, 1, left, false], [1, -1, right, rightShort]] as const) {
+          const [cx, sx] = [Math.cos(turn) * mirrored, -Math.sin(turn) * mirrored];
+          arms.set(i * 2 + k, placed(matrix, p.x + cx * 0.215 * s, ground + 1.33 * s, p.z + sx * 0.215 * s, turn, short ? [s, s * 0.55, s] : s, swing));
         }
-        // What is in their hands.
-        handAt(p, -1, onPhone ? -2.6 : rightArm, s * (onPhone ? 0.55 : 1), ground, hand);
-        phones.set(i, onPhone ? placed(matrix, hand.x, hand.y + 0.1, hand.z, p.turn + Math.PI / 2, 1.1) : hidden);
-        handAt(p, -1, rightArm, s, ground, hand);
+        // The phone at the ear.
+        if (gesture === 'phone') {
+          const h = handAt(p.x, p.z, turn, -1, -2.6, s, ground, 0.31);
+          phones.set(i, placed(matrix, h.x, h.y + 0.1, h.z, turn + Math.PI / 2, 1.1));
+        } else phones.set(i, hidden);
         const holding = p.persona.carried;
-        bags.set(i, holding === 'bag' && !onPhone ? placed(matrix, hand.x, hand.y, hand.z, p.turn, s) : hidden);
-        briefcases.set(i, holding === 'briefcase' && !onPhone ? placed(matrix, hand.x, hand.y, hand.z, p.turn + Math.PI / 2, s) : hidden);
-        canes.set(i, holding === 'cane' && !onPhone ? placed(matrix, hand.x, hand.y, hand.z, p.turn, s) : hidden);
-        brooms.set(i, holding === 'broom' ? placed(matrix, p.x, ground, p.z, p.turn, s, sweeping ? sweep * 0.3 : 0) : hidden);
-        // Luggage rolls behind them; one less if the player carries the other.
-        if (holding === 'suitcase') {
-          const lean = moving ? 0.45 : 0.05;
-          const behind = moving ? 0.55 : 0.35;
-          const sx = Math.cos(p.turn) * -0.3;
-          const sz = -Math.sin(p.turn) * -0.3;
-          suitcases.set(i, placed(matrix, p.x - Math.sin(p.turn) * behind + sx, KERB, p.z - Math.cos(p.turn) * behind + sz, p.turn, s, -lean));
-        } else suitcases.set(i, hidden);
-        // The dog: ahead and to the side, trotting.
+        const free = (side: 0 | 1) => !things[side];
+        const h = handAt(p.x, p.z, turn, -1, right, s, ground);
+        briefcases.set(i, holding === 'briefcase' && free(0) && gesture !== 'phone' ? placed(matrix, h.x, h.y, h.z, turn + Math.PI / 2, s) : hidden);
+        canes.set(i, holding === 'cane' && free(0) && gesture !== 'phone' ? placed(matrix, h.x, h.y, h.z, turn, s) : hidden);
+        brooms.set(i, holding === 'broom' ? placed(matrix, p.x, ground, p.z, turn, s, pose === 'sweep' ? sweep * 0.3 : 0) : hidden);
+        // What they hold: the first in the right hand, the second in the left.
+        things.forEach((thing, k) => drawThing(thing, { x: p.x, z: p.z, turn, ground, size: s, side: k === 0 ? -1 : 1, swing: k === 0 ? right : left, moving, drinking: pose === 'drink' && k === 0 }));
         if (look.dog) {
           dogGait[i] += dt * (moving ? 9 : 0);
-          const ahead = 1.1;
-          const side = 0.55;
           const bob = moving ? Math.abs(Math.sin(dogGait[i])) * 0.05 : 0;
           const sniff = moving ? 0 : Math.sin(t * 0.8 + i) * 0.6;
-          dogs.set(i, placed(matrix, p.x + Math.sin(p.turn) * ahead + Math.cos(p.turn) * side, KERB + bob, p.z + Math.cos(p.turn) * ahead - Math.sin(p.turn) * side, p.turn + sniff, 0.9));
+          dogs.set(i, placed(matrix, p.x + Math.sin(p.turn) * 1.1 + Math.cos(p.turn) * 0.55, groundAt(p.x, p.z) + bob, p.z + Math.cos(p.turn) * 1.1 - Math.sin(p.turn) * 0.55, p.turn + sniff, 0.9));
         } else dogs.set(i, hidden);
       }
-      // The player's suitcase, if they carry one: rolled behind, on their right.
-      if (player.carrying) {
-        const sx = Math.cos(player.turn) * -0.32;
-        const sz = -Math.sin(player.turn) * -0.32;
-        suitcases.set(n, placed(matrix, player.x - Math.sin(player.turn) * 0.5 + sx, player.y, player.z - Math.cos(player.turn) * 0.5 + sz, player.turn, 1, -0.4));
-      } else suitcases.set(n, hidden);
-      for (const many of [tops, legs, arms, hair, skirts, caps, backpacks, parcels, brooms, phones, bags, briefcases, canes, suitcases, dogs]) many.done();
-
-      // Dropped shopping.
-      let k = 0;
-      for (const p of town.people) {
-        const s = p.situation;
-        if (s?.kind !== 'spill') continue;
-        for (const it of s.items) {
-          if (k >= SPILLS) break;
-          items.set(k, placed(matrix, it.x, KERB, it.z, it.item * 1.3, 1));
-          items.colour(k, colour.set(ITEM_COLOURS[it.item % ITEM_COLOURS.length]));
-          k++;
-        }
+      // The player's.
+      if (player.holding !== null) {
+        held.add(player.holding);
+        drawThing(town.things.all[player.holding], { x: player.x, z: player.z, turn: player.turn, ground: player.y, size: 1, side: -1, swing: -0.15, moving: false });
       }
-      for (; k < SPILLS; k++) items.set(k, hidden);
-      items.done();
-
-      // Parked cars: one drives off with its owner in it.
-      parkedList.forEach((car, i) => {
-        const c = car.place.car!;
-        if (car.away && (car.leaving === null || car.leaving > 14)) return parked.set(i, hidden);
-        const gone = car.leaving ?? 0;
+      // Whatever lies about.
+      for (const thing of town.things.portable) {
+        if (thing.gone || thing.heldBy !== null || thing.inside !== null || held.has(thing.id)) continue;
+        if ((thing.x - lens.x) ** 2 + (thing.z - lens.z) ** 2 > 80 * 80) continue;
+        drawThing(thing, 'ground');
+      }
+      for (const slot of byPiece.values()) {
+        for (let k = slot.used; k < slot.most; k++) slot.many.set(k, hidden);
+        slot.many.done();
+      }
+      for (const many of [tops, legs, arms, hair, skirts, caps, backpacks, brooms, phones, briefcases, canes, dogs]) many.done();
+      // Parked cars; one drives off with its owner.
+      cars.forEach((car, i) => {
+        const c = car as Thing & { leaving?: number };
+        const gone = c.leaving !== undefined ? t - c.leaving : 0;
+        if (car.gone && (c.leaving === undefined || gone > 14)) return parked.set(i, hidden);
         const along = gone > 0 ? 0.5 * 2.5 * gone * gone : 0;
-        parked.set(i, placed(matrix, c.x + Math.sin(c.turn) * along, 0, c.z + Math.cos(c.turn) * along, c.turn));
+        parked.set(i, placed(matrix, car.x + Math.sin(car.turn) * along, 0, car.z + Math.cos(car.turn) * along, car.turn));
       });
       parked.done();
     },

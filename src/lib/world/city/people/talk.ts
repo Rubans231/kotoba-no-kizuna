@@ -26,15 +26,20 @@ export interface Acquaintance {
 
 export const STRANGER: Acquaintance = { met: 0, fondness: 0, knowName: false, helped: 0, notes: [] };
 
-export type Choice = 'hello' | 'help' | 'insist' | 'guide' | 'dontKnow' | 'drink' | 'doing' | 'name' | 'bye';
+export type Choice = 'yes' | 'no' | 'carry' | 'guide' | 'dontKnow' | 'give' | 'giveBack' | 'yours' | 'sorry' | 'dog' | 'hello' | 'doing' | 'name' | 'bye';
 
 const SAID: Record<Choice, Said> = {
-  hello: 'p_hello',
-  help: 'p_help',
-  insist: 'p_insist',
+  yes: 'p_yes',
+  no: 'p_no',
+  carry: 'p_carry',
   guide: 'p_guide',
   dontKnow: 'p_dontKnow',
-  drink: 'p_drink',
+  give: 'p_gift',
+  giveBack: 'p_here',
+  yours: 'p_yours',
+  sorry: 'p_sorry',
+  dog: 'p_dog',
+  hello: 'p_hello',
   doing: 'p_doing',
   name: 'p_name',
   bye: 'p_bye',
@@ -45,30 +50,53 @@ export function playerLine(language: string, choice: Choice): Phrase {
   return line(language, SAID[choice], 0);
 }
 
+/** What the talk knows of the moment, besides the person. */
+export interface TalkContext {
+  /** What the player holds, and whose it is. */
+  holding: { kind: string; theirs: boolean; someoneElses: boolean } | null;
+  /** How heavy what they carry is for them (1: as much as they can). */
+  strain: number;
+  /** They are lost or asking the way. */
+  lookingFor: boolean;
+  greeted: boolean;
+  /** The player just bumped into them, hit them, or they came to tell them off. */
+  wronged: boolean;
+  hasDog: boolean;
+}
+
 /** The choices for this person now, the most fitting first. Pure. */
-export function choicesFor(person: Person, memory: Acquaintance, options: { hasDrink: boolean; greeted: boolean }): Choice[] {
+export function choicesFor(person: Pick<Person, 'request'>, memory: Acquaintance, ctx: TalkContext): Choice[] {
   const choices: Choice[] = [];
-  const s = person.situation;
-  if (s?.kind === 'luggage' && (s.help === 'none' || s.help === 'declined') && s.asked < 3) choices.push(s.help === 'declined' ? 'insist' : 'help');
-  if (s?.kind === 'spill' && s.items.length && s.asked < 2) choices.push(s.declined ? 'insist' : 'help');
-  if (s?.kind === 'lost' && !s.guided && s.asked < 3) choices.push(s.declined ? 'insist' : 'guide', 'dontKnow');
-  if (options.hasDrink) choices.push('drink');
-  if (!options.greeted) choices.push('hello');
+  const r = person.request;
+  if (r && r.kind !== 'scold' && r.kind !== 'regular' && r.kind !== 'say') {
+    if (r.kind === 'back' || r.kind === 'yours') choices.push(ctx.holding?.theirs || r.kind === 'yours' ? 'giveBack' : 'no');
+    else if (r.kind === 'way') choices.push('guide', 'dontKnow');
+    else if (r.kind === 'thing') choices.push(ctx.holding ? 'give' : 'no');
+    else if (r.kind === 'carry') choices.push('yes', 'no');
+    // A chat, or a regular's hello: answered with a hello.
+    else if (!ctx.greeted) choices.push('hello');
+  } else {
+    if (ctx.lookingFor) choices.push('guide', 'dontKnow');
+    if (ctx.strain > 0.75 && !ctx.holding) choices.push('carry');
+  }
+  if (ctx.wronged || r?.kind === 'scold') choices.push('sorry');
+  if (ctx.holding && !choices.includes('give') && !choices.includes('giveBack')) choices.push(ctx.holding.theirs ? 'giveBack' : ctx.holding.someoneElses ? 'yours' : 'give');
+  if (ctx.hasDog) choices.push('dog');
+  if (!ctx.greeted && !r) choices.push('hello');
   choices.push('doing');
   if (!memory.knowName) choices.push('name');
   choices.push('bye');
-  return choices;
+  return [...new Set(choices)];
 }
 
-/** How they open: busy, wary, glad to see the player again, asking the way... Pure. */
-export function opening(language: string, person: Person, memory: Acquaintance, goal: Phrase | null): { phrase: Phrase; busy: boolean } {
+/** How they open when stopped: busy, wary, glad to see the player again... Pure. */
+export function opening(language: string, person: Pick<Person, 'persona' | 'request'> & { errandWhy?: string }, opinion: number, met: boolean): { phrase: Phrase; busy: boolean } {
   const { traits, seed } = person.persona;
-  const s = person.situation;
-  if (s?.kind === 'lost' && !s.guided && goal) return { phrase: line(language, 'lostAsk', 0, { place: goal }), busy: false };
-  const late = person.errand?.why === 'doing_work' || person.errand?.why === 'doing_deliver' || person.errand?.why === 'doing_bus';
-  if (!s && late && traits.hurry > 0.72 && memory.fondness < 2) return { phrase: line(language, 'busy', Math.floor(seed * 2)), busy: true };
-  if (memory.met > 0 && memory.fondness >= 0) return { phrase: line(language, 'again', Math.floor(seed * 2)), busy: false };
-  if (traits.trust < 0.3 && memory.fondness <= 0) return { phrase: line(language, 'wary', 0), busy: false };
+  const late = person.errandWhy === 'doing_work' || person.errandWhy === 'doing_deliver' || person.errandWhy === 'doing_bus';
+  if (late && traits.hurry > 0.72 && opinion < 2) return { phrase: line(language, 'busy', Math.floor(seed * 2)), busy: true };
+  if (opinion <= -2) return { phrase: line(language, 'wary', 0), busy: traits.trust < 0.4 };
+  if (met && opinion >= 0) return { phrase: line(language, 'again', Math.floor(seed * 2)), busy: false };
+  if (traits.trust < 0.3 && opinion <= 0) return { phrase: line(language, 'wary', 0), busy: false };
   return { phrase: line(language, 'greet', traits.warmth > 0.7 || person.persona.age < 25 ? 2 : Math.floor(seed * 2)), busy: false };
 }
 
@@ -86,8 +114,8 @@ export function nameReply(language: string, persona: Persona): Phrase {
 
 // --- The language model's part. --------------------------------------------
 
-export type ModelAction = 'none' | 'accept_help' | 'decline_help' | 'follow' | 'go' | 'sit' | 'leave' | 'tell_name';
-const ACTIONS: ModelAction[] = ['none', 'accept_help', 'decline_help', 'follow', 'go', 'sit', 'leave', 'tell_name'];
+export type ModelAction = 'none' | 'accept_help' | 'decline_help' | 'follow' | 'go' | 'sit' | 'leave' | 'tell_name' | 'give' | 'take' | 'drop';
+const ACTIONS: ModelAction[] = ['none', 'accept_help', 'decline_help', 'follow', 'go', 'sit', 'leave', 'tell_name', 'give', 'take', 'drop'];
 /** Where "go" may send them, and the place it is. */
 const GOING: Record<string, PlaceKind> = { cafe: 'cafe', food: 'food', shop: 'shop', vending: 'vending', bench: 'bench', park: 'park', stop: 'stop', home: 'door', square: 'square', kiosk: 'kiosk' };
 
@@ -135,6 +163,13 @@ export interface PromptFacts {
   /** A few words the player is learning, to use if they fit. */
   words: string[];
   placeName: string | null;
+  /** What they hold, and what the player holds, in English. */
+  theyHold: string[];
+  playerHolds: string | null;
+  /** What they came to the player for, in English, if they did. */
+  wants: string | null;
+  /** What the player did lately that they saw or lived (in English). */
+  recent: string[];
 }
 
 /** The system prompt: who they are, what they are doing, and the reply's shape. Pure. */
@@ -147,11 +182,14 @@ export function personPrompt(f: PromptFacts): string {
     `Right now you are ${DOING_EN[f.doing] ?? 'going about your day'}${f.goal ? `, looking for ${f.goal}` : ''}${f.placeName ? ` (${f.placeName})` : ''}. The player, a young person you don't know well, has stopped you to talk.`,
     f.memory.met > 0 ? `You have met them ${f.memory.met} time(s) before; ${fond}.${f.memory.notes.length ? ` You remember: ${f.memory.notes.join('; ')}.` : ''}${f.memory.knowName ? '' : ' You have not told them your name.'}` : 'You have never met them.',
     `The player is learning ${lang}${f.subject ? ` (their subject: ${f.subject})` : ''}. Answer ONLY in ${lang}: one or two short, natural, everyday sentences, as a real person would, in your character. Simple words. Never explain grammar, never act like a teacher.`,
+    `You hold: ${f.theyHold.length ? f.theyHold.join(', ') : 'nothing'}. The player holds: ${f.playerHolds ?? 'nothing'}.`,
+    f.wants ? `You came up to the player because ${f.wants}.` : '',
+    f.recent.length ? `What you saw of the player just now: ${f.recent.join('; ')}.` : '',
     f.words.length ? `If it fits naturally, you may use one of these words: ${f.words.join(', ')}.` : '',
     'You are a real person with your own day: you may say no, be busy, be wary of strangers or warm to them, and what the player says may change what you do.',
     'Reply with JSON only, no other text:',
-    `{"say": "your words in ${lang}", "reading": "${f.languageName === 'Japanese' ? 'the same in hiragana' : f.languageName === 'Chinese' ? 'the same in pinyin' : ''}", "meaning": "the English translation", "action": "none | accept_help | decline_help | follow | go | sit | leave | tell_name", "place": "for go only: cafe | food | shop | vending | bench | park | stop | home | square | kiosk", "feeling": "warmer | same | cooler", "note": "a few English words to remember about this"}`,
-    'action: accept_help or decline_help if they offer to help you; follow if you decide to walk with them; go if you decide to go somewhere else (with place); sit to sit down on a bench; leave to end the conversation and walk on; tell_name if you tell them your name; otherwise none.',
+    `{"say": "your words in ${lang}", "reading": "${f.languageName === 'Japanese' ? 'the same in hiragana' : f.languageName === 'Chinese' ? 'the same in pinyin' : ''}", "meaning": "the English translation", "action": "none | accept_help | decline_help | follow | go | sit | leave | tell_name | give | take | drop", "place": "for go only: cafe | food | shop | vending | bench | park | stop | home | square | kiosk", "feeling": "warmer | same | cooler", "note": "a few English words to remember about this"}`,
+    'action: accept_help or decline_help if they offer to carry something for you or show you the way; follow if you decide to walk with them; go if you decide to go somewhere else (with place); sit to sit down on a bench; leave to end the conversation and walk on; tell_name if you tell them your name; give to hand them what you hold; take to accept what they hold out to you; drop to put down what you hold; otherwise none. Do only what a real person would.',
   ]
     .filter(Boolean)
     .join('\n');

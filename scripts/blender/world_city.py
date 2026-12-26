@@ -478,6 +478,38 @@ def prop_dog(m):
     m.rod("paint", (0, 0.26, 0.45), (0, 0.4, 0.6), 0.02, 0.012, segments=6)
 
 
+@piece
+def prop_bin(m):
+    m.rod("dark", (0, 0, 0), (0, 0, 0.85), 0.24, 0.27, segments=14)
+    m.rod("metal", (0, 0, 0.85), (0, 0, 0.9), 0.28, segments=14)
+    m.box("accent", (0.16, 0.02, 0.12), (0, -0.26, 0.55))
+
+
+@piece
+def prop_ball(m):
+    m.ball("paint", (0, 0, 0.11), (0.11, 0.11, 0.11), 2)
+
+
+@piece
+def prop_newspaper(m):
+    m.box("white", (0.3, 0.02, 0.22), (0, 0, -0.2))
+    m.box("dark", (0.22, 0.022, 0.03), (0, 0, -0.04))
+
+
+@piece
+def prop_flowers(m):
+    m.rod("leaf", (0, 0, -0.3), (0, 0, 0), 0.03, 0.05, segments=6)
+    for k in range(5):
+        a = k / 5 * math.tau
+        m.ball("paint", (math.cos(a) * 0.05, math.sin(a) * 0.05, 0.05), (0.045, 0.045, 0.04), 1)
+    m.rod("white", (0, 0, -0.12), (0, 0, 0.02), 0.07, 0.09, segments=8)
+
+
+@piece
+def prop_wrapper(m):
+    m.ball("white", (0, 0, 0.03), (0.06, 0.05, 0.03), 1, 0.5)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     total = 0

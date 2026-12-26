@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { BookmarkPlus, Check, CupSoda, Flag, MessageCircle, Sparkles, X } from 'lucide-react';
+import { Bus, BookmarkPlus, Check, CupSoda, Flag, MessageCircle, ShoppingBag, Sparkles, X } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Subject } from '../../../core/types/subject';
 import { saveProfile, upsertCompanion } from '../../../lib/db';
@@ -15,6 +15,10 @@ import { NO_QUESTS, advance, objective, questsFor, quizQuestion } from '../../..
 import type { Quest, QuestEvent, QuestLog } from '../../../lib/world/quests';
 import type { WorldPerson } from '../worldScene';
 import type { PlayerState, Town } from '../../../lib/world/city/people/town';
+import { KINDS, thingName } from '../../../lib/world/city/people/things';
+import type { ThingKind } from '../../../lib/world/city/people/things';
+import { line } from '../../../lib/world/city/people/lines';
+import { heldOptions } from '../../../lib/world/city/people/verbs';
 import type { CityAction, CityStatus } from './cityScene';
 import type { CitySound } from './sound';
 import { usePersonTalk } from './Talk';
@@ -27,13 +31,17 @@ import { usePersonTalk } from './Talk';
  */
 
 /** What a drink costs, in shards. */
-const DRINK_PRICE = 5;
+const DRINK_PRICE = KINDS.can.price ?? 5;
+/** What a kiosk sells. */
+const KIOSK: ThingKind[] = ['food', 'newspaper', 'flowers', 'can'];
 /** How long a drink keeps you running faster, ms. */
 const BOOST_MS = 60_000;
 
 type Dialog =
   | { kind: 'sign'; phrase: Phrase; added: boolean }
   | { kind: 'vending' }
+  | { kind: 'kiosk' }
+  | { kind: 'bus' }
   | { kind: 'companion'; id: string; name: string }
   | { kind: 'offer'; quest: Quest }
   | { kind: 'quiz'; to: string; name: string; question: { front: string; choices: string[]; answer: number }; picked: number | null }
@@ -51,16 +59,19 @@ interface PlayOptions {
   town: Town;
   player: PlayerState;
   sound: CitySound | null;
+  /** Off somewhere at once (the bus). */
+  onTravel: (to: { x: number; z: number }) => void;
 }
 
-export function useCityPlay({ subject, plan, people, status, onTalk, town, player, sound }: PlayOptions) {
+export function useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel }: PlayOptions) {
   const world = useBoundStore((s) => s.settings.world);
   const log: QuestLog = world.quests?.[subject.id] ?? NO_QUESTS;
   const quests = useMemo(() => questsFor(subject.id, plan.districts, people.map((p, i) => ({ id: p.id, name: p.name, district: i + 1 }))), [subject.id, plan.districts, people]);
   const active = quests.find((q) => q.id === log.active?.id) ?? null;
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [carrying, setCarrying] = useState<Phrase | null>(null);
   const [boostUntil, setBoostUntil] = useState(0);
+  // What the player holds (a mutable thing of the town; read at each render, every status).
+  const holding = player.holding !== null ? town.things.all[player.holding] : null;
 
   const saveLog = useCallback(
     (next: QuestLog) => {
@@ -99,8 +110,6 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
     town,
     player,
     sound,
-    drink: carrying,
-    onDrinkGiven: () => setCarrying(null),
     // Talking to anyone counts, for "ask three people".
     onTalked: () => happened({ kind: 'asked', district: district0 }),
   });
@@ -123,14 +132,18 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           setDialog(null);
           talk.open(action.id);
           break;
-        case 'pickup':
-          town.pickUp(action.id, action.index);
-          break;
-        case 'deliver':
-          town.deliver(player);
-          break;
         case 'buy':
-          setDialog({ kind: 'vending' });
+          setDialog({ kind: action.from === 'kiosk' ? 'kiosk' : 'vending' });
+          break;
+        case 'used':
+          // A drink: running faster for a while.
+          if (action.was === 'can') setBoostUntil(Date.now() + BOOST_MS);
+          break;
+        case 'bus':
+          setDialog({ kind: 'bus' });
+          break;
+        case 'note':
+          setDialog({ kind: 'note', title: action.title ?? 'In the city', text: action.text });
           break;
         case 'read':
           setDialog({ kind: 'sign', phrase: signPhrase(action.text, subject.language), added: false });
@@ -141,20 +154,26 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           break;
       }
     },
-    [subject.language, happened, talk, town, player],
+    [subject.language, happened, talk],
   );
 
-  const buy = (drink: Phrase) => {
-    if (!useBoundStore.getState().spendShards(DRINK_PRICE)) {
-      setDialog({ kind: 'note', title: 'Not enough shards', text: `A drink is ${DRINK_PRICE} shards. Quests and reviews earn them.` });
+  /** Bought: into the player's hands (if they are free), paid in shards. */
+  const buy = (kind: ThingKind, variant: number, name: Phrase) => {
+    const price = KINDS[kind].price ?? 1;
+    if (player.holding !== null) {
+      setDialog({ kind: 'note', title: 'Your hands are full', text: 'Put down (Q), give away or throw away (in a bin) what you hold first.' });
+      return;
+    }
+    if (!useBoundStore.getState().spendShards(price)) {
+      setDialog({ kind: 'note', title: 'Not enough shards', text: `It costs ${price} shards. Quests, reviews and helping people earn them.` });
       return;
     }
     const { profile } = useBoundStore.getState();
     if (profile) void saveProfile(profile);
-    setCarrying(drink);
-    setBoostUntil(Date.now() + BOOST_MS);
-    happened({ kind: 'bought' });
-    setDialog({ kind: 'note', title: `${drink.say}${drink.reading ? ` (${drink.reading})` : ''}`, text: `${drink.meaning}. Refreshing: you run faster for a minute.` });
+    town.bought(player, kind, variant);
+    if (kind === 'can') happened({ kind: 'bought' });
+    const use = heldOptions(kind).find((o) => o.verb === 'use');
+    setDialog({ kind: 'note', title: `${name.say}${name.reading ? ` (${name.reading})` : ''}`, text: `${name.meaning}: yours now.${use ? ` ${use.label} with ${use.key}${kind === 'can' ? ' (you run faster for a minute)' : ''}, or give it to someone.` : ' Give it to someone (G), or put it down (Q).'}` });
   };
 
   const quiz = (to: string, name: string) => {
@@ -187,11 +206,6 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           <Flag size={12} /> {active.title}
         </span>
         <span>{objective(active, log.active, plan.districts).text}</span>
-        {carrying && <small>Holding: {carrying.say}</small>}
-      </div>
-    ) : carrying ? (
-      <div className="world-hud city-quest">
-        <small>Holding: {carrying.say}</small>
       </div>
     ) : null;
 
@@ -247,13 +261,46 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
             <CupSoda size={14} /> A vending machine · {DRINK_PRICE} shards
           </>,
           <div className="city-dialog__choices">
-            {drinks(subject.language).map((drink) => (
-              <button key={drink.say} className="btn btn--small" onClick={() => buy(drink)} title={drink.meaning}>
+            {drinks(subject.language).map((drink, k) => (
+              <button key={drink.say} className="btn btn--small" onClick={() => buy('can', k, drink)} title={drink.meaning}>
                 <span lang={subject.language || undefined}>{drink.say}</span>
               </button>
             ))}
           </div>,
           <span className="muted">Which is which? Read them: hover for a hint.</span>,
+        );
+        break;
+      case 'kiosk':
+        panel = frame(
+          <>
+            <ShoppingBag size={14} /> A kiosk
+          </>,
+          <div className="city-dialog__choices">
+            {KIOSK.map((kind, k) => {
+              const name = kind === 'food' ? line(subject.language, 'items', k + 1) : thingName(kind, subject.language);
+              return (
+                <button key={kind} className="btn btn--small" onClick={() => buy(kind, k + 1, name)} title={name.meaning}>
+                  <span lang={subject.language || undefined}>{name.say}</span> · {KINDS[kind].price} shards
+                </button>
+              );
+            })}
+          </div>,
+          <span className="muted">Hover for what each is. Flowers make a nice present.</span>,
+        );
+        break;
+      case 'bus':
+        panel = frame(
+          <>
+            <Bus size={14} /> The bus is here. Where to?
+          </>,
+          <div className="city-dialog__choices">
+            {plan.districts.map((district) => (
+              <button key={`${district.x},${district.z}`} className="btn btn--small" onClick={() => { onTravel(district.arrive); close(); }}>
+                {district.name}
+              </button>
+            ))}
+          </div>,
+          <button className="btn btn--small" onClick={close}>Not now</button>,
         );
         break;
       case 'companion': {
@@ -267,8 +314,21 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
         ];
         if (forHer?.kind === 'give') {
           options.unshift(
-            <button key="give" className="btn btn--small btn--primary" onClick={() => { happened({ kind: 'gave', to: dialog.id }); setCarrying(null); setDialog({ kind: 'note', title: dialog.name, text: 'Thank you! Just what I needed.' }); }}>
-              <CupSoda size={13} /> Give her the {carrying?.say ?? 'drink'}
+            <button
+              key="give"
+              className="btn btn--small btn--primary"
+              disabled={holding?.kind !== 'can'}
+              title={holding?.kind !== 'can' ? 'Buy her a drink from a vending machine first' : undefined}
+              onClick={() => {
+                if (!holding) return;
+                holding.gone = true;
+                holding.heldBy = null;
+                player.holding = null;
+                happened({ kind: 'gave', to: dialog.id });
+                setDialog({ kind: 'note', title: dialog.name, text: 'Thank you! Just what I needed.' });
+              }}
+            >
+              <CupSoda size={13} /> Give her the drink
             </button>,
           );
         } else if (forHer?.kind === 'return') {

@@ -1,14 +1,21 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Gauge, Map as MapIcon, Moon, Shuffle, Sun, Sunset, Volume2, VolumeX, X } from 'lucide-react';
+import { Gauge, Map as MapIcon, Moon, Shuffle, Sparkles, Sun, Sunset, Volume2, VolumeX, X } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { changeSettings } from '../../../lib/settings';
 import { signPhrase } from '../../../lib/world/city/encounters';
 import { Streets as Pavements } from '../../../lib/world/city/people/paths';
 import { findPlaces } from '../../../lib/world/city/people/places';
-import { Town } from '../../../lib/world/city/people/town';
-import type { PlayerState } from '../../../lib/world/city/people/town';
+import { Town, newPlayer } from '../../../lib/world/city/people/town';
+import { cityThings } from '../../../lib/world/city/people/things';
+import { NO_TENDENCIES, fade } from '../../../lib/world/city/people/tendencies';
+import { compilePlan, sceneForModel } from '../../../lib/world/city/people/director';
+import { CitySolids } from '../../../lib/world/city/walk';
+import { canWrite } from '../../../lib/barScript';
+import { askModel } from '../../../lib/harness/model';
+import { parseModelJson } from '../../../lib/modelJson';
+import { LANGUAGE_NAMES } from '../../../core/types/subject';
 import { signWords } from '../../../lib/world/city/styles';
 import { CitySound } from './sound';
 import type { Subject } from '../../../core/types/subject';
@@ -89,12 +96,40 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
   const plan = useMemo(() => generateCity({ seed, style, names: topics, title: subject.name, density: stress ? STRESS : 1 }), [seed, style, topics, subject.name, stress]);
   const language = subject.language;
   // Its people: the same for the same city; made again with it.
+  // What they remember of the player, and what the player tends to do here, as kept.
   const town = useMemo(() => {
     const pavements = new Pavements(plan);
-    const places = findPlaces(plan, pavements, signWords(plan.style, language), language);
-    return new Town(plan, pavements, places, language, { density: plan.density, signPhrase: (word) => signPhrase(word, language) });
-  }, [plan, language]);
-  const player = useMemo<PlayerState>(() => ({ x: plan.spawn.x, z: plan.spawn.z, facing: 0, carrying: null }), [town]); // eslint-disable-line react-hooks/exhaustive-deps
+    const words = signWords(plan.style, language);
+    const places = findPlaces(plan, pavements, words, language);
+    const things = cityThings(plan, places, words, new CitySolids(plan));
+    const { world } = useBoundStore.getState().settings;
+    const kept = world.people?.[subject.id];
+    const memory = kept && kept.seed === plan.seed ? structuredClone(kept.known) : {};
+    // Old deeds fade a little each visit.
+    const tendencies = fade(structuredClone(world.tendencies?.[subject.id] ?? NO_TENDENCIES), 0.9);
+    return new Town(plan, pavements, places, things, language, { density: plan.density, signPhrase: (word) => signPhrase(word, language), memory, tendencies });
+  }, [plan, language, subject.id]);
+  const player = useMemo(() => newPlayer(plan.spawn.x, plan.spawn.z), [town]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kept now and then, when something changed (and when leaving).
+  useEffect(() => {
+    const save = () => {
+      if (!town.dirty) return;
+      town.dirty = false;
+      const { world } = useBoundStore.getState().settings;
+      changeSettings({
+        world: {
+          ...world,
+          people: { ...world.people, [subject.id]: { seed: plan.seed, known: structuredClone(town.memory) } },
+          tendencies: { ...world.tendencies, [subject.id]: structuredClone(town.tendencies) },
+        },
+      });
+    };
+    const every = window.setInterval(save, 8000);
+    return () => {
+      window.clearInterval(every);
+      save();
+    };
+  }, [town, subject.id, plan.seed]);
   // Their voices and steps, and the street behind them: while the page is open.
   const [sound, setSound] = useState<CitySound | null>(null);
   useEffect(() => {
@@ -105,6 +140,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
   const volume = useBoundStore((s) => s.settings.voice.volume);
   useEffect(() => sound?.setVolume(volume ?? 1), [sound, volume]);
   const voices = useBoundStore((s) => s.settings.world.voices !== false);
+  const imagine = useBoundStore((s) => s.settings.world.imagine !== false);
   const people = useMemo<WorldPerson[]>(
     () => plan.districts.slice(1).flatMap((district, i) => (others[i] ? [{ ...others[i], ...district.spot }] : [])),
     [plan, others],
@@ -114,7 +150,32 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     else setHourIndex((i) => (i + 1) % HOURS.length);
   }, []);
   const hour = HOURS[hourIndex];
-  const play = useCityPlay({ subject, plan, people, status, onTalk, town, player, sound });
+  const play = useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel: (to) => setTravel({ ...to }) });
+  // The language model may think of what happens next, now and then, when it's free.
+  const busy = play.dialogOpen;
+  useEffect(() => {
+    if (!imagine) return;
+    let stopped = false;
+    const think = async () => {
+      if (stopped || busy || !canWrite() || document.hidden) return;
+      const recent = town.happenings.filter((h) => h.actor === 'player').slice(-5).map((h) => h.what);
+      const { text, allowed } = sceneForModel(town, player, LANGUAGE_NAMES[language] ?? 'English', recent);
+      if (!allowed.length) return;
+      try {
+        const reply = await askModel([{ role: 'system', content: text }, { role: 'user', content: 'What happens next? JSON only.' }], [], 400);
+        if (stopped) return;
+        const happens = compilePlan(town, parseModelJson(reply.content ?? ''), allowed, town.now);
+        if (happens) town.push(happens.id, happens.goals);
+      } catch {
+        // Nothing happens: the rules go on by themselves.
+      }
+    };
+    const every = window.setInterval(() => void think(), 90_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(every);
+    };
+  }, [imagine, busy, town, player, language]);
   useEffect(() => {
     void invoke('play_ambience', { kind: hour.hour === 'night' ? 'night' : 'street', volume: 0.18 * (volume ?? 1) }).catch(() => {});
   }, [hour.hour, volume]);
@@ -160,6 +221,17 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
             title={voices ? 'People speak aloud (needs the voice model). Click for their words only.' : 'People’s words only. Click to hear them speak.'}
           >
             {voices ? <Volume2 size={13} /> : <VolumeX size={13} />} Voices
+          </button>
+          <button
+            className={`btn btn--small ${imagine ? 'btn--active' : ''}`}
+            aria-pressed={imagine}
+            onClick={() => {
+              const { world } = useBoundStore.getState().settings;
+              changeSettings({ world: { ...world, imagine: !imagine } });
+            }}
+            title={imagine ? 'The language model also thinks of what happens around you, now and then. Click for the rules only.' : 'What happens around you comes from the rules only. Click to let the language model think of things too.'}
+          >
+            <Sparkles size={13} /> Imagine
           </button>
           <button className="btn btn--small" onClick={() => onKey('map')} title="The map, to go to a district at once (M)">
             <MapIcon size={13} /> Map
@@ -211,9 +283,33 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
         </div>
       )}
       {play.tracker}
-      {status?.action && !play.dialogOpen && (
+      {status && !play.dialogOpen && (status.action || status.held || status.flash) && (
         <div className="world-hud world-talk city-prompt">
-          <kbd>E</kbd> {status.action.label}
+          {status.flash && <div className="city-prompt__flash">{status.flash}</div>}
+          {status.action && (
+            <div>
+              <kbd>E</kbd> {status.action.label}
+            </div>
+          )}
+          {status.more.length > 0 && (
+            <div className="city-prompt__more">
+              {status.more.map((o) => (
+                <span key={o.key}>
+                  <kbd>{o.key}</kbd> {o.label}
+                </span>
+              ))}
+            </div>
+          )}
+          {status.held && (
+            <div className="city-prompt__held">
+              Holding {status.held.name} ·{' '}
+              {status.held.offers.map((o) => (
+                <span key={o.key}>
+                  <kbd>{o.key}</kbd> {o.label}{' '}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {play.panel}
@@ -221,7 +317,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
         <kbd>W</kbd>
         <kbd>A</kbd>
         <kbd>S</kbd>
-        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>E</kbd> talk, use, read, sit
+        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>E</kbd> do · <kbd>1</kbd>–<kbd>4</kbd> more · <kbd>V</kbd> wave
       </footer>
       {!status && <div className="world-loading city-loading">Building the city…</div>}
     </div>

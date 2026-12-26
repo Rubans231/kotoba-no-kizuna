@@ -204,6 +204,61 @@ export class CitySound {
     source.start();
   }
 
+  /** A sound of the street, made here and placed: a horn, a clang, a thud, a coin, a knock, a can. */
+  effect(kind: 'honk' | 'thud' | 'clang' | 'coin' | 'knock' | 'can', x: number, z: number): void {
+    const context = this.context;
+    if (!context || context.state !== 'running') return;
+    const panner = this.panner();
+    panner.refDistance = 3;
+    panner.positionX.value = x;
+    panner.positionY.value = 1;
+    panner.positionZ.value = z;
+    const t = context.currentTime;
+    const gain = context.createGain();
+    gain.connect(panner);
+    const tone = (type: OscillatorType, freq: number, from: number, length: number, level: number, slide = 1) => {
+      const o = context.createOscillator();
+      const g = context.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t + from);
+      o.frequency.exponentialRampToValueAtTime(freq * slide, t + from + length);
+      g.gain.setValueAtTime(0, t + from);
+      g.gain.linearRampToValueAtTime(level, t + from + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + from + length);
+      o.connect(g).connect(gain);
+      o.start(t + from);
+      o.stop(t + from + length + 0.05);
+    };
+    switch (kind) {
+      // Two short blasts of a car horn.
+      case 'honk':
+        for (const at of [0, 0.32]) {
+          tone('sawtooth', 415, at, 0.22, 0.18);
+          tone('sawtooth', 523, at, 0.22, 0.12);
+        }
+        break;
+      case 'clang':
+        tone('triangle', 620, 0, 0.9, 0.25, 0.97);
+        tone('sine', 1480, 0, 0.5, 0.12, 0.99);
+        break;
+      case 'thud':
+        tone('sine', 110, 0, 0.18, 0.5, 0.5);
+        break;
+      case 'coin':
+        tone('sine', 2100, 0, 0.25, 0.15);
+        tone('sine', 2800, 0.08, 0.3, 0.12);
+        break;
+      case 'knock':
+        for (const at of [0, 0.18, 0.36]) tone('square', 180, at, 0.06, 0.2, 0.6);
+        break;
+      case 'can':
+        tone('triangle', 1300, 0, 0.15, 0.18, 0.8);
+        tone('triangle', 900, 0.09, 0.12, 0.12, 0.8);
+        break;
+    }
+    window.setTimeout(() => panner.disconnect(), 2000);
+  }
+
   /** Every frame: the ears where the camera is, the voices where their people are. */
   update(camera: THREE.Camera): void {
     const context = this.context;

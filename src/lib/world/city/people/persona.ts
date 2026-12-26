@@ -37,6 +37,8 @@ export interface Traits {
   chatty: number;
   /** Always late. */
   hurry: number;
+  /** Puts rubbish in a bin, picks things up; low drops it where they stand. */
+  tidy: number;
 }
 
 export interface Look {
@@ -70,6 +72,10 @@ export interface Persona {
   temper: string;
   traits: Traits;
   carried: Carried;
+  /** How well they know the city, 0 to 1: a tourist may lose their way. */
+  knowsCity: number;
+  /** What they carry without trouble, kg. */
+  strength: number;
   /** Their voice: a speaker of the voice model, and how they sound. */
   voice: { speaker: string; style: string };
   look: Look;
@@ -99,7 +105,7 @@ export const KINDS: Record<Kind, KindInfo> = {
   shopper: { weight: 9, ages: [20, 72], life: () => 'out shopping', carried: 'bag', traits: {} },
   jogger: { weight: 4, ages: [18, 55], life: () => 'out for a run', carried: null, traits: { hurry: 0.2, pride: 0.1 } },
   friend: { weight: 8, ages: [17, 35], life: () => 'out with a friend', carried: ['bag', 'backpack', null], traits: { chatty: 0.3, warmth: 0.1 } },
-  cleaner: { weight: 3, ages: [30, 68], life: () => 'keeps the streets clean', carried: 'broom', traits: { hurry: -0.2 } },
+  cleaner: { weight: 3, ages: [30, 68], life: () => 'keeps the streets clean', carried: 'broom', traits: { hurry: -0.2, tidy: 0.5 } },
 };
 
 /** What each of these wears most. */
@@ -182,6 +188,8 @@ export function temperOf(traits: Traits): string {
   if (traits.chatty > 0.7) words.push('talkative');
   else if (traits.chatty < 0.25) words.push('quiet');
   if (traits.hurry > 0.7) words.push('always in a hurry');
+  if (traits.tidy > 0.75) words.push('tidy');
+  else if (traits.tidy < 0.25) words.push('careless');
   else if (traits.hurry < 0.25) words.push('unhurried');
   return words.join(', ');
 }
@@ -200,7 +208,7 @@ export function makePersona(seed: number, id: number, language: string, kind?: K
   const gender: 'f' | 'm' = next() < 0.5 ? 'f' : 'm';
   const age = Math.round(info.ages[0] + next() * (info.ages[1] - info.ages[0]));
   const base = (key: keyof Traits) => clamp01(0.2 + next() * 0.6 + (info.traits[key] ?? 0));
-  const traits: Traits = { warmth: base('warmth'), trust: base('trust'), pride: base('pride'), chatty: base('chatty'), hurry: base('hurry') };
+  const traits: Traits = { warmth: base('warmth'), trust: base('trust'), pride: base('pride'), chatty: base('chatty'), hurry: base('hurry'), tidy: base('tidy') };
   const names = NAMES[language] ?? NAMES.en;
   const given = one(names[gender]);
   const family = names.family && kind !== 'child' && next() < 0.6 ? one(names.family) : null;
@@ -225,9 +233,14 @@ export function makePersona(seed: number, id: number, language: string, kind?: K
     hunch: old ? 0.08 + next() * 0.1 : 0,
     dog: kind === 'dogwalker' ? one(DOGS) : null,
   };
+  const knowsCity = kind === 'tourist' ? 0.15 + next() * 0.3 : kind === 'traveller' ? 0.5 + next() * 0.3 : kind === 'child' ? 0.3 : 0.85 + next() * 0.15;
+  // Grown-ups carry 10 to 25 kg easily; the old and children less.
+  const strength = kind === 'child' ? 4 : (age > 70 ? 7 : age > 60 ? 11 : 14) + next() * 10 * (age > 60 ? 0.4 : 1);
   return {
     id,
     kind,
+    knowsCity,
+    strength,
     name,
     age,
     gender,

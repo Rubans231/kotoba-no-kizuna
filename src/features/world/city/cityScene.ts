@@ -14,9 +14,15 @@ import { addLife } from './life';
 import { addTownsfolk } from './people';
 import { Bubbles } from './bubbles';
 import type { CitySound } from './sound';
-import { line } from '../../../lib/world/city/people/lines';
 import { describe } from '../../../lib/world/city/people/persona';
 import type { PlayerState, Town, TownEvent } from '../../../lib/world/city/people/town';
+import { direct } from '../../../lib/world/city/people/director';
+import { heldOptions, optionsAt } from '../../../lib/world/city/people/verbs';
+import type { Option } from '../../../lib/world/city/people/verbs';
+import { thingName } from '../../../lib/world/city/people/things';
+import type { ThingKind } from '../../../lib/world/city/people/things';
+import { helpReply } from '../../../lib/world/city/people/talk';
+import { random } from '../../../lib/world/random';
 import { Many, loadPieces, makeMaterials, placed } from './pieces';
 import type { Shared } from './pieces';
 import { addSigns } from './signs';
@@ -28,25 +34,38 @@ import { addStreets } from './streets';
  * the page frees all of it on the graphics card, for the language model.
  */
 
-/** What the player can do where they stand, with E. */
+/** What the game (Play.tsx) is told the player does; the rest the scene does with the town. */
 export type CityAction =
   | { kind: 'talk'; id: string; name: string }
-  /** Someone of the town, by their number: they stop, turned to the player, until let go. */
+  /** Someone of the town, by their number: stopped to talk (or answered). */
   | { kind: 'person'; id: number }
-  /** Someone's dropped shopping. */
-  | { kind: 'pickup'; id: number; index: number }
-  /** Their suitcase, into their car. */
-  | { kind: 'deliver'; id: number }
-  | { kind: 'buy' }
+  | { kind: 'buy'; from: 'vending' | 'kiosk' }
   | { kind: 'read'; text: string }
+  /** Drank or ate what they held. */
+  | { kind: 'used'; was: ThingKind }
+  /** The bus they waited for is here. */
+  | { kind: 'bus' }
+  | { kind: 'note'; text: string; title?: string }
   | { kind: 'sit' }
   | { kind: 'stand' };
+
+/** Something the player can do now, with its key. */
+export interface Offer {
+  key: string;
+  label: string;
+}
 
 export interface CityStatus extends WorldStatus {
   x: number;
   z: number;
   /** What E would do now, and its words for the prompt. */
-  action: (CityAction & { label: string }) | null;
+  action: Offer | null;
+  /** What else can be done with it (1, 2, 3...). */
+  more: Offer[];
+  /** What the player holds, and what can be done with it. */
+  held: { name: string; offers: Offer[] } | null;
+  /** A word on what just happened ("Clang.", "No one answers."). */
+  flash: string | null;
   /** The district the player is in, by its place in plan.districts. */
   district: number | null;
   /** The way the camera looks, for the map: radians, 0 is south (+z). */
@@ -87,17 +106,13 @@ const JUMP = 6.2;
 const GRAVITY = 17;
 const RADIUS = 0.35;
 const TALK_DISTANCE = 3.4;
-/** How near the rest has to be to use it, m. */
-const ASK_DISTANCE = 2.4;
-const USE_DISTANCE = 2.2;
-const SIT_DISTANCE = 1.6;
-/** Shop signs are read from the street, facing them, at most this far. */
-const READ_DISTANCE = 8;
 /** Sitting, the body comes down this far onto the seat. */
 const SEAT_DROP = 0.42;
 const BOOST = 1.4;
 const INTRO_S = 4;
-const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't']);
+const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't', 'u', 'q', 'f', 'g', 'v', '1', '2', '3', '4']);
+/** How often the director may have something happen around the player, s. */
+const DIRECT_EVERY = 6;
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 export const createCityScene: SceneFactory<CitySceneParams> = async (stage, initial) => {
@@ -177,11 +192,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     scene.add(companion.root);
     besideYou();
   }
-  // --- What can be used: machines, benches, signs; and the quest's beacon. ---
-  const words = signWords(plan.style, initial.language);
-  const machines = plan.props.filter((p) => p.piece === 'vending');
-  const benches = plan.props.filter((p) => p.piece === 'bench');
-  const readable = plan.signs.filter((sign) => sign.y < 9);
+  // --- What can be done: with anyone and anything near (verbs.ts); and the quest's beacon. ---
   const beacon = new THREE.Group();
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.9, 0.9, 70, 24, 1, true).translate(0, 35, 0),
@@ -195,63 +206,133 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   beacon.add(beam, ring);
   beacon.visible = false;
   scene.add(beacon);
-  let seat: (typeof benches)[number] | null = null;
-  let offer: (CityAction & { label: string }) | null = null;
-  /** Does what E offers. */
-  const perform = (action: CityAction & { label: string }) => {
-    if (action.kind === 'sit') {
-      seat = benches.reduce((a, b) => (Math.hypot(a.x - player.position.x, a.z - player.position.z) < Math.hypot(b.x - player.position.x, b.z - player.position.z) ? a : b));
-      // A bench's seat faces away from its `turn` (its back is that way): sit facing out.
-      const out = seat.turn + Math.PI;
-      player.position.set(seat.x + Math.sin(out) * 0.12, player.position.y, seat.z + Math.cos(out) * 0.12);
-      player.rotation.y = out;
-      velocity.set(0, 0);
-    } else if (action.kind === 'stand') standUp();
-    else if (action.kind === 'person') town.hold(action.id, 600);
-    params.onAction(action);
+  let seat: { x: number; z: number; turn: number } | null = null;
+  /** What E (and 1, 2...) would do now. */
+  let options: (Option | { verb: 'companion' | 'stand'; label: string })[] = [];
+  /** Who came up to the player and waits for an answer. */
+  let invited: number | null = null;
+  let flash: { text: string; until: number } | null = null;
+  const say = (text: string) => (flash = { text, until: now + 3 });
+  const mine = () => params.player;
+
+  /** Does an option: with the town, or told to the game. */
+  const perform = (option: (typeof options)[number]) => {
+    if (option.verb === 'stand') return standUp();
+    if (option.verb === 'companion') {
+      if (near) params.onAction({ kind: 'talk', id: near.id, name: near.name });
+      return;
+    }
+    const me = mine();
+    const { target } = option as Option;
+    const thing = target.kind === 'thing' ? town.things.all[target.id] : null;
+    switch (option.verb) {
+      case 'talk':
+        if (target.kind === 'person') {
+          if (invited === target.id) invited = null;
+          params.onAction({ kind: 'person', id: target.id });
+        }
+        break;
+      case 'give':
+        if (target.kind === 'person') {
+          const result = town.handTo(me, target.id);
+          town.sayPhrase(target.id, result.phrase);
+        }
+        break;
+      case 'carry':
+        if (target.kind === 'person') {
+          const answer = town.offerCarry(me, target.id);
+          town.sayPhrase(target.id, helpReply(params.language, answer, town.people[target.id].persona.seed));
+        }
+        break;
+      case 'pet':
+        if (target.kind === 'person') town.pet(me, target.id);
+        break;
+      case 'pickUp':
+        if (thing) town.pickUp(me, thing);
+        break;
+      case 'kick':
+      case 'shake': {
+        if (!thing) break;
+        const what = town.kick(me, thing);
+        if (what) say(what);
+        break;
+      }
+      case 'bin':
+        if (thing) town.bin(me, thing);
+        break;
+      case 'buy':
+        if (thing) params.onAction({ kind: 'buy', from: thing.kind === 'kiosk' ? 'kiosk' : 'vending' });
+        break;
+      case 'sit':
+        if (thing) {
+          seat = { x: thing.x, z: thing.z, turn: thing.turn };
+          // A bench's seat faces away from its `turn` (its back is that way): sit facing out.
+          const out = seat.turn + Math.PI;
+          player.position.set(seat.x + Math.sin(out) * 0.12, player.position.y, seat.z + Math.cos(out) * 0.12);
+          player.rotation.y = out;
+          velocity.set(0, 0);
+          params.onAction({ kind: 'sit' });
+        }
+        break;
+      case 'read':
+        if (thing?.word) params.onAction({ kind: 'read', text: thing.word });
+        break;
+      case 'knock':
+        if (thing) {
+          const what = town.knock(me, thing);
+          if (what) say(what);
+        }
+        break;
+      case 'waitBus':
+        if (thing) {
+          town.waitForBus(me, thing);
+          say('You wait for the bus…');
+        }
+        break;
+      case 'wish':
+        if (thing) {
+          town.wish(me, thing);
+          say('You toss a coin in, and make a wish.');
+        }
+        break;
+      case 'look':
+        if (thing) say(thing.kind === 'car' ? 'A parked car. Locked.' : thing.kind === 'light' ? 'A traffic light: wait for the green to cross.' : thing.kind === 'lamp' ? 'A street lamp.' : `A ${thingName(thing.kind, 'en').meaning}.`);
+        break;
+    }
   };
   const standUp = () => {
     if (!seat) return;
     player.position.set(seat.x - Math.sin(seat.turn) * 0.9, player.position.y, seat.z - Math.cos(seat.turn) * 0.9);
     seat = null;
   };
-  /** What E would do here, the nearest of its kind first: a companion, a passer-by, a machine, a bench, a sign. */
-  const whatIsNear = (): (CityAction & { label: string }) | null => {
-    if (seat) return { kind: 'stand', label: 'Stand up' };
-    const { x, z } = player.position;
-    const facing = player.rotation.y;
-    const ahead = (px: number, pz: number) => ((px - x) * Math.sin(facing) + (pz - z) * Math.cos(facing)) / Math.max(0.01, Math.hypot(px - x, pz - z));
-    if (near) return { kind: 'talk', id: near.id, name: near.name, label: `Talk to ${near.name}` };
-    const mine = params.player;
-    const car = town.carNear(mine);
-    if (car !== null) return { kind: 'deliver', id: car, label: 'Put the suitcase in the car' };
-    const item = town.itemNear(x, z);
-    if (item) {
-      const thing = line(params.language, 'items', item.item);
-      return { kind: 'pickup', id: item.id, index: item.index, label: `Pick up the ${thing.say}${thing.meaning !== thing.say ? ` (${thing.meaning})` : ''}` };
+  /** What can be done now: standing up, a companion, whoever waits for an answer, then whatever is faced. */
+  const whatIsNear = (): typeof options => {
+    if (seat) return [{ verb: 'stand', label: 'Stand up' }];
+    const me = mine();
+    if (near) return [{ verb: 'companion', label: `Talk to ${near.name}` }];
+    if (invited !== null) {
+      const p = town.people[invited];
+      if (p.request && Math.hypot(p.x - me.x, p.z - me.z) < 4) return [{ verb: 'talk', target: { kind: 'person', id: invited }, label: `Answer ${params.nameOf(invited) ?? describe(p.persona)}` }];
+      invited = null;
     }
-    const someone = town.nearest(x, z, ASK_DISTANCE);
-    if (someone !== null) {
-      const person = town.people[someone];
-      const s = person.situation;
-      const hint = s?.kind === 'luggage' && s.help !== 'carrying' ? ' · struggling with a suitcase' : s?.kind === 'spill' ? ' · dropped their shopping' : s?.kind === 'lost' && person.activity === 'lost' ? ' · looks lost' : person.following === 'player' ? ' · walking with you' : '';
-      return { kind: 'person', id: someone, label: `Talk to ${params.nameOf(someone) ?? describe(person.persona)}${hint}` };
-    }
-    if (machines.some((m) => Math.hypot(m.x - x, m.z - z) < USE_DISTANCE)) return { kind: 'buy', label: 'Buy a drink' };
-    if (benches.some((b) => Math.hypot(b.x - x, b.z - z) < SIT_DISTANCE)) return { kind: 'sit', label: 'Sit down' };
-    let sign: (typeof readable)[number] | null = null;
-    let best = READ_DISTANCE;
-    for (const candidate of readable) {
-      const d = Math.hypot(candidate.x - x, candidate.z - z);
-      if (d < best && ahead(candidate.x, candidate.z) > 0.3) [sign, best] = [candidate, d];
-    }
-    if (sign) {
-      // As signs.ts draws it.
-      const from = sign.topic && initial.topics.length ? initial.topics : words;
-      const text = from[sign.word % from.length];
-      if (text) return { kind: 'read', text, label: `Read “${text}”` };
-    }
-    return null;
+    return optionsAt(town, me, params.language, params.nameOf);
+  };
+  /** What the player does with what they hold. */
+  const withHeld = (verb: 'use' | 'drop' | 'throw' | 'give') => {
+    const me = mine();
+    if (me.holding === null) return;
+    if (verb === 'use') {
+      const was = town.consume(me);
+      if (was) params.onAction({ kind: 'used', was });
+      else {
+        const kind = town.things.all[me.holding].kind;
+        say(kind === 'newspaper' ? 'You read the headlines.' : kind === 'flowers' ? 'They smell lovely.' : 'Nothing to do with it.');
+      }
+    } else if (verb === 'give') {
+      const id = town.nearest(me.x, me.z, 2.6);
+      if (id === null) return say('No one to give it to.');
+      town.sayPhrase(id, town.handTo(me, id).phrase);
+    } else town.putDown(me, verb === 'throw');
   };
 
   const people = initial.people.flatMap((person) => {
@@ -283,7 +364,16 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     keys.add(key);
     if (event.repeat) return;
     if (key === ' ') jump = true;
-    else if (key === 'e' && offer) perform(offer);
+    else if (key === 'e' && options[0]) perform(options[0]);
+    else if (key >= '1' && key <= '4' && options[Number(key)]) perform(options[Number(key)]);
+    else if (key === 'u') withHeld('use');
+    else if (key === 'q') withHeld('drop');
+    else if (key === 'f') withHeld('throw');
+    else if (key === 'g') withHeld('give');
+    else if (key === 'v') {
+      town.wave(mine());
+      say('You wave.');
+    }
     else if (key === 'm') params.onKey('map');
     else if (key === 't') params.onKey('hour');
   };
@@ -350,6 +440,9 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   let airborne = false;
   let frames = 0;
   let since = 0;
+  let lastDirect = 0;
+  let lastHappened = -100;
+  const directing = random(plan.seed ^ 0x5eed);
   const onRoad: { x: number; z: number }[] = [];
   /** How far each has walked since their last footstep, and the player. */
   const walked = new Float32Array(town.people.length);
@@ -357,8 +450,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const lens = camera.position;
   const head = (id: number) => {
     const p = town.people[id];
-    if (!p || p.activity === 'inside' || p.activity === 'gone') return null;
-    return { x: p.x, y: KERB + p.persona.look.size * 1.72 - (p.activity === 'sit' ? 0.42 : p.activity === 'crouch' ? 0.4 : 0), z: p.z };
+    if (!p || p.pose === 'hidden') return null;
+    return { x: p.x, y: groundAt(p.x, p.z) + p.persona.look.size * 1.72 - (p.pose === 'sit' ? 0.42 : p.pose === 'crouch' ? 0.4 : 0), z: p.z };
   };
 
   stage.onFrame((t, dt) => {
@@ -460,7 +553,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       cutout.update(t, dt, camera);
       if (Math.hypot(person.x - player.position.x, person.z - player.position.z) < TALK_DISTANCE) near = { id: person.id, name: person.name };
     }
-    offer = whatIsNear();
+    options = whatIsNear();
     // The quest's beacon: a column of light where to go, breathing.
     const goal = params.target;
     beacon.visible = goal !== null;
@@ -471,16 +564,45 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     }
     halos.forEach((halo, i) => halo.rotation.set(Math.sin(t * 0.35 + i * 2) * 0.3, 0, Math.cos(t * 0.28 + i * 2) * 0.3));
     // The people: a step of their day, drawn, heard.
-    const mine = params.player;
-    mine.x = player.position.x;
-    mine.z = player.position.z;
-    mine.facing = player.rotation.y;
-    town.step({ time: t, dt: Math.min(dt, 0.1), player: mine, night: nightNow, solids });
+    const me = params.player;
+    me.x = player.position.x;
+    me.z = player.position.z;
+    me.facing = player.rotation.y;
+    me.speed = speed;
+    me.district = districtAt();
+    if (me.airborne && !airborne) {
+      // Landed: on a bench?
+      const bench = town.things.near(me.x, me.z, 1.1, (th) => th.kind === 'bench')[0];
+      if (bench) town.landedOn(me, bench);
+    }
+    me.airborne = airborne;
+    town.step({ time: t, dt: Math.min(dt, 0.1), player: me, night: nightNow, solids });
+    // Now and then, something happens around the player, from what they tend to do.
+    if (t - lastDirect > DIRECT_EVERY) {
+      lastDirect = t;
+      const happens = direct(town, me, t, lastHappened, directing);
+      if (happens) {
+        town.push(happens.id, happens.goals);
+        lastHappened = t;
+      }
+    }
     onRoad.length = 0;
     town.onRoad(onRoad);
     life.update(t, dt, player.position, companion?.root.position ?? null, onRoad);
-    folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, carrying: mine.carrying !== null });
+    folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, holding: me.holding });
     for (const event of town.events.splice(0)) {
+      if (event.kind === 'sound') {
+        params.sound?.effect(event.sound, event.x, event.z);
+        continue;
+      }
+      if (event.kind === 'invite') {
+        invited = event.id;
+        continue;
+      }
+      if (event.kind === 'bus') {
+        params.onAction({ kind: 'bus' });
+        continue;
+      }
       if (event.kind !== 'said') {
         params.onTownEvent(event);
         continue;
@@ -527,7 +649,10 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
         instances: plan.buildings.length + plan.skyline.length + plan.props.length + plan.signs.length,
         tier: stage.quality.tier,
         near,
-        action: offer,
+        action: options[0] ? { key: 'E', label: options[0].label } : null,
+        more: options.slice(1, 5).map((o, k) => ({ key: String(k + 1), label: o.label })),
+        held: me.holding !== null ? { name: (() => { const n = thingName(town.things.all[me.holding].kind, params.language); return n.meaning !== n.say ? `${n.say} (${n.meaning})` : n.say; })(), offers: [...heldOptions(town.things.all[me.holding].kind).map((o) => ({ key: o.key, label: o.label })), ...(town.nearest(me.x, me.z, 2.6) !== null ? [{ key: 'G', label: 'Give it to them' }] : [])] } : null,
+        flash: flash && now < flash.until ? flash.text : null,
         district: districtAt(),
         place: plan.districts.find((d) => Math.hypot(d.x - player.position.x, d.z - player.position.z) < 34)?.name ?? null,
         loading: false,
