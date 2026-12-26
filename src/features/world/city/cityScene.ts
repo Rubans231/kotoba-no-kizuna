@@ -14,6 +14,13 @@ import type { ExtraOption, SceneExtras } from './extras';
 import { addBridges, addBuildings } from './facade';
 import { addLife } from './life';
 import { addTownsfolk } from './people';
+import { addRiders } from './riders';
+import { addRooms } from './interiorScene';
+import type { RoomOption } from './interiorScene';
+import { entrances } from '../../../lib/world/city/interior';
+import type { InteriorKind } from '../../../lib/world/city/interior';
+import { signPhrase } from '../../../lib/world/city/encounters';
+import type { Phrase } from '../../../lib/world/city/encounters';
 import { Bubbles } from './bubbles';
 import type { CitySound } from './sound';
 import { describe } from '../../../lib/world/city/people/persona';
@@ -56,6 +63,8 @@ export type CityAction =
   | { kind: 'stole'; amount: number }
   | { kind: 'sit' }
   | { kind: 'stand' }
+  /** At the counter inside (interiorScene.ts): to buy, or to ask. */
+  | { kind: 'counter'; at: InteriorKind; name: Phrase | null }
   /** Something of the map's or the phone's (extras.ts): a station, the cab... */
   | { kind: 'extra'; id: string };
 
@@ -189,6 +198,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const life = addLife(stage, plan, pieces, materials, shared, plan.density);
   const { town } = initial;
   const folk = addTownsfolk(stage, town, pieces, materials);
+  const riders = addRiders(stage, pieces, materials, life.cars, town, plan.seed);
   const bubbles = new Bubbles(renderer.domElement.parentElement ?? document.body, initial.language);
   let nightNow = 0;
   const atmosphere = makeAtmosphere(stage, shared, initial.hour, (night) => {
@@ -208,7 +218,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     player.rotation.y = initial.start.facing;
   }
   scene.add(player);
-  const extras = initial.extras ? addExtras(stage, pieces, materials, initial.extras, solids, initial.language, style.accents[1]) : null;
+  const extras = initial.extras ? addExtras(stage, pieces, materials, initial.extras, solids, initial.language, style.accents[1], life.cars) : null;
   const companion = initial.companion?.sprite ? new Cutout(stage, initial.companion.sprite, style.accents[1]) : null;
   const besideYou = () => companion?.root.position.set(player.position.x - 1.4, groundAt(player.position.x, player.position.z), player.position.z + 0.8);
   if (companion) {
@@ -229,9 +239,10 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   beacon.add(beam, ring);
   beacon.visible = false;
   scene.add(beacon);
-  let seat: { x: number; z: number; turn: number } | null = null;
+  /** Sitting there; `up`: where standing up puts you (behind a chair inside). */
+  let seat: { x: number; z: number; turn: number; up?: { x: number; z: number } } | null = null;
   /** What E (and 1, 2...) would do now. */
-  let options: (Option | ExtraOption | { verb: 'companion' | 'stand'; label: string })[] = [];
+  let options: (Option | ExtraOption | RoomOption | { verb: 'companion' | 'stand'; label: string })[] = [];
   /** Who came up to the player and waits for an answer. */
   let invited: number | null = null;
   let flash: { text: string; until: number } | null = null;
@@ -241,6 +252,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   /** Does an option: with the town, or told to the game. */
   const perform = (option: (typeof options)[number]) => {
     if (option.verb === 'stand') return standUp();
+    if (option.verb === 'room') return rooms.perform(option as RoomOption);
     if (option.verb === 'extra') return params.onAction({ kind: 'extra', id: (option as ExtraOption).id });
     if (option.verb === 'companion') {
       if (near) params.onAction({ kind: 'talk', id: near.id, name: near.name });
@@ -308,6 +320,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
         break;
       case 'knock':
         if (thing) {
+          // Someone at home who likes you asks you in (interiorScene.ts).
+          if (rooms.askedIn(thing, me)) break;
           const what = town.knock(me, thing);
           if (what) say(what);
         }
@@ -332,12 +346,14 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const standUp = () => {
     if (!seat) return;
     // Up, and a step forward, off the bench.
-    player.position.set(seat.x + Math.sin(seat.turn) * 0.9, player.position.y, seat.z + Math.cos(seat.turn) * 0.9);
+    const up = seat.up ?? { x: seat.x + Math.sin(seat.turn) * 0.9, z: seat.z + Math.cos(seat.turn) * 0.9 };
+    player.position.set(up.x, player.position.y, up.z);
     seat = null;
   };
   /** What can be done now: standing up, a companion, whoever waits for an answer, then whatever is faced. */
   const whatIsNear = (): typeof options => {
     if (seat) return [{ verb: 'stand', label: 'Stand up' }];
+    if (rooms.inside) return rooms.options(player.position.x, player.position.z);
     const me = mine();
     if (near) return [{ verb: 'companion', label: `Talk to ${near.name}` }];
     if (invited !== null) {
@@ -352,6 +368,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const punch = () => {
     if (now - punchAt < PUNCH_S + 0.15 || seat) return;
     punchAt = now;
+    // Inside, the people of the street (whom the town puts at the door) are out of reach.
+    if (rooms.inside) return;
     const me = mine();
     const id = town.nearest(me.x, me.z, 1.6);
     if (id === null) return;
@@ -363,6 +381,12 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const withHeld = (verb: 'use' | 'drop' | 'throw' | 'give') => {
     const me = mine();
     if (me.holding === null) return;
+    if (rooms.inside && (verb === 'drop' || verb === 'throw')) return say('Not in here.');
+    if (rooms.inside && verb === 'give') {
+      const id = rooms.nearest(player.position.x, player.position.z, 2.6);
+      if (id === null) return say('No one to give it to.');
+      return town.sayPhrase(id, town.handTo(me, id).phrase);
+    }
     if (verb === 'use') {
       const was = town.consume(me);
       if (was) params.onAction({ kind: 'used', was });
@@ -376,6 +400,30 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       town.sayPhrase(id, town.handTo(me, id).phrase);
     } else town.putDown(me, verb === 'throw');
   };
+
+  // --- Inside the buildings (interiorScene.ts): the rooms, and going in and out. ---
+  const teleport = (x: number, y: number, z: number, facing: number) => {
+    seat = null;
+    player.position.set(x, y, z);
+    height = y;
+    airborne = false;
+    velocity.set(0, 0);
+    player.rotation.y = facing;
+    view.yaw = facing + Math.PI;
+    intro = INTRO_S;
+  };
+  const rooms = addRooms(stage, pieces, materials, town, entrances(town.places, town.civic, (word) => signPhrase(word, initial.language)), initial.language, style.accents[0], {
+    teleport,
+    sit: (x, z, turn, up) => {
+      seat = { x, z, turn, up };
+      player.position.set(x, player.position.y, z);
+      player.rotation.y = turn;
+      velocity.set(0, 0);
+      params.onAction({ kind: 'sit' });
+    },
+    act: (action) => params.onAction(action),
+    say: (text) => say(text),
+  });
 
   const people = initial.people.flatMap((person) => {
     if (!person.sprite) return [];
@@ -495,6 +543,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   let playerWalked = 0;
   const lens = camera.position;
   const head = (id: number) => {
+    if (rooms.inside) return rooms.head(id);
     const p = town.people[id];
     if (!p || p.pose === 'hidden') return null;
     return { x: p.x, y: groundAt(p.x, p.z) + p.persona.look.size * 1.72 - (p.pose === 'sit' ? 0.42 : p.pose === 'crouch' ? 0.4 : 0), z: p.z };
@@ -519,7 +568,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     velocity.y += (Math.cos(way) * pace - velocity.y) * blend;
     if (!going && velocity.length() < 0.05) velocity.set(0, 0);
     const { x, z } = player.position;
-    const moved = solids.move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
+    const moved = (rooms.inside ? rooms : solids).move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
     const speed = dt > 0 ? Math.hypot(moved.x - x, moved.z - z) / dt : 0;
     player.position.x = moved.x;
     player.position.z = moved.z;
@@ -527,7 +576,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     if (going) player.rotation.y += turnTo(before, way) * ease(11);
     const turning = dt > 0 ? turnTo(before, player.rotation.y) / dt : 0;
 
-    const floor = groundAt(moved.x, moved.z);
+    const floor = rooms.inside ? rooms.floor : groundAt(moved.x, moved.z);
     if (jump && !airborne) {
       airborne = true;
       rising = JUMP;
@@ -545,10 +594,20 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       height += (floor - height) * ease(20);
     }
     player.position.y = height - (seat ? SEAT_DROP : 0);
+    // In the cab (extras.ts): sitting in the back as it drives; out where it stops.
+    const carried = extras?.carried() ?? null;
+    if (carried) {
+      player.position.set(carried.x, carried.y, carried.z);
+      player.rotation.y = carried.turn;
+      height = carried.sitting ? carried.y + SEAT_DROP : carried.y;
+      velocity.set(0, 0);
+      seat = null;
+      airborne = false;
+    }
     // Where the camera looks; from the front, back at you.
     const ahead = turnTo(player.rotation.y, view.yaw + Math.PI);
     const look = speed > 0.5 ? 0 : Math.abs(ahead) > 1.9 ? turnTo(player.rotation.y, view.yaw) : ahead;
-    hero.update(t, dt, { speed, turning, airborne, rising, look, sitting: seat !== null, punch: t - punchAt < PUNCH_S ? (t - punchAt) / PUNCH_S : 0 });
+    hero.update(t, dt, { speed, turning, airborne, rising, look, sitting: seat !== null || !!carried?.sitting, punch: t - punchAt < PUNCH_S ? (t - punchAt) / PUNCH_S : 0 });
 
     // The camera swings in behind you as you go, unless you are looking around.
     if (speed > 1 && forward > 0 && strafe !== 0 && !dragging && t - view.lastDragged > 1.5) view.yaw -= strafe * 0.45 * dt;
@@ -560,7 +619,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     // Looking up, it stays off the ground and tilts up instead.
     aim.copy(target).addScaledVector(back, -6);
     if (eye.y < floor + 0.45) eye.y = floor + 0.45;
-    eye.lerpVectors(target, eye, solids.clearTo(target, eye));
+    eye.lerpVectors(target, eye, (rooms.inside ? rooms : solids).clearTo(target, eye));
     if (intro < INTRO_S) {
       intro += dt;
       const k = 1 - (1 - Math.min(1, intro / INTRO_S)) ** 3;
@@ -605,7 +664,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       if (Math.hypot(person.x - player.position.x, person.z - player.position.z) < TALK_DISTANCE) near = { id: person.id, name: person.name };
     }
     const extra = extras && !seat ? extras.options(player.position.x, player.position.z) : null;
-    options = extra ? [...extra.first, ...whatIsNear(), ...extra.last] : whatIsNear();
+    const doors = seat || carried ? [] : rooms.entrances(player.position.x, player.position.z, player.rotation.y);
+    options = extra && carried ? extra.first : [...(extra?.first ?? []), ...doors, ...whatIsNear(), ...(extra?.last ?? [])];
     // The quest's beacon: a column of light where to go, breathing.
     const goal = params.target;
     beacon.visible = goal !== null;
@@ -621,7 +681,14 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     me.z = player.position.z;
     me.facing = player.rotation.y;
     me.speed = speed;
+    if (carried?.sitting) {
+      // Not in the road for the town: in a cab.
+      me.speed = 0;
+      me.roadSince = null;
+    }
     me.district = districtAt();
+    // Inside, the town has you at the door.
+    rooms.pin(me);
     if (me.airborne && !airborne) {
       // Landed: on a bench?
       const bench = town.things.near(me.x, me.z, 1.1, (th) => th.kind === 'bench')[0];
@@ -642,11 +709,15 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     town.onRoad(onRoad);
     life.update(t, dt, player.position, companion?.root.position ?? null, onRoad, () => {
       // Hit by a car: once, not every frame of it.
-      if (t - lastHit < 10) return;
+      if (carried || t - lastHit < 10) return;
       lastHit = t;
       town.hitByCar(me);
     });
-    folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, holding: me.holding });
+    // Inside, the street isn't drawn.
+    if (!rooms.inside) {
+      riders.update(t, camera.position);
+      folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, holding: me.holding });
+    }
     for (const event of town.events.splice(0)) {
       if (event.kind === 'sound') {
         params.sound?.effect(event.sound, event.x, event.z);
@@ -688,6 +759,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     }
     bubbles.update(t, camera, stage.size, head);
     extras?.update(t, dt, camera, player, params.sound);
+    rooms.update(t, dt, player, seat !== null, me.holding !== null ? town.things.all[me.holding].kind : null, nightNow);
     if (params.sound) {
       const { sound } = params;
       town.people.forEach((p, i) => {
@@ -726,10 +798,10 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
         flash: flash && now < flash.until ? flash.text : null,
         health: me.health,
         district: districtAt(),
-        place: plan.districts.find((d) => Math.hypot(d.x - player.position.x, d.z - player.position.z) < 34)?.name ?? null,
+        place: rooms.title ?? plan.districts.find((d) => Math.hypot(d.x - player.position.x, d.z - player.position.z) < 34)?.name ?? null,
         loading: false,
-        x: player.position.x,
-        z: player.position.z,
+        x: me.x,
+        z: me.z,
         looking: view.yaw + Math.PI,
       });
       frames = 0;
@@ -740,22 +812,16 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
 
   // Development: the lab can stand you somewhere and look somewhere, to check the city without walking it.
   if (import.meta.env.DEV) {
-    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, life, town, extras: initial.extras, skipIntro: () => (intro = INTRO_S) };
+    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, life, town, extras: initial.extras, rooms, skipIntro: () => (intro = INTRO_S) };
   }
 
   return {
     update(next) {
       if (next.hour !== params.hour) atmosphere.set(next.hour);
       if (next.travel && next.travel !== params.travel) {
-        // Off somewhere: up from any bench first.
-        seat = null;
-        player.position.set(next.travel.x, groundAt(next.travel.x, next.travel.z), next.travel.z);
-        height = player.position.y;
-        airborne = false;
-        velocity.set(0, 0);
-        view.yaw = 0;
-        player.rotation.y = Math.PI;
-        intro = INTRO_S;
+        // Off somewhere: out of any room and up from any bench first.
+        rooms.leave();
+        teleport(next.travel.x, groundAt(next.travel.x, next.travel.z), next.travel.z, Math.PI);
         besideYou();
       }
       params = next;

@@ -4,6 +4,7 @@ import { KERB } from '../../../lib/world/city/plan';
 import type { Thing, ThingKind } from '../../../lib/world/city/people/things';
 import type { Person, Town } from '../../../lib/world/city/people/town';
 import { groundAt } from '../../../lib/world/city/walk';
+import { drivingOff } from '../../../lib/world/city/traffic';
 import { Many, placed } from './pieces';
 import type { Materials, Pieces } from './pieces';
 
@@ -261,10 +262,9 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
       // Parked cars; one drives off with its owner.
       cars.forEach((car, i) => {
         const c = car as Thing & { leaving?: number };
-        const gone = c.leaving !== undefined ? t - c.leaving : 0;
-        if (car.gone && (c.leaving === undefined || gone > 14)) return parked.set(i, hidden);
-        const along = gone > 0 ? 0.5 * 2.5 * gone * gone : 0;
-        parked.set(i, placed(matrix, car.x + Math.sin(car.turn) * along, 0, car.z + Math.cos(car.turn) * along, car.turn));
+        const at = drivingOff(car, c.leaving !== undefined ? t - c.leaving : 0);
+        if (!at || (car.gone && c.leaving === undefined)) return parked.set(i, hidden);
+        parked.set(i, placed(matrix, at.x, 0, at.z, at.turn));
       });
       parked.done();
     },

@@ -8,8 +8,11 @@ Writes public/world/city.glb, one node per piece:
   walls (`facade`) have UVs round and up them, where the game paints floors
   of windows (src/features/world/city/facade.ts).
 - crown_*, roof_*: what sits on top.
-- landmarks, vehicles, street furniture, trees, and a walker in parts that
-  the game swings (walker_*).
+- landmarks, vehicles (their windows, `windscreen`, are seen through: the
+  game seats a driver and passengers inside), street furniture, trees, and a
+  walker in parts that the game swings (walker_*).
+- int_*: what furnishes the inside of a café, a shop, the police station,
+  the hospital, the station and a home (src/features/world/city/interiorScene.ts).
 """
 
 import math
@@ -216,10 +219,26 @@ def lights(m, width, front, back, z):
         m.box("taillight", (0.42, 0.06, 0.12), (width * 0.31 * s, back, z), bevel=0.02)
 
 
+def cabin(m, width, floor, seats):
+    """What shows through the windows: a dark floor, and the seats' backs (behind where one sits, at +y)."""
+    m.box("dark", (width, seats[-1] - seats[0] + 0.9, 0.02), (0, (seats[0] + seats[-1]) / 2 + 0.1, floor + 0.005))
+    for y in seats:
+        for s in (-1, 1):
+            m.box("dark", (width * 0.36, 0.1, 0.3), (s * width * 0.24, y + 0.3, floor), bevel=0.03)
+
+
+def wheel_at(m, at):
+    """The steering wheel, before the driver (on the left: +x)."""
+    x, y, z = at
+    m.rod("dark", (x, y, z), (x, y - 0.04, z + 0.05), 0.17, segments=12)
+
+
 @piece
 def car_sedan(m):
     m.extrude("paint", [(-2.2, 0.3), (2.2, 0.3), (2.24, 0.78), (1.8, 0.92), (-1.3, 0.92), (-2.22, 0.72)], -0.92, 0.92, 0.08)
-    m.extrude("glass", [(-1.15, 0.9), (1.6, 0.9), (1.1, 1.44), (-0.5, 1.46)], -0.78, 0.78, 0.06)
+    m.extrude("windscreen", [(-1.15, 0.9), (1.6, 0.9), (1.1, 1.44), (-0.5, 1.46)], -0.78, 0.78, 0.06)
+    cabin(m, 1.5, 0.92, (0.15, 1.05))
+    wheel_at(m, (0.38, -0.45, 1.0))
     m.box("paint", (1.48, 1.5, 0.06), (0, 0.3, 1.43), bevel=0.02)
     for s in (-1, 1):
         m.box("paint", (0.06, 0.12, 0.5), (0.78 * s, 0.35, 0.92))
@@ -230,7 +249,9 @@ def car_sedan(m):
 @piece
 def car_sport(m):
     m.extrude("paint", [(-2.3, 0.26), (2.2, 0.26), (2.25, 0.84), (1.2, 0.86), (-1.0, 0.74), (-2.32, 0.52)], -0.96, 0.96, 0.09)
-    m.extrude("glass", [(-0.85, 0.76), (1.25, 0.84), (0.7, 1.22), (-0.05, 1.24)], -0.75, 0.75, 0.07)
+    m.extrude("windscreen", [(-0.85, 0.76), (1.25, 0.84), (0.7, 1.22), (-0.05, 1.24)], -0.75, 0.75, 0.07)
+    cabin(m, 1.44, 0.78, (0.35,))
+    wheel_at(m, (0.36, -0.25, 0.84))
     m.box("dark", (1.8, 0.35, 0.06), (0, 2.05, 0.98))
     wheels(m, 1.88, (-1.45, 1.4), 0.34)
     lights(m, 1.9, -2.34, 2.26, 0.5)
@@ -238,17 +259,29 @@ def car_sport(m):
 
 @piece
 def car_van(m):
-    m.extrude("paint", [(-2.4, 0.35), (2.4, 0.35), (2.4, 2.0), (-1.5, 2.0), (-2.2, 1.2), (-2.42, 1.1)], -1.0, 1.0, 0.1)
-    m.extrude("glass", [(-2.16, 1.3), (-1.6, 1.94), (-0.7, 1.94), (-0.7, 1.3)], -1.02, 1.02, 0.02)
+    # The load behind, the cab in front: its windows all round.
+    m.extrude("paint", [(-2.42, 0.35), (2.4, 0.35), (2.4, 2.0), (-0.7, 2.0), (-0.7, 1.3), (-2.2, 1.2), (-2.42, 1.1)], -1.0, 1.0, 0.1)
+    m.extrude("windscreen", [(-2.2, 1.2), (-0.7, 1.3), (-0.7, 1.94), (-1.55, 1.94)], -0.96, 0.96, 0.03)
+    m.box("paint", (1.96, 0.9, 0.07), (0, -1.15, 1.94), bevel=0.02)
+    cabin(m, 1.8, 1.24, (-1.05,))
+    wheel_at(m, (0.45, -1.6, 1.45))
     wheels(m, 1.98, (-1.6, 1.6), 0.4)
     lights(m, 2.0, -2.46, 2.43, 0.75)
 
 
 @piece
 def car_bus(m):
-    m.box("paint", (2.6, 9.5, 2.7), (0, 0, 0.4), bevel=0.2)
-    m.box("glass", (2.66, 8.4, 1.0), (0, 0.1, 1.6), bevel=0.05)
-    m.box("glass", (2.2, 0.1, 1.3), (0, -4.74, 1.4), bevel=0.03)
+    # Below the windows, the band of windows (with its pillars), the roof: see who rides.
+    m.box("paint", (2.6, 9.5, 1.2), (0, 0, 0.4), bevel=0.12)
+    m.box("windscreen", (2.56, 9.36, 1.0), (0, 0, 1.6), bevel=0.04)
+    for y in (-3.2, -1.6, 0, 1.6, 3.2, 4.6):
+        m.box("paint", (2.62, 0.14, 1.0), (0, y, 1.6))
+    m.box("paint", (2.6, 9.5, 0.5), (0, 0, 2.6), bevel=0.12)
+    m.box("dark", (2.4, 9.0, 0.02), (0, 0.1, 1.6))
+    for y in (-2.4, -0.8, 0.8, 2.4, 4.0):
+        for s in (-1, 1):
+            m.box("dark", (0.9, 0.12, 0.5), (s * 0.72, y + 0.3, 1.6), bevel=0.03)
+    wheel_at(m, (0.72, -4.2, 1.75))
     m.box("neon", (1.6, 0.08, 0.25), (0, -4.8, 2.8))
     wheels(m, 2.55, (-3.3, 3.3), 0.48)
     lights(m, 2.6, -4.78, 4.76, 0.75)
@@ -508,6 +541,136 @@ def prop_flowers(m):
 @piece
 def prop_wrapper(m):
     m.ball("white", (0, 0, 0.03), (0.06, 0.05, 0.03), 1, 0.5)
+
+
+# --- Inside: what furnishes a café, a shop, the police's front desk, the
+# hospital, the station's hall, a home. Fronts face -y (+z in the game), where
+# one sits or is served from. ----------------------------------------------
+
+
+@piece
+def int_table(m):
+    m.rod("wood", (0, 0, 0.72), (0, 0, 0.76), 0.42, segments=20)
+    m.rod("metal", (0, 0, 0.02), (0, 0, 0.72), 0.035, segments=8)
+    m.rod("dark", (0, 0, 0), (0, 0, 0.03), 0.24, segments=14)
+
+
+@piece
+def int_chair(m):
+    m.box("wood", (0.42, 0.42, 0.05), (0, 0, 0.42), bevel=0.01)
+    m.box("wood", (0.42, 0.05, 0.42), (0, 0.2, 0.47), bevel=0.01)
+    for x in (-0.18, 0.18):
+        for y in (-0.18, 0.18):
+            m.rod("metal", (x, y, 0), (x, y, 0.42), 0.016, segments=6)
+
+
+@piece
+def int_counter(m):
+    m.box("wood", (3.0, 0.7, 1.0), (0, 0, 0))
+    m.box("accent", (3.02, 0.04, 0.16), (0, -0.35, 0.72))
+    m.box("white", (3.1, 0.8, 0.05), (0, 0, 1.0), bevel=0.01)
+
+
+@piece
+def int_till(m):
+    m.box("dark", (0.36, 0.3, 0.12), (0, 0, 0), bevel=0.02)
+    m.box("dark", (0.06, 0.06, 0.2), (0, 0.06, 0.1))
+    m.box("screen", (0.3, 0.04, 0.2), (0, 0.06, 0.28), tilt=-0.3)
+
+
+@piece
+def int_espresso(m):
+    m.box("metal", (0.6, 0.45, 0.45), (0, 0, 0), bevel=0.03)
+    m.box("dark", (0.5, 0.06, 0.1), (0, -0.24, 0.2))
+    for x in (-0.12, 0.12):
+        m.rod("metal", (x, -0.26, 0.1), (x, -0.26, 0.2), 0.025, segments=6)
+
+
+@piece
+def int_shelf(m):
+    m.box("wood", (2.0, 0.45, 0.04), (0, 0, 1.9))
+    for x in (-0.98, 0.98):
+        m.box("wood", (0.04, 0.45, 1.94), (x, 0, 0))
+    m.box("wood", (2.0, 0.03, 1.94), (0, 0.21, 0))
+    for k, z in enumerate((0.08, 0.55, 1.02, 1.46)):
+        m.box("wood", (1.94, 0.42, 0.03), (0, 0, z))
+        x = -0.86
+        while x < 0.8:
+            w = 0.12 + m.rng.random() * 0.12
+            h = 0.14 + m.rng.random() * 0.22
+            role = ("paint", "accent", "white", "canopy")[(k + int(x * 10)) % 4]
+            m.box(role, (w - 0.02, 0.3, h), (x + w / 2, -0.02, z + 0.03), bevel=0.01)
+            x += w
+
+
+@piece
+def int_fridge(m):
+    m.box("white", (1.2, 0.7, 2.0), (0, 0, 0), bevel=0.03)
+    m.box("glass", (1.0, 0.04, 1.6), (0, -0.34, 0.25))
+    m.box("lamp", (1.0, 0.02, 0.05), (0, -0.36, 1.9))
+
+
+@piece
+def int_desk(m):
+    m.box("dark", (3.2, 0.8, 1.05), (0, 0, 0), bevel=0.03)
+    m.box("accent", (3.22, 0.04, 0.22), (0, -0.4, 0.6))
+    m.box("white", (3.3, 0.9, 0.05), (0, 0, 1.05), bevel=0.01)
+    m.box("dark", (0.5, 0.05, 0.35), (0.7, 0.15, 1.1), tilt=-0.1)
+    m.box("screen", (0.44, 0.01, 0.3), (0.7, 0.18, 1.12), tilt=-0.1)
+
+
+@piece
+def int_bed(m):
+    for x in (-0.45, 0.45):
+        for y in (-0.95, 0.95):
+            m.rod("metal", (x, y, 0), (x, y, 0.5), 0.025, segments=6)
+    m.box("metal", (1.0, 2.0, 0.08), (0, 0, 0.45))
+    m.box("white", (0.92, 1.92, 0.16), (0, 0, 0.53), bevel=0.04)
+    m.box("paint", (0.96, 1.2, 0.05), (0, -0.3, 0.66), bevel=0.02)
+    m.box("white", (0.6, 0.35, 0.1), (0, 0.72, 0.68), bevel=0.04)
+    m.box("metal", (1.0, 0.05, 0.5), (0, 1.0, 0.5))
+
+
+@piece
+def int_sofa(m):
+    m.box("paint", (2.0, 0.85, 0.42), (0, 0, 0), bevel=0.06)
+    m.box("paint", (2.0, 0.2, 0.5), (0, 0.33, 0.4), bevel=0.06)
+    for x in (-0.95, 0.95):
+        m.box("paint", (0.18, 0.85, 0.28), (x, 0, 0.4), bevel=0.05)
+
+
+@piece
+def int_gate(m):
+    m.box("metal", (0.3, 1.4, 1.0), (0, 0, 0), bevel=0.03)
+    m.box("dark", (0.32, 0.3, 0.04), (0, -0.5, 1.0))
+    m.box("green", (0.1, 0.04, 0.06), (0, -0.7, 0.8))
+
+
+@piece
+def int_plant(m):
+    m.rod("stone", (0, 0, 0), (0, 0, 0.45), 0.22, 0.26, segments=12)
+    for k in range(7):
+        a = k / 7 * math.tau
+        m.ball("leaf", (math.cos(a) * 0.2, math.sin(a) * 0.2, 0.75 + (k % 3) * 0.18), (0.22, 0.22, 0.3), 1, 0.3)
+
+
+@piece
+def int_lamp(m):
+    m.rod("dark", (0, 0, -0.9), (0, 0, 0), 0.01, segments=5)
+    m.rod("dark", (0, 0, -1.05), (0, 0, -0.9), 0.22, 0.05, segments=14)
+    m.ball("lamp", (0, 0, -1.06), (0.1, 0.1, 0.06), 1)
+
+
+@piece
+def int_cup(m):
+    m.rod("white", (0, 0, 0), (0, 0, 0.09), 0.04, 0.045, segments=10)
+    m.rod("dark", (0, 0, 0.085), (0, 0, 0.09), 0.038, segments=10)
+
+
+@piece
+def int_plate(m):
+    m.rod("white", (0, 0, 0), (0, 0, 0.02), 0.13, segments=14)
+    m.ball("paint", (0, 0, 0.04), (0.08, 0.08, 0.04), 1)
 
 
 def main():

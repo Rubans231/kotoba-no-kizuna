@@ -100,6 +100,8 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
   const [typed, setTyped] = useState('');
   const [hang, setHang] = useState<Hangout | null>(null);
   const [cab, setCab] = useState<{ place: MapPlace; fare: number } | null>(null);
+  /** In the cab, on the way there. */
+  const [riding, setRiding] = useState<MapPlace | null>(null);
   const [query, setQuery] = useState('');
   const [answered, setAnswered] = useState<Record<string, 'yes' | 'no'>>({});
   const [hint, setHint] = useState<string | null>(null);
@@ -393,10 +395,22 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
       }
       const { profile } = useBoundStore.getState();
       if (profile) void saveProfile(profile);
+      // In the back: it drives you there through the streets (extras.ts).
+      const taxi = extras.taxi;
       extras.taxi = null;
       setCab(null);
       if (hang?.contact.person !== undefined) setHint(`${hang.contact.name} will catch you up later.`);
-      onJourney(cab.place.door, `In the cab to ${cab.place.name.say} · ${cab.fare} shards`, 2600);
+      const { door } = cab.place;
+      if (!taxi) {
+        onJourney(door, `In the cab to ${cab.place.name.say} · ${cab.fare} shards`, 2600);
+        return true;
+      }
+      setRiding(cab.place);
+      extras.ride = { from: taxi.to, to: kerbNear(door.x, door.z), door, onArrive: () => setRiding(null) };
+      return true;
+    }
+    if (id === 'ride-skip') {
+      if (extras.ride) extras.ride.skip = true;
       return true;
     }
     if (id === 'guest-bye') {
@@ -709,8 +723,13 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
   ) : null;
 
   const hud: ReactNode =
-    cab || hang || hint ? (
+    cab || riding || hang || hint ? (
       <div className="world-hud city-phone-hud" aria-live="polite">
+        {riding && (
+          <div>
+            <CarTaxiFront size={13} /> In the cab to {riding.name.say} · <kbd>E</kbd> skip to the end
+          </div>
+        )}
         {cab && (
           <div>
             <CarTaxiFront size={13} /> {extras.taxi?.waiting ? 'Your cab is at the kerb: E to get in' : 'Your cab is coming…'} · to {cab.place.name.say} · {cab.fare} shards

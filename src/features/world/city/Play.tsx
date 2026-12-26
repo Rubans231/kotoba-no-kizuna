@@ -27,6 +27,8 @@ import type { CityAction, CityStatus } from './cityScene';
 import type { CitySound } from './sound';
 import { usePersonTalk } from './Talk';
 import { TRAIN_FARE } from '../../../lib/world/city/phone';
+import { counterMenu, greeting } from '../../../lib/world/city/interior';
+import type { InteriorKind, MenuItem } from '../../../lib/world/city/interior';
 
 /**
  * Playing in the city: what happens when the player uses what is near
@@ -46,6 +48,8 @@ type Dialog =
   | { kind: 'sign'; phrase: Phrase; added: boolean }
   | { kind: 'vending' }
   | { kind: 'kiosk' }
+  /** At the counter inside a café, a restaurant or a shop: who serves says hello, and what there is. */
+  | { kind: 'counter'; at: InteriorKind; title: string; greeting: Phrase | null; items: MenuItem[] }
   | { kind: 'bus' }
   | { kind: 'train'; from: string }
   | { kind: 'companion'; id: string; name: string }
@@ -182,6 +186,20 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           const place = where ? `${where.name.say}${where.name.meaning !== where.name.say ? ` (${where.name.meaning})` : ''}` : '';
           if (action.kind === 'arrested') setDialog({ kind: 'note', title: place || 'The police station', text: `You spent a while at the station, and paid a fine of ${paid} shards.` });
           else setDialog({ kind: 'said', title: place || 'The hospital', phrase: line(subject.language, 'nurse', 0), text: `${action.why === 'fight' ? 'You were knocked out in a fight.' : 'A car hit you.'} You were brought here, and you're fine. The bill: ${paid} shards.` });
+          break;
+        }
+        case 'counter': {
+          const hello = greeting(action.at, subject.language);
+          const title = action.name ? `${action.name.say}${action.name.meaning !== action.name.say ? ` (${action.name.meaning})` : ''}` : '';
+          const items = counterMenu(action.at, subject.language);
+          if (items.length) setDialog({ kind: 'counter', at: action.at, title: title || (action.at === 'shop' ? 'The till' : 'The counter'), greeting: hello, items });
+          else if (hello)
+            setDialog({
+              kind: 'said',
+              title: title || (action.at === 'police' ? 'The front desk' : 'Reception'),
+              phrase: hello,
+              text: action.at === 'police' ? 'Nothing to report today? The officer nods: take care out there.' : 'No appointment needed: you’re fine. Rest on the benches a while if you like.',
+            });
           break;
         }
         case 'read':
@@ -336,6 +354,24 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
             })}
           </div>,
           <span className="muted">Hover for what each is. Flowers make a nice present.</span>,
+        );
+        break;
+      case 'counter':
+        panel = frame(
+          <>
+            <ShoppingBag size={14} /> {dialog.title}
+          </>,
+          <>
+            {dialog.greeting && said(dialog.greeting)}
+            <div className="city-dialog__choices">
+              {dialog.items.map((item) => (
+                <button key={`${item.kind}${item.variant}`} className="btn btn--small" onClick={() => buy(item.kind, item.variant, item.name)} title={item.name.meaning}>
+                  <span lang={subject.language || undefined}>{item.name.say}</span> · {KINDS[item.kind].price} shards
+                </button>
+              ))}
+            </div>
+          </>,
+          <span className="muted">Hover for what each is.</span>,
         );
         break;
       case 'bus':

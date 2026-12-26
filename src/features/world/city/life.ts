@@ -16,6 +16,8 @@ const PAINT = ['#e9ecef', '#20242b', '#9aa3ab', '#b8333f', '#2f5fa8', '#e3b04b',
 const WAGONS = 5;
 
 export interface Life {
+  /** The traffic's cars (traffic.ts), for who is in them (riders.ts) and the cab to keep its distance. */
+  cars: readonly Car[];
   setNight(night: number): void;
   /** `onRoad`: people the cars stop for, beside the player and the companion. */
   update(t: number, dt: number, player: THREE.Vector3, companion: { x: number; z: number } | null, onRoad: readonly { x: number; z: number }[], onHit?: (speed: number) => void): void;
@@ -96,6 +98,7 @@ void main() {
 
   const watched: { x: number; z: number }[] = [];
   return {
+    cars: lanes.flat(),
     setNight(night) {
       beam.opacity = Math.max(0, night - 0.2) * 0.3;
     },

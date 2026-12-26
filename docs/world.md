@@ -32,12 +32,12 @@ Companions are pictures for now; one walks with you only when you ask her to han
 | M | The map (see [The map](#the-map)) |
 | P | Your phone (see [The phone](#the-phone)) |
 | T | Sunset, night, day |
-| E | Do what's shown (talk, pick up, buy, sit, knock...); 1 to 4 the other things |
+| E | Do what's shown (talk, pick up, buy, sit, knock, go in...); 1 to 4 the other things |
 | U · Q · F · G | With what you hold: use it (drink, eat, read), put it down, throw it, give it to whoever is near |
 | V | Wave |
 
 **Voices** (at the top) turns the people's voices on or off; off, their words still show over their
-heads. What the demo doesn't have yet: interiors, and lessons in the world.
+heads. What the demo doesn't have yet: lessons in the world.
 
 ## Playing in the city
 
@@ -53,7 +53,9 @@ shows, **1** to **4** the other things; what you hold shows there too.
 | A kiosk | Food, a newspaper, flowers, a drink |
 | A bin | Throw away what you hold; kick it over (and see who minds) |
 | A bench | Sit down; E or a step stands you up |
-| A door | Knock: whoever lives there, if in, comes to the door |
+| A door | Knock: whoever lives there, if in, comes to the door; someone who likes you asks you in (see [Inside](#inside)) |
+| A café, a restaurant, a shop (at its sign) | Go in (see [Inside](#inside)) |
+| The hospital, the police station, a station | Go in |
 | A bus stop | Wait: the bus comes and takes you (and whoever waits) to a district |
 | A train station | Take the train: a ticket (3 shards) to one of the other three stations, after a short wait |
 | Your cab, at the kerb | Get in: it drives you where you asked, and you pay the fare |
@@ -113,8 +115,13 @@ the street like a sign: the name, its reading, its meaning (the nearest three).
 
 - **Map**: the big map.
 - **Cab**: where to, by name (search) or on the map, or a famous place or district. A yellow taxi
-  with its roof sign pulls up at the kerb of the street you are on, on your side, and honks; **E**
-  gets in. It costs 4 shards and 1 more for every 60 m; **Cancel** if you change your mind.
+  with its roof sign (and its cabbie at the wheel) pulls up at the kerb of the street you are on,
+  on your side, and honks; **E** gets in. It costs 4 shards and 1 more for every 60 m; **Cancel**
+  if you change your mind. You sit in the back, and it drives you there through the streets, the
+  camera following: in its lane, round the corners, stopping at red and behind the car ahead,
+  never turning round at a crossing (`src/lib/world/city/cab.ts`, tested). A long ride goes
+  faster, and a very long one skips its middle in a fade; **E** skips to the end. It stops at the
+  kerb by the place, and you get out on the pavement, facing it.
 - **Contacts**: your companions, and the people of the city who gave you their number (by name
   once you know it). **Call** rings them: they pick up or not, by how busy they are (at work, late
   at night) and how much they like you. On the phone they speak the language (もしもし？), and
@@ -147,6 +154,10 @@ talkative, always in a hurry), how well they know the city, how much they can ca
 voice. Nothing that happens to them is a scripted scene: it comes from who they are, what
 they have, and what happens around them, the player included.
 
+- **In the cars.** Every car in the traffic has its driver, seen through the glass with their
+  hands on the wheel, now and then a passenger; the buses have a few aboard, looking out of the
+  window now and then. Someone who drives off in their parked car is at its wheel as it goes
+  (`riders.ts`, drawn only near the camera).
 - **Their day.** Needs (thirst, hunger, rest, company, errands, work, home) send them
   somewhere: a vending machine, a kiosk, a shop, a café, a bench, the park, their work, home,
   the bus stop, their car. They walk the pavements and wait at the crossings for their green,
@@ -237,6 +248,43 @@ noises play at once; the player's voice volume applies to all of it. In a browse
 Web Audio is the fallback. Voices need the voice model (Settings > Models > Voices); without it
 the Voices button's tooltip says so, and people's words only show over them.
 
+## Inside
+
+**E** at the door of a café, a restaurant or a shop (where its sign is), of the hospital, the
+police station or a station (**Go into ...**) takes you in. Homes stay closed, unless someone who
+lives there likes you: knock, and if they are in and fond enough of you (how much they like you is
+1.5 or more, out of 3), they say so in the language (あ、あなたでしたか！どうぞ、上がってください。)
+and ask you in; they wait for you by the door, then go about their home.
+
+- **The rooms.** One for each kind, built once and kept: a café with its tables and counter (and
+  the coffee machine), a restaurant, a shop with its shelves and fridges and the till by the door,
+  the police station's front desk, the hospital's reception with its beds and benches, a
+  station's ticket hall (the ticket office, the machines, the gates), and a home (the sofa, the
+  kitchen, a table, the bed). Only who is there and the name change: the board over the counter
+  has the place's name in the language, its reading and meaning, and at a café or a restaurant
+  what it sells.
+- **Who is inside** is the town's: whoever's errand has them go into that place (a drink, a meal,
+  shopping, work, home) is there, at a table with their coffee or their plate, queueing at the
+  counter, or browsing the shelves, in the same seat while they stay; whoever comes in while you
+  are there walks in from the door, and whoever leaves is gone out into the street. **E** talks
+  to them, as in the street (they stay inside, for the town). Someone works behind the counter
+  (a barista, a waiter going round the tables, the shopkeeper, officers, nurses, the station's
+  clerk); in the hospital and the station people who aren't of the town wait on the benches.
+- **The counter.** Order at a café (コーヒー, 紅茶, ケーキ) or a restaurant, buy food, flowers or a
+  newspaper at a shop's till, with what they say in the language (いらっしゃいませ！ご注文は？) and
+  the names in it; paid in shards, it is in your hand. At the police station's front desk and the
+  hospital's reception they ask what they can do for you; at a station's ticket office you buy a
+  ticket for the train.
+- **A chair, a bench, the sofa**: sit down, as on a bench in the street; **E** or a step stands you up.
+- **Go out** at the door puts you back outside it, facing the street.
+
+While you are inside, the town keeps you at the door outside (for who is near you, where you left
+off, the map), and only the room is drawn: the city is hidden, and it is far cheaper (about 75
+draws and 0.1M triangles against some 200 and 2M in the street). What the rooms hold, where people
+sit in them, who is inside and what is sold is `src/lib/world/city/interior.ts` (tested); the
+rooms, drawn far below the city with their own light, `src/features/world/city/interiorScene.ts`;
+the furniture is modelled in Blender with the kit (`int_*` in `scripts/blender/world_city.py`).
+
 ## The countryside
 
 - **Places**: the library in the middle, where you start, and one place for each topic of the
@@ -276,8 +324,11 @@ app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
   (`settings.world.seeds`, by subject).
 - `src/features/world/`: the page, and the countryside's three.js scene (`worldScene.ts`).
 - `src/lib/world/city/`: the city from a seed, pure and tested (`styles.ts`, `plan.ts`,
-  `walk.ts`, `traffic.ts`). `src/features/world/city/`: its scene, a file for each thing it
-  draws (`facade`, `streets`, `signs`, `life`, `atmosphere`, `character`).
+  `walk.ts`, `traffic.ts`, `cab.ts`, `interior.ts`). `src/features/world/city/`: its scene, a file
+  for each thing it draws (`facade`, `streets`, `signs`, `life`, `riders` (who is in the cars),
+  `figures` (people drawn from the walker's parts, standing or sitting, in the world or in a
+  car), `interiorScene`, `atmosphere`, `character`). The vehicles' windows (`windscreen`) are
+  seen through.
 - The city's kit and the main character are modelled, and the character rigged, in Blender
   from code. The walking, running and jumping are animated in `character.ts`:
 

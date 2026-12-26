@@ -58,6 +58,8 @@ export function makeMaterials(accent: string): Materials {
       case 'red': return glowing('#ff4040', 1.2, 2);
       case 'paint': return plain('#ffffff', 0.22, 0.45);
       case 'glass': return plain('#36556b', 0.08, 0.75);
+      // A vehicle's windows: whoever drives and rides is seen through them.
+      case 'windscreen': return new THREE.MeshStandardMaterial({ color: '#5a7d94', roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.38, depthWrite: false });
       case 'metal': return plain('#a3acb4', 0.3, 0.75);
       case 'dark': return plain('#24272d', 0.5, 0.2);
       case 'white': return plain('#e9ebec', 0.4);
@@ -119,7 +121,17 @@ export class Many {
 
   /** The colour of the roles that have one per instance; `role`: only that one's. Skin's multiplies its own. */
   colour(index: number, colour: THREE.Color, role?: string): void {
-    for (const part of this.meshes) if (COLOURED.has(part.role) && (!role || part.role === role)) part.mesh.setColorAt(index, colour);
+    for (const part of this.meshes) {
+      if (!COLOURED.has(part.role) || (role && part.role !== role)) continue;
+      part.mesh.setColorAt(index, colour);
+      // Changed after the first draw too (someone new in a seat).
+      if (part.mesh.instanceColor) part.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** Drawn at all (a draw per role), or not. */
+  show(on: boolean): void {
+    for (const { mesh } of this.meshes) mesh.visible = on;
   }
 
   /** Once they are all placed, or have all moved. */
