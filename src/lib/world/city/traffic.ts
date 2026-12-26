@@ -112,3 +112,13 @@ export function stepTraffic(lanes: Car[][], time: number, dt: number, people: re
     }
   }
 }
+
+/** Seconds a parked car takes to drive off out of sight. */
+export const DRIVING_OFF_S = 14;
+
+/** Where a parked car is `gone` s after it set off (its owner in it, speeding up the way it faces); null once out of sight. Pure. */
+export function drivingOff(car: { x: number; z: number; turn: number }, gone: number): { x: number; z: number; turn: number } | null {
+  if (gone > DRIVING_OFF_S) return null;
+  const along = gone > 0 ? 0.5 * 2.5 * gone * gone : 0;
+  return { x: car.x + Math.sin(car.turn) * along, z: car.z + Math.cos(car.turn) * along, turn: car.turn };
+}
