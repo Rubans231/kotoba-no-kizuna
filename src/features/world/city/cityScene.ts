@@ -689,6 +689,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     update(next) {
       if (next.hour !== params.hour) atmosphere.set(next.hour);
       if (next.travel && next.travel !== params.travel) {
+        // Off somewhere: up from any bench first.
+        seat = null;
         player.position.set(next.travel.x, groundAt(next.travel.x, next.travel.z), next.travel.z);
         height = player.position.y;
         airborne = false;
