@@ -1,5 +1,35 @@
 # Teaching and review
 
+## Immersion
+
+In a language subject, whatever a character says is in that language, at the subject's level
+(`Subject.level`; very short and simple at a beginner's level: "beginner", N5/N4, A1/A2,
+HSK 1–2), with how it is read (kana for Japanese, pinyin for Chinese) and what it means in
+English kept beside it. The app's own interface (buttons, menus, settings, errors) stays in
+English, and so does everything for a subject that isn't a language. The rules for the
+prompts and the checks on what comes back are in `src/lib/immersion.ts` (tested).
+
+| Where | How it is shown |
+|---|---|
+| Chat replies | All in the language; the translation button and furigana as before. A reply that slipped into English (for a language with its own script) is asked for again once |
+| The headmaster | In the active subject's language, with the English as the message's translation; reminded once if he slips into English |
+| Stories and moments | Every line, the title and the quizzes in the language, the reading and meaning under them ([Stories](stories.md)) |
+| Lectures and homework | In the language, the English after its marker line ([Lectures](lectures.md)) |
+| The favourite's greetings and cheers | In the language, reading and meaning under them ([Profile](profile.md)) |
+| The home page and study breaks | Her hand-written lines: her own in Japanese, anyone's in Chinese, Korean, Spanish, French and German, English otherwise |
+| The bar | Her lines in the language ([Banners](banners.md)) |
+| Murmurs | In the language (aizuchi for Japanese) |
+| Her diary | In the language, on her character sheet; her storyline stays in English for the prompts |
+| The city | People, signs and the companions' quests in the language ([World](world.md)) |
+
+Under the lines, the reading and the meaning follow the stories' **かな / EN** buttons
+(`settings.storyText`) everywhere (`src/features/shell/SaidText.tsx`).
+
+What was written ahead in English (cheers, bar lines, murmurs, moments, today's diary) records
+the language it is in and is written again in the background when it doesn't match the
+subject's; the old one is used until the new one is there. Switching the active subject to
+another language writes them again in that one.
+
 ## What happens in a chat turn
 
 For Japanese. Other subjects use a shorter prompt; see [Subjects](subjects.md).
