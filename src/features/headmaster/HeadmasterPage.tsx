@@ -12,6 +12,8 @@ import { ChatSwitches } from '../chat/components/ChatSwitches';
 import { useReadingAids } from '../chat/useReadingAids';
 import { newHeadmasterChat } from '../../lib/headmasterActions';
 import { HeadmasterChats } from './HeadmasterChats';
+import { FramesRedraw } from '../art/components/FramesRedraw';
+import { HEADMASTER_SPRITE } from '../../lib/generation/expressionFrames';
 import '../chat/components/chat.css';
 
 const OPENERS = [
@@ -68,6 +70,7 @@ export function HeadmasterPage() {
             <button className="btn btn--small" onClick={() => setListing(true)} title="Old chats, to carry on with">
               <History size={14} /> Chats
             </button>
+            <FramesRedraw characterId={HEADMASTER_VOICE} name={HEADMASTER_NAME} queueName={HEADMASTER_SPRITE.name} toggleClassName="btn btn--small" />
             {subject && <ChatSwitches subject={subject} />}
           </div>
         </header>

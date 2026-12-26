@@ -5,7 +5,8 @@ import type { Expression } from '../../core/types/expression';
 import { pooledPersonas } from './companionPool';
 import { HEADMASTER_ART, builtInArt } from '../../data/companionArt';
 import { HEADMASTER_VOICE } from '../../data/voices';
-import { deleteGeneratedAssets } from '../db';
+import { deleteGeneratedAsset, deleteGeneratedAssets } from '../db';
+import { hurry } from './queue';
 import { resolvePersona } from '../personaResolver';
 import { BASE_NEGATIVE } from '../renderImage';
 import { lookOf } from '../studioState';
@@ -59,7 +60,29 @@ interface Sprite {
   /** Who it is, as tags for the image model, without what a face does. */
   tags: string;
   expressions: readonly Expression[];
+  /** Said to the model too, for one who isn't like the rest. */
+  negative?: string;
+  /** How much of the mouth is redrawn, if not the usual. */
+  mouthDenoise?: Partial<Record<Mouth, number>>;
 }
+
+/** The name the group has in the progress bar. */
+export const EXPRESSION_FRAMES = 'Faces and lip-sync';
+
+/**
+ * The headmaster, described for his frames. His mouth is inside a moustache and
+ * goatee, on a smaller sprite than the rest: "1boy, old man" alone drew lips
+ * without his beard, pasted on, so his beard is named and his mouth redrawn less.
+ */
+export const HEADMASTER_SPRITE: Sprite = {
+  characterId: HEADMASTER_VOICE,
+  name: 'The headmaster',
+  source: HEADMASTER_ART.sprite,
+  tags: '1boy, solo, old man, grey hair, swept-back hair, round eyewear, glasses, grey mustache, grey goatee, facial hair, wrinkles',
+  expressions: ['neutral'],
+  negative: 'lipstick, red lips, young, clean-shaven, woman',
+  mouthDenoise: { half: 0.45, open: 0.55 },
+};
 
 /** Tags about the face would fight the expression drawn. */
 const FACE_TAGS = /\b(smile|smiling|grin|grinning|frown|blush|wink|one eye closed|open mouth|closed mouth|teeth|tongue|pout|tears|crying|laugh\w*|expression)\b/i;
@@ -92,7 +115,7 @@ function sprites(): Sprite[] {
     list.push({ characterId: persona.characterId, name: persona.displayName, source, tags: `1girl, solo, ${tags}`, expressions: EXPRESSIONS });
   }
   // He names no expressions, but he talks.
-  list.push({ characterId: HEADMASTER_VOICE, name: 'The headmaster', source: HEADMASTER_ART.sprite, tags: '1boy, solo, old man', expressions: ['neutral'] });
+  list.push(HEADMASTER_SPRITE);
   return list;
 }
 
@@ -145,9 +168,9 @@ async function draw(sprite: Sprite, expression: Expression, mouth: Mouth): Promi
     face,
     region: mouth !== 'closed' ? 'mouth' : 'face',
     // Low keeps her looks; the bigger changes of face need a little more.
-    denoise: mouth === 'open' ? 0.7 : mouth === 'half' ? 0.6 : expression === 'happy' ? 0.45 : 0.5,
+    denoise: sprite.mouthDenoise?.[mouth] ?? (mouth === 'open' ? 0.7 : mouth === 'half' ? 0.6 : expression === 'happy' ? 0.45 : 0.5),
     positivePrompt: `${sprite.tags}, ${EXPRESSION_TAGS[expression]}, ${MOUTH_TAGS[mouth]}`,
-    negativePrompt: `${BASE_NEGATIVE}, deformed face, extra eyes`,
+    negativePrompt: `${BASE_NEGATIVE}, deformed face, extra eyes${sprite.negative ? `, ${sprite.negative}` : ''}`,
     loraName: null,
     loraWeight: null,
   });
@@ -165,7 +188,7 @@ function tasksFor(sprite: Sprite): GenerationTask[] {
     const posed = sprite.characterId === HEADMASTER_VOICE ? null : posedImage(id, expression);
     if (posed && expression !== 'neutral') {
       if (asset(frameKey(id, expression, 'closed')) !== posed) {
-        tasks.push({ key: `${frameKey(id, expression, 'closed')}:${posed}`, label: `${sprite.name}: ${expression}, her own pose`, run: () => adoptPosed(sprite, expression, posed) });
+        tasks.push({ key: `${frameKey(id, expression, 'closed')}:${posed}`, label: frameLabel(sprite.name, expression, 'closed', true), run: () => adoptPosed(sprite, expression, posed) });
         continue;
       }
       if (asset(faceKey(id, expression)) === 'null') continue;
@@ -174,14 +197,86 @@ function tasksFor(sprite: Sprite): GenerationTask[] {
       if (expression === 'neutral' && mouth === 'closed') continue;
       if (posed && expression !== 'neutral' && mouth === 'closed') continue;
       if (!fresh && asset(frameKey(id, expression, mouth))) continue;
-      tasks.push({ key: frameKey(id, expression, mouth), label: `${sprite.name}: ${expression}${mouth === 'open' ? ', talking' : mouth === 'half' ? ', speaking' : ''}`, run: () => draw(sprite, expression, mouth) });
+      tasks.push({ key: frameKey(id, expression, mouth), label: frameLabel(sprite.name, expression, mouth), run: () => draw(sprite, expression, mouth) });
     }
   }
   return tasks;
 }
 
+/** The progress bar's line for a frame being drawn. */
+export const frameLabel = (name: string, expression: Expression, mouth: Mouth, posed = false) =>
+  `${name}: ${expression}${posed ? ', her own pose' : mouth === 'open' ? ', talking' : mouth === 'half' ? ', speaking' : ''}`;
+
 export const expressionFrames: Producer = {
-  group: 'Faces and lip-sync',
+  group: EXPRESSION_FRAMES,
   available: canDraw,
   missing: () => sprites().flatMap(tasksFor),
 };
+
+export interface DrawnFrame {
+  key: string;
+  expression: Expression;
+  mouth: Mouth;
+  path: string;
+}
+
+/**
+ * Her frames that were drawn (not her sprite itself, nor a Studio picture
+ * taken as a face), from her generated assets. Pure.
+ */
+export function drawnFrames(characterId: string, assets: Record<string, string>, posed: (expression: Expression) => string | null = () => null): DrawnFrame[] {
+  const frames: DrawnFrame[] = [];
+  for (const expression of EXPRESSIONS) {
+    for (const mouth of MOUTHS) {
+      const key = frameKey(characterId, expression, mouth);
+      const path = assets[key];
+      if (!path || (mouth === 'closed' && (expression === 'neutral' || path === posed(expression)))) continue;
+      frames.push({ key, expression, mouth, path });
+    }
+  }
+  return frames;
+}
+
+/** Her frames that were drawn, now. */
+export function framesOf(characterId: string): DrawnFrame[] {
+  const posed = (expression: Expression) => (characterId === HEADMASTER_VOICE ? null : posedImage(characterId, expression));
+  return drawnFrames(characterId, useBoundStore.getState().generatedAssets, posed);
+}
+
+/** The keys a redraw forgets: a face takes the mouths drawn over it along. Pure. */
+export function keysToRedraw(characterId: string, expression: Expression, mouth: Mouth): string[] {
+  return mouth === 'closed' ? MOUTHS.map((m) => frameKey(characterId, expression, m)) : [frameKey(characterId, expression, mouth)];
+}
+
+async function forget(characterId: string, keys: string[]): Promise<void> {
+  const drawn = new Map(framesOf(characterId).map((f) => [f.key, f.path]));
+  const { dropGeneratedAssets } = useBoundStore.getState();
+  for (const key of keys) {
+    dropGeneratedAssets(key);
+    await deleteGeneratedAsset(key);
+  }
+  // Only files the frames drew: never her sprite, nor a Studio picture.
+  const files = keys.map((key) => drawn.get(key)).filter((path): path is string => Boolean(path));
+  if (files.length) await invoke('delete_media', { paths: files }).catch(() => {});
+  hurry(EXPRESSION_FRAMES, `frames:${characterId}:`);
+}
+
+/**
+ * Draws one frame again (a mouth that came out wrong, say), and the mouths
+ * drawn over it if it is a face: the background generation sees them missing.
+ */
+export function redrawFrame(characterId: string, expression: Expression, mouth: Mouth): Promise<void> {
+  return forget(characterId, keysToRedraw(characterId, expression, mouth));
+}
+
+/** Draws all her frames again, from finding her face in her sprite on. */
+export async function redrawAllFrames(characterId: string): Promise<void> {
+  const keys = Object.keys(useBoundStore.getState().generatedAssets).filter((key) => key.startsWith(`frames:${characterId}:`));
+  await forget(characterId, keys);
+}
+
+/** Where her face is in the picture of this emotion, if it was found. */
+export function faceBoxOf(characterId: string, expression: Expression): { x: number; y: number; width: number; height: number } | null {
+  const face = faceOf(characterId, expression);
+  return face && typeof face === 'object' ? (face as { x: number; y: number; width: number; height: number }) : null;
+}

@@ -15,6 +15,7 @@ import type { TeachingArchetype } from '../../core/types/companion';
 import { speak, stopSpeaking } from '../../lib/voice/player';
 import { useCanSpeak, voiceForPersona } from '../../lib/voice/voices';
 import { Modal } from '../shell/Modal';
+import { FramesRedraw } from '../art/components/FramesRedraw';
 import './collection.css';
 
 const ARCHETYPES: Record<TeachingArchetype, string> = {
@@ -112,6 +113,7 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
             <button className="btn btn--small btn--danger" onClick={onSell}>
               <Tag size={14} /> Sell for {quote(characterId, 1)}
             </button>
+            <FramesRedraw characterId={characterId} name={persona.displayName} queueName={persona.displayName} toggleClassName="btn btn--small" />
           </div>
 
           <section>

@@ -121,6 +121,20 @@ Her sprite's transparency is put back on each frame, so all frames have the same
 and switch without a jump. A new sprite gets new frames. Without ComfyUI, or if no face is
 found, she keeps her one picture.
 
+A sprite under about 0.75 megapixels (the headmaster's, Aoi's and Sora's shipped ones) is
+redrawn about 1.4 times bigger and made small again, and only the pixels around the redrawn
+part are taken from it, so a mouth is not drawn in a few dozen pixels. The headmaster's
+frames name his glasses, moustache and goatee, turn away lipstick and a clean-shaven face,
+and redraw his mouth less (0.45 and 0.55 instead of 0.6 and 0.7): "1boy, old man" alone gave
+him lips without his beard, pasted on (`HEADMASTER_SPRITE` in
+`src/lib/generation/expressionFrames.ts`).
+
+A frame that came out wrong can be drawn again: **Redraw faces** on a companion's sheet
+(Collection) and on the headmaster's page shows the drawn frames, zoomed on the face. Redraw
+forgets that frame (a face takes the mouths drawn over it along) and its file; Redraw all
+forgets all of them and finds the face again. The background generation draws them next.
+Her sprite, and Studio pictures taken as her faces, are never deleted.
+
 ## Background generation
 
 Shop pictures, faces and lip-sync frames, and [companions made ahead](banners.md#random-banner)

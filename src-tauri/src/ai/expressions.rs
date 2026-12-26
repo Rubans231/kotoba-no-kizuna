@@ -155,13 +155,51 @@ pub struct Frame<'a> {
     pub lora: Option<LoraInjection<'a>>,
 }
 
+/// The model draws details best near a megapixel.
+const DRAW_AREA: f32 = 1024.0 * 1024.0;
+/// Sprites this big or bigger are redrawn at their own size (the companions' are).
+const UPSCALE_BELOW: f32 = 0.75 * DRAW_AREA;
+/// How far past the region the workflow can change pixels (its mask grows 12 px, then is blurred 8),
+/// with some to spare, in the sprite's own pixels.
+const CHANGED_MARGIN: u32 = 24;
+
+/// How much bigger a sprite is redrawn. A small one (the headmaster's, 574x950) had a mouth of a
+/// few dozen pixels, drawn as a smudge that looked pasted on; it is drawn bigger and made small again.
+pub fn upscale_for(width: u32, height: u32) -> f32 {
+    let area = (width * height) as f32;
+    if area >= UPSCALE_BELOW { 1.0 } else { (DRAW_AREA / area).sqrt().min(2.0) }
+}
+
+fn scaled(face: FaceBox, sx: f32, sy: f32) -> FaceBox {
+    let s = |v: u32, by: f32| (v as f32 * by).round() as u32;
+    FaceBox { x: s(face.x, sx), y: s(face.y, sy), width: s(face.width, sx), height: s(face.height, sy) }
+}
+
+/// A picture redrawn bigger, back at the size of `flat`: only around the region (x0, y0, x1, y1),
+/// grown by `margin`, are its pixels taken; every other pixel is `flat`'s own, not resampled.
+pub fn back_to_size(redrawn: &RgbImage, flat: &RgbImage, region: (u32, u32, u32, u32), margin: u32) -> RgbImage {
+    let small = image::imageops::resize(redrawn, flat.width(), flat.height(), image::imageops::FilterType::Lanczos3);
+    let (x0, y0, x1, y1) = (region.0.saturating_sub(margin), region.1.saturating_sub(margin), region.2 + margin, region.3 + margin);
+    RgbImage::from_fn(flat.width(), flat.height(), |x, y| {
+        if (x0..x1).contains(&x) && (y0..y1).contains(&y) { *small.get_pixel(x, y) } else { *flat.get_pixel(x, y) }
+    })
+}
+
 /// The sprite with its face, or mouth, redrawn as the prompt says. Returns the new PNG in `out_dir`.
 pub async fn draw_frame(frame: Frame<'_>, work_dir: &Path, out_dir: &Path) -> Result<PathBuf, String> {
     let original = load(frame.sprite)?;
     let flat = flatten(&original);
-    let flat_path = write(&image::DynamicImage::ImageRgb8(flat.clone()), work_dir, "flat_")?;
+    let scale = upscale_for(flat.width(), flat.height());
+    let (to_draw, face) = if scale > 1.0 {
+        let (w, h) = (padded((flat.width() as f32 * scale).round() as u32), padded((flat.height() as f32 * scale).round() as u32));
+        let big = image::imageops::resize(&flat, w, h, image::imageops::FilterType::Lanczos3);
+        (big, scaled(frame.face, w as f32 / flat.width() as f32, h as f32 / flat.height() as f32))
+    } else {
+        (flat.clone(), frame.face)
+    };
+    let flat_path = write(&image::DynamicImage::ImageRgb8(to_draw.clone()), work_dir, "flat_")?;
     let mut mask_png = Vec::new();
-    image::DynamicImage::ImageLuma8(mask(frame.face, frame.region, flat.width(), flat.height()))
+    image::DynamicImage::ImageLuma8(mask(face, frame.region, to_draw.width(), to_draw.height()))
         .write_to(&mut std::io::Cursor::new(&mut mask_png), image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     let drawn = comfyui::generate_image(
@@ -181,8 +219,11 @@ pub async fn draw_frame(frame: Frame<'_>, work_dir: &Path, out_dir: &Path) -> Re
     .await;
     let _ = std::fs::remove_file(&flat_path);
     let drawn_path = PathBuf::from(drawn?);
-    let redrawn = image::open(&drawn_path).map_err(|e| format!("Couldn't read the drawn frame: {e}"))?.to_rgb8();
+    let mut redrawn = image::open(&drawn_path).map_err(|e| format!("Couldn't read the drawn frame: {e}"))?.to_rgb8();
     let _ = std::fs::remove_file(&drawn_path);
+    if scale > 1.0 {
+        redrawn = back_to_size(&redrawn, &flat, rect(frame.face, frame.region, flat.width(), flat.height()), CHANGED_MARGIN);
+    }
     write(&image::DynamicImage::ImageRgba8(with_alpha_of(&redrawn, &original)), out_dir, "frame_")
 }
 
@@ -234,6 +275,27 @@ mod tests {
         assert_eq!(faces_in(&boxes(200, &[(10, 30, 60, 70), (60, 50, 60, 70)])), 2);
         // A speck is not a face.
         assert_eq!(faces_in(&boxes(200, &[(40, 30, 60, 70), (150, 150, 4, 4)])), 1);
+    }
+
+    #[test]
+    fn only_small_sprites_are_drawn_bigger() {
+        assert_eq!(upscale_for(896, 1152), 1.0, "a generated companion sprite");
+        assert_eq!(upscale_for(768, 1120), 1.0, "a shipped companion sprite");
+        let headmaster = upscale_for(576, 960);
+        assert!(headmaster > 1.3 && headmaster < 1.5, "{headmaster}");
+        assert_eq!(upscale_for(100, 100), 2.0, "at most twice");
+    }
+
+    #[test]
+    fn drawn_bigger_only_the_region_changes() {
+        let flat = RgbImage::from_fn(64, 64, |x, y| Rgb([(x * 4) as u8, (y * 4) as u8, 7]));
+        let redrawn = RgbImage::from_pixel(128, 128, Rgb([255, 0, 255]));
+        let back = back_to_size(&redrawn, &flat, (20, 20, 30, 30), 4);
+        assert_eq!(back.dimensions(), (64, 64));
+        assert_eq!(back.get_pixel(25, 25).0, [255, 0, 255], "inside: redrawn");
+        assert_eq!(back.get_pixel(17, 17).0, [255, 0, 255], "the margin: redrawn");
+        assert_eq!(back.get_pixel(15, 25), flat.get_pixel(15, 25), "outside: the sprite's own");
+        assert_eq!(back.get_pixel(50, 50), flat.get_pixel(50, 50));
     }
 
     #[test]
