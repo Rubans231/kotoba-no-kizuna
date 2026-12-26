@@ -229,17 +229,18 @@ export function StoryPlayer() {
   // A language story: the reading (Japanese, Chinese) and meaning of each line, each shown or not.
   const language = story.language ?? '';
   const reads = Boolean(READ_ALOUD[language]);
-  const lineAids =
-    beat?.kind === 'line' && ((aids.reading && beat.reading) || (aids.meaning && beat.meaning)) ? (
+  const aidsFor = (reading?: string, meaning?: string) =>
+    (aids.reading && reading) || (aids.meaning && meaning) ? (
       <div className="story__aids">
-        {aids.reading && beat.reading && (
+        {aids.reading && reading && (
           <p className="story__reading" lang={language}>
-            {beat.reading}
+            {reading}
           </p>
         )}
-        {aids.meaning && beat.meaning && <p className="story__meaning">{beat.meaning}</p>}
+        {aids.meaning && meaning && <p className="story__meaning">{meaning}</p>}
       </div>
     ) : null;
+  const lineAids = beat?.kind === 'line' ? aidsFor(beat.reading, beat.meaning) : null;
 
   const pick = (i: number) => {
     if (beat?.kind !== 'quiz' || answer !== null) return;
@@ -264,7 +265,12 @@ export function StoryPlayer() {
         {background ? <img src={background} alt="" draggable={false} /> : <div className="story__glow" />}
       </div>
       <div className="story__bar story__bar--top" />
-      {!moment && at.scene === 0 && at.beat === 0 && <div className="story__title">{story.title}</div>}
+      {!moment && at.scene === 0 && at.beat === 0 && (
+        <div className="story__title" lang={language || undefined}>
+          {story.title}
+          {aidsFor(story.titleReading, story.titleMeaning)}
+        </div>
+      )}
 
       {Object.entries(stage).map(([who, slot]) => (
         <Actor key={`${at.scene}-${who}`} characterId={who} slot={slot} mood={moods.current[who] ?? 'neutral'} speaking={speaker === who && speakingNow} active={speaker === who} />
@@ -299,7 +305,10 @@ export function StoryPlayer() {
       )}
       {!ended && beat?.kind === 'quiz' && (
         <div className="story__quiz" onClick={(e) => e.stopPropagation()}>
-          <p className="story__question">{beat.question}</p>
+          <p className="story__question" lang={language || undefined}>
+            {beat.question}
+          </p>
+          {aidsFor(beat.questionReading, beat.questionMeaning)}
           <div className="story__choices">
             {beat.choices.map((choice, i) => (
               <button
@@ -315,18 +324,20 @@ export function StoryPlayer() {
           {answer !== null && (
             <p className="story__why">
               {answer === beat.answer ? 'Right! ' : 'Not quite. '}
-              {beat.why}
+              <span lang={language || undefined}>{beat.why}</span>
               <button className="btn btn--small" onClick={next} style={{ marginLeft: 10 }}>
                 Go on
               </button>
             </p>
           )}
+          {answer !== null && aidsFor(beat.whyReading, beat.whyMeaning)}
         </div>
       )}
 
       {ended && !moment && (
         <div className="story__end" onClick={(e) => e.stopPropagation()}>
-          <h2>{story.title}</h2>
+          <h2 lang={language || undefined}>{story.title}</h2>
+          {aidsFor(story.titleReading, story.titleMeaning)}
           {story.lesson && <p className="story__lesson">{story.lesson}</p>}
           {story.takeaways.length > 0 && (
             <ul>

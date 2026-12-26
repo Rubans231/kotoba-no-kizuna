@@ -1,5 +1,6 @@
 import { useBoundStore } from '../../store/useBoundStore';
 import { allStories, openStory } from './producer';
+import { waitingMoment } from './story';
 
 /**
  * Moments: now and then, after she answers in chat, the app fades away and
@@ -22,13 +23,13 @@ export function momentDue(now: number, last: number, repliesSince: number, roll:
 
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
-/** After a reply of hers: maybe her moment, once she has finished speaking. */
-export async function maybeMoment(characterId: string): Promise<void> {
+/** After a reply of hers: maybe her moment, once she has finished speaking. In the language of the chat (`language`, its subject's). */
+export async function maybeMoment(characterId: string, language = ''): Promise<void> {
   const state = useBoundStore.getState();
   if (!state.settings.moments || state.playingStory) return;
   replies++;
   if (!momentDue(Date.now(), lastMoment, replies, Math.random())) return;
-  const moment = allStories().find((s) => s.kind === 'moment' && s.status === 'ready' && !s.seen && s.cast[0] === characterId);
+  const moment = waitingMoment(allStories(), characterId, language);
   if (!moment) return;
   lastMoment = Date.now();
   replies = 0;

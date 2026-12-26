@@ -37,5 +37,20 @@ finished speaking, the app fades away and her moment plays full screen.
 
 Turn them off in **Settings > Chat > Moments**.
 
+## In the language being learned
+
+A language subject's stories and moments are told in the language, at the subject's level:
+every line, the narration, the title, and each question and its explanation, with how it is
+read (kana, pinyin) and its meaning in English under it once it is typed out. **かな / Pinyin**
+and **EN** hide either (`settings.storyText`). A question's choices are in the language when
+it asks how to say something, in English when it asks what something means; the lesson at the
+end stays in English. Other subjects are told in English.
+
+A story or moment that comes back mostly not in the language's script (the model slipped back
+into English) is written again. Each keeps the language it is in: older stories in English are
+written again in the background, one at a time, keeping their places and props; a moment is
+shown in the chat of a subject in its language, and her older moments in English make way
+once one in the language is ready.
+
 Both are stored in `generated_assets` (`story:<id>`, `moment:<characterId>:<id>`) and
 survive restarts; unfinished ones continue where they stopped.

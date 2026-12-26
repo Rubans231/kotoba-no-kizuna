@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NARRATOR, answerIndex, guessSound, inLanguage, madeShare, nextToMake, normalizeStory, stageOf, storyPrompt, wrongLanguage } from './story';
+import { NARRATOR, answerIndex, guessSound, inLanguage, madeShare, momentPrompt, nextToMake, normalizeStory, outdatedMoments, stageOf, storyPrompt, waitingMoment, wrongLanguage } from './story';
+import type { Story } from './story';
 
 const cast = [
   { id: 'aoi_grammar', name: 'Aoi' },
@@ -170,6 +171,16 @@ describe("a language subject's story", () => {
     expect(story.takeaways[0]).toEqual({ front: '変える', reading: 'かえる', back: 'to change' });
   });
 
+  it('keeps the title and a quiz in the language, with their reading and meaning', () => {
+    const quiz = { quiz: '「変えたら」はどういう意味？', quiz_reading: '「かえたら」はどういういみ？', quiz_meaning: 'What does 変えたら mean?', choices: ['when I changed it', 'when I saw it'], answer: 0, why: '「変える」は change です。', why_reading: '「かえる」は change です。', why_meaning: '変える is "change".' };
+    const story = normalizeStory({ ...jaDraft, title: 'プロフィールが大変！', title_reading: 'ぷろふぃーるがたいへん！', title_meaning: 'Trouble with my profile!', scenes: [{ place: 'classroom', beats: [...lines.slice(0, 3), quiz] }] }, cast, jaMeta)!;
+    expect(story).toMatchObject({ title: 'プロフィールが大変！', titleReading: 'ぷろふぃーるがたいへん！', titleMeaning: 'Trouble with my profile!' });
+    expect(story.scenes[0].beats[3]).toMatchObject({ kind: 'quiz', question: quiz.quiz, questionReading: quiz.quiz_reading, questionMeaning: quiz.quiz_meaning, why: quiz.why, whyReading: quiz.why_reading, whyMeaning: quiz.why_meaning });
+    // Not for a subject that isn't a language.
+    const english = normalizeStory({ ...draft, title_meaning: 'x' }, cast, meta)!;
+    expect(english.titleMeaning).toBeUndefined();
+  });
+
   it('is written again when the model slipped back into English', () => {
     const english = { ...jaDraft, scenes: [{ place: 'classroom', beats: [{ who: 'Rin', say: 'Ugh, Miyabi-sensei! My bio update is blowing up' }, { who: 'Aoi', say: 'Calm down.' }, lines[2], lines[3]] }] };
     expect(normalizeStory(english, cast, jaMeta)).toBeNull();
@@ -205,6 +216,45 @@ describe("a language subject's story", () => {
   });
 });
 
+describe('moments', () => {
+  const moment = (over: Partial<Story>): Story => ({ ...normalizeStory({ scenes: [{ place: 'room', beats: [{ who: 'Aoi', say: 'やあ！' }, { who: 'Aoi', say: 'またね。' }] }] }, cast, { ...meta, kind: 'moment', subjectId: null })!, status: 'ready', ...over });
+  const aoi = { id: 'aoi_grammar', name: 'Aoi', personality: 'Calm.', speechStyle: 'Polite.' };
+
+  it('are asked for in the language of the subject, at the level, with a reading and the meaning', () => {
+    const prompt = momentPrompt(aoi, 'teases the reader', 'Japanese', { language: 'ja', level: 'N5' });
+    expect(prompt).toContain('Everything she says is in Japanese');
+    expect(prompt).toContain('level "N5"');
+    expect(prompt).toContain('very short and simple');
+    expect(prompt).toContain('"say": "in Japanese", "reading": "...", "meaning": "in English"');
+    const english = momentPrompt(aoi, 'teases the reader', 'History');
+    expect(english).not.toContain('"meaning"');
+    expect(english).toContain('"say": "..."');
+  });
+
+  it('a moment that slipped back into English is written again', () => {
+    const draftOf = (say: string[]) => ({ scenes: [{ place: 'room', beats: say.map((s) => ({ who: 'Aoi', say: s, meaning: 'x' })) }] });
+    const momentMeta = { ...meta, kind: 'moment' as const, subjectId: null, language: 'ja' };
+    expect(normalizeStory(draftOf(['Hey you!', 'Studying again?']), cast, momentMeta)).toBeNull();
+    expect(normalizeStory(draftOf(['ねえ！', 'また勉強？']), cast, momentMeta)?.scenes[0].beats[0]).toMatchObject({ say: 'ねえ！', meaning: 'x' });
+  });
+
+  it('the one shown is in the language of the chat; those from before, in English, go once one in it is ready', () => {
+    const old = moment({ id: 'old' });
+    delete old.language;
+    const ja = moment({ id: 'ja', language: 'ja' });
+    const drawing = moment({ id: 'drawing', language: 'ja', status: 'drawing' });
+    expect(waitingMoment([old, ja], 'aoi_grammar', 'ja')?.id).toBe('ja');
+    expect(waitingMoment([old], 'aoi_grammar', 'ja')).toBeUndefined();
+    // Not a language: the old ones were in English, and still do.
+    expect(waitingMoment([old], 'aoi_grammar', '')?.id).toBe('old');
+    expect(waitingMoment([drawing], 'aoi_grammar', 'ja')).toBeUndefined();
+    expect(waitingMoment([drawing], 'aoi_grammar', 'ja', false)?.id).toBe('drawing');
+    expect(outdatedMoments([old, drawing], 'aoi_grammar', 'ja')).toEqual([]);
+    expect(outdatedMoments([old, ja], 'aoi_grammar', 'ja').map((m) => m.id)).toEqual(['old']);
+    expect(outdatedMoments([old, ja], 'aoi_grammar', '')).toEqual([]);
+  });
+});
+
 describe('how a story is asked for', () => {
   const people = [{ id: 'rin', name: 'Rin', personality: 'Loud.', speechStyle: 'Slang.' }];
   it('for a language, in the language at the level, with a reading and the meaning in English', () => {
@@ -214,6 +264,10 @@ describe('how a story is asked for', () => {
     expect(prompt).toContain('"meaning": "in English"');
     expect(prompt).toContain('"reading": "..."');
     expect(prompt).not.toContain('Only English');
+    // The title and quizzes too, each with a reading and meaning.
+    expect(prompt).toContain('"title_reading": "...", "title_meaning": "in English"');
+    expect(prompt).toContain('"quiz": "in Japanese", "quiz_reading": "...", "quiz_meaning": "in English"');
+    expect(prompt).toContain('"why_meaning": "in English"');
   });
   it('for Spanish, without a reading', () => {
     const prompt = storyPrompt({ subject: { name: 'Spanish', level: 'A2', language: 'es' }, topic: 'food', cast: people, mode: 'culture', grounding: null, languageName: 'Spanish' });

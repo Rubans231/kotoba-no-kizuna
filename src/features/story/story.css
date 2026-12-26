@@ -57,6 +57,10 @@
 .story__prop .story__reading { font-size: 13px; font-weight: 400; color: #d6c8ff; }
 .story__prop .story__meaning { font-size: 12px; font-weight: 400; opacity: 0.7; }
 .story__end .story__reading { opacity: 0.75; }
+/* The title, a quiz's question and its why, in a language story: their reading and meaning under them too. */
+.story__title .story__reading, .story__quiz .story__reading, .story__end .story__aids .story__reading { margin: 0; font-size: 15px; font-weight: 400; letter-spacing: 0; color: #d6c8ff; }
+.story__title .story__meaning, .story__quiz .story__meaning, .story__end .story__aids .story__meaning { margin: 2px 0 0; font-size: 15px; font-weight: 400; letter-spacing: 0; font-style: italic; opacity: 0.75; }
+.story__quiz .story__aids { margin: -8px 0 14px; }
 @keyframes story-aids { from { opacity: 0; } }
 .story__name { position: absolute; top: -16px; left: 22px; padding: 3px 16px; border-radius: 999px; background: var(--accent, #6cc6a0); color: #0b0b14; font-weight: 800; letter-spacing: 0.03em; }
 

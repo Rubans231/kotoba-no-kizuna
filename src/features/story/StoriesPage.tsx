@@ -158,7 +158,9 @@ export function StoriesPage() {
                 {ready ? <Play size={30} /> : <span>{Math.round(madeShare(story) * 100)}%</span>}
               </div>
               <div className="stories__text">
-                <strong>{story.title}</strong>
+                <strong lang={story.language || undefined} title={[story.titleReading, story.titleMeaning].filter(Boolean).join(' · ') || undefined}>
+                  {story.title}
+                </strong>
                 <small className="muted">
                   {[
                     nameOf(hostOf(story)) && `${nameOf(hostOf(story))}${story.cast.length > 1 ? ` with ${story.cast.filter((c) => c !== hostOf(story)).map(nameOf).join(', ')}` : ''}`,

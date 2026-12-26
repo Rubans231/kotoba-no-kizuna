@@ -15,7 +15,7 @@ import { deleteGeneratedAssets } from '../db';
 import type { GenerationTask, Producer } from '../generation/queue';
 import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
-import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, storyPrompt, wrongLanguage } from './story';
+import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, outdatedMoments, storyPrompt, waitingMoment, wrongLanguage } from './story';
 import type { Story, StoryBrief, StoryMode, StorySource } from './story';
 import { isTrusted, languageMode, pickCast } from './casting';
 import { diaryOf } from '../life';
@@ -41,7 +41,6 @@ let asked = 0;
 /** Who was asked to tell them, in order; null: whoever's turn it is. */
 const askedHosts: (string | null)[] = [];
 export const storiesAsked = () => asked;
-const MOMENTS_WANTED = 1;
 
 export const storyKey = (story: Pick<Story, 'id' | 'kind' | 'cast'>) => (story.kind === 'story' ? `story:${story.id}` : `moment:${story.cast[0]}:${story.id}`);
 
@@ -243,17 +242,25 @@ async function writeMoment(persona: CompanionPersona): Promise<void> {
   await waitForQuiet();
   const mood = MOMENT_MOODS[Math.floor(Math.random() * MOMENT_MOODS.length)];
   const who = { id: persona.characterId, name: persona.displayName, personality: persona.personality, speechStyle: persona.speechStyle };
-  const recent = currentSubject()?.name ?? '';
-  const draft = (await write(momentPrompt(who, mood, recent))) as Record<string, unknown>;
+  const subject = currentSubject();
+  const recent = subject?.name ?? '';
+  // In the language of the subject she is talked with in, at the learner's level.
+  const language = subject?.language ?? '';
   // Her own room: the picture behind her in chat.
   const room = builtInArt(persona.characterId)?.scene ?? useBoundStore.getState().characterArt[persona.characterId]?.chatBackgroundImagePath ?? '';
-  const moment = normalizeStory({ ...draft, places: [{ id: 'room', look: 'her room' }] }, [who], {
-    id: crypto.randomUUID().slice(0, 8),
-    kind: 'moment',
-    subjectId: null,
-    createdAt: new Date().toISOString(),
-  });
-  if (!moment) throw new Error('The model wrote a moment with nothing in it');
+  let moment: Story | null = null;
+  // One that slipped back into English is written again, once.
+  for (let attempt = 0; attempt < 2 && !moment; attempt++) {
+    const draft = (await write(momentPrompt(who, mood, recent, { language, level: subject?.level ?? '' }))) as Record<string, unknown>;
+    moment = normalizeStory({ ...draft, places: [{ id: 'room', look: 'her room' }] }, [who], {
+      id: crypto.randomUUID().slice(0, 8),
+      kind: 'moment',
+      subjectId: null,
+      createdAt: new Date().toISOString(),
+      language,
+    });
+  }
+  if (!moment) throw new Error(`The model wrote a moment with nothing in it${language ? `, or not in ${LANGUAGE_NAMES[language] ?? language}` : ''}`);
   // Nothing to draw: her room is her chat scene, or a glow if that isn't drawn yet.
   moment.places = [{ id: 'room', look: 'her room', image: room }];
   await saveStory(moment);
@@ -455,6 +462,14 @@ async function dropReplaced(story: Story): Promise<void> {
   await deleteGeneratedAssets(old);
 }
 
+/** Drops stories or moments, with everything made for them. */
+async function dropStories(gone: Story[]): Promise<void> {
+  for (const story of gone) {
+    useBoundStore.getState().dropGeneratedAssets(storyKey(story));
+    await deleteGeneratedAssets(storyKey(story));
+  }
+}
+
 /** Stories in the wrong language for their subject, not being written again already, the newest first. */
 function staleStories(known: Story[]): Story[] {
   const replaced = new Set(known.flatMap((s) => (s.replaces ? [s.replaces] : [])));
@@ -489,9 +504,12 @@ export const stories: Producer = {
       tasks.push({ key: `story:replace:${done.id}`, label: `"${done.title}" replaces the old one`, run: () => dropReplaced(done) });
     const stale = retelling ? undefined : staleStories(known)[0];
     if (stale) tasks.push({ key: `story:retell:${stale.id}`, label: `Writing "${stale.title}" again in ${LANGUAGE_NAMES[subjectLanguage(stale) ?? ''] ?? 'its language'}`, run: () => writeOneStory(stale) });
+    // Her moments, in the language of the subject: those from before, in English, go once one in it is ready.
+    const language = currentSubject()?.language ?? '';
     for (const persona of castable().slice(0, 3)) {
-      const waiting = known.filter((s) => s.kind === 'moment' && s.cast[0] === persona.characterId && !s.seen).length;
-      if (waiting < MOMENTS_WANTED) tasks.push({ key: `moment:new:${persona.characterId}`, label: `A moment with ${persona.displayName}`, run: () => writeMoment(persona) });
+      if (!waitingMoment(known, persona.characterId, language, false)) tasks.push({ key: `moment:new:${persona.characterId}`, label: `A moment with ${persona.displayName}`, run: () => writeMoment(persona) });
+      const outdated = outdatedMoments(known, persona.characterId, language);
+      if (outdated.length) tasks.push({ key: `moment:outdated:${persona.characterId}`, label: `${persona.displayName}'s moment in English makes way`, run: () => dropStories(outdated) });
     }
     return tasks;
   },
