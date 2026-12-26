@@ -62,7 +62,7 @@ pub async fn install_comfyui(data_dir: &Path, scripts_dir: &Path, gpu: &str, on_
     let python = bin.join(if cfg!(windows) { "python.exe" } else { "python" });
     // uv keeps the Python it downloads in the app's folder, too.
     let uv_env = [("UV_PYTHON_INSTALL_DIR", data_dir.join("engines").join("python")), ("UV_CACHE_DIR", data_dir.join("engines").join("uv-cache"))];
-    let path = std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::var_os("PATH").iter().flat_map(std::env::split_paths)))
+    let path = std::env::join_paths(std::iter::once(bin.clone()).chain(super::child_env::var("PATH").iter().flat_map(std::env::split_paths)))
         .map_err(|e| e.to_string())?;
 
     let (setup_script, root) = (scripts_dir.join("setup_comfyui.py"), comfyui_root(data_dir));
@@ -76,6 +76,7 @@ pub async fn install_comfyui(data_dir: &Path, scripts_dir: &Path, gpu: &str, on_
     for (program, args) in steps {
         on_line(format!("$ {} {}", program.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(), args.join(" ")));
         let mut command = tokio::process::Command::new(program);
+        super::child_env::clean(command.as_std_mut());
         command.args(&args).envs(uv_env.iter().cloned()).env("PATH", &path).env("PYTHONUNBUFFERED", "1");
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(unix)]

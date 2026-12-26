@@ -8,7 +8,10 @@ use url::Url;
 /// YouTube has no open interface for transcripts, and changes often. yt-dlp
 /// keeps up with it, so it is used when the player has it installed.
 async fn yt_dlp(args: &[&str]) -> Result<String, String> {
-    let run = Command::new("yt-dlp")
+    let mut command = Command::new("yt-dlp");
+    // Often a Python program.
+    crate::engines::child_env::clean(command.as_std_mut());
+    let run = command
         .args(["--ignore-config", "--no-playlist", "--no-warnings"])
         .args(args)
         .kill_on_drop(true)

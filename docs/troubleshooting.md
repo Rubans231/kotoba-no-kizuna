@@ -57,6 +57,14 @@ same.
 **"Couldn't start ..."**: the message ends with the last lines of the engine's log and says
 where the rest is. Check the paths in [Configuration](configuration.md#engines-started-by-the-app).
 
+**"Couldn't start .../python: it stopped while starting" with "No module named
+'encodings'"**: that Python can't find its own files. The AppImage used to cause this: it
+gave ComfyUI's Python its own `PYTHONHOME`. The app now starts engines without the
+AppImage's variables; if it still happens, run
+`<venv>/bin/python -c "import encodings"` in a terminal. If that fails too, the Python the
+venv was made from has moved or was removed (see `home =` in `<venv>/pyvenv.cfg`): make
+the venv again.
+
 **"Couldn't reach ComfyUI"**: let the app start it (**Settings > Engines**), or start it with `comfy launch`, then press **Try again** in the
 Studio or restart the app.
 If it uses another address, set `COMFYUI_BASE_URL`.

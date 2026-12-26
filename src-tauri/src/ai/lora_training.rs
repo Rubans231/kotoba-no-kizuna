@@ -349,6 +349,8 @@ pub async fn train_lora(
         .map_err(|e| format!("Couldn't create LoRA output directory {output_dir}: {e}"))?;
 
     let mut command = Command::new(if cfg!(unix) { "bash" } else { script_path.as_str() });
+    // It runs ComfyUI's Python.
+    crate::engines::child_env::clean(command.as_std_mut());
     if cfg!(unix) {
         command.arg(&script_path);
     }

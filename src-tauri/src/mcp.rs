@@ -139,6 +139,8 @@ async fn connect(config: &ServerConfig) -> Result<Connection, String> {
             let words = split_command(&config.command);
             let (program, args) = words.split_first().ok_or("The MCP server has no command")?;
             let mut command = Command::new(program);
+            // Often a Python (uvx) or Node program of the computer's.
+            crate::engines::child_env::clean(command.as_std_mut());
             command.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
             for (name, value) in pairs(&config.env, '=') {
                 command.env(name, value);

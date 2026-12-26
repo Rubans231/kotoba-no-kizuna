@@ -17,13 +17,14 @@
 //!   When the card has room again, it goes back on the card.
 
 pub mod bundled;
+pub mod child_env;
 pub mod install;
 pub mod specs;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
@@ -492,6 +493,7 @@ impl Manager {
         let before = self.memory_now().await;
         self.set_state(engine, State::Starting);
         let mut command = Command::new(&spec.program);
+        child_env::clean(&mut command);
         command.args(&spec.args).envs(spec.env.iter().cloned()).stdin(Stdio::null());
         if cpu_only {
             command.args(spec.cpu_args.iter().flatten());
@@ -533,7 +535,8 @@ impl Manager {
             if exited || Instant::now() > limit {
                 self.stop(engine).await;
                 let why = if exited { "stopped while starting" } else { "didn't get ready" };
-                return Err(format!("Couldn't start {}: it {why}. {}", spec.program.display(), log_tail(&spec.log)));
+                let advice = advice(&spec.program, &spec.log).map(|a| format!("{a} ")).unwrap_or_default();
+                return Err(format!("Couldn't start {}: it {why}. {advice}{}", spec.program.display(), log_tail(&spec.log)));
             }
             tokio::time::sleep(POLL).await;
         }
@@ -636,6 +639,22 @@ fn open_log(path: &PathBuf) -> Result<(File, File), String> {
 fn ran_out_of_memory(log: &PathBuf) -> bool {
     let text = String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).to_lowercase();
     ["out_of_memory", "out of memory", "outofdevicememory", "failed to allocate"].iter().any(|sign| text.contains(sign))
+}
+
+/// What to do, for a failure the log alone doesn't explain.
+fn advice(program: &Path, log: &PathBuf) -> Option<String> {
+    let text = String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).into_owned();
+    // A Python that can't find its own files. Not the app's doing any more (child_env), so the venv's.
+    let lost = ["No module named 'encodings'", "init_fs_encoding"].iter().any(|sign| text.contains(sign));
+    lost.then(|| {
+        let config = program.parent().and_then(Path::parent).map(|venv| venv.join("pyvenv.cfg"));
+        let config = config.map(|c| format!(" (`home =` in {})", c.display())).unwrap_or_default();
+        format!(
+            "This Python can't find its own files: the Python its venv was made from may have moved or been removed{config}. \
+             Check that `{} -c \"import encodings\"` works in a terminal; if it doesn't, make the venv again.",
+            program.display()
+        )
+    })
 }
 
 fn log_tail(path: &PathBuf) -> String {
@@ -1066,6 +1085,18 @@ mod tests {
         assert!(error.contains("stopped while starting") && error.contains("no such model"), "{error}");
         assert_eq!(manager.lock().slots[&Engine::Llm].leases, 0);
         s.finish();
+    }
+
+    #[test]
+    fn says_what_to_do_when_python_cant_find_itself() {
+        let log = std::env::temp_dir().join(format!("kotoba-python-{}.log", uuid::Uuid::new_v4()));
+        let python = Path::new("/home/robin/comfy/.venv/bin/python");
+        std::fs::write(&log, "Fatal Python error: init_fs_encoding: failed to get the Python codec of the filesystem encoding\nModuleNotFoundError: No module named 'encodings'\n").unwrap();
+        let said = advice(python, &log).unwrap();
+        assert!(said.contains("/home/robin/comfy/.venv/pyvenv.cfg") && said.contains("import encodings"), "{said}");
+        std::fs::write(&log, "no such model\n").unwrap();
+        assert_eq!(advice(python, &log), None);
+        let _ = std::fs::remove_file(log);
     }
 
     #[tokio::test(flavor = "multi_thread")]
