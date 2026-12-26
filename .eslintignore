@@ -1,0 +1,4 @@
+# Copies of the repository that tools keep (worktrees), and vendored code.
+.claude/
+src-tauri/vendor/
+src-tauri/target/
