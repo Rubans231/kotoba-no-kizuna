@@ -62,10 +62,14 @@ shows, **1** to **4** the other things; what you hold shows there too.
 three people in another district, read three shop signs, or answer three questions from your
 deck. The active quest and what to do next are at the top left; a column of light, and a
 diamond on the map, show where to go. Done, it pays XP and shards and brings you closer to
-her. One quest at a time; they are kept per subject (`settings.world.quests`). What she says of
-her quest (its title, how she asks, her thanks) is in the language being learned, with its
-reading and meaning (`src/lib/world/questLines.ts`; Japanese, Chinese, Korean, Spanish, French,
-German, English otherwise).
+her. One quest at a time; they are kept per subject (`settings.world.quests`). The quests are
+in the language being learned, text and buttons alike: what she says of her quest (its title,
+how she asks, her thanks), what to do next at the top left, the offer with its reward and
+**Accept** / **Not now**, her menu (**Need anything?**, **Give her the drink**, **Quiz me**,
+**Chat with …**) and her quiz. The reading and meaning are on hover, and under the longer lines
+as the stories' かな / EN buttons say (`src/lib/world/questLines.ts`; Japanese, Chinese, Korean,
+Spanish, French, German, English otherwise). The "Quest done" notification, outside the city,
+stays in English.
 The rules are `src/lib/world/quests.ts`, what the city says `src/lib/world/city/encounters.ts`
 (both tested), the game's side `src/features/world/city/Play.tsx`.
 

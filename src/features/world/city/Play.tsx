@@ -13,7 +13,9 @@ import { drinks, signPhrase } from '../../../lib/world/city/encounters';
 import type { Phrase } from '../../../lib/world/city/encounters';
 import { NO_QUESTS, advance, objective, questsFor, quizQuestion } from '../../../lib/world/quests';
 import type { Quest, QuestEvent, QuestLog } from '../../../lib/world/quests';
-import { questLine } from '../../../lib/world/questLines';
+import { hoverOf, questLine } from '../../../lib/world/questLines';
+import type { QuestLine, Slot } from '../../../lib/world/questLines';
+import { QuestText } from './QuestText';
 import type { Said } from '../../../lib/immersion';
 import type { WorldPerson } from '../worldScene';
 import type { PlayerState, Town } from '../../../lib/world/city/people/town';
@@ -211,7 +213,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
   // Where the beacon stands.
   const target = useMemo(() => {
     if (!active || !log.active) return null;
-    const where = objective(active, log.active, plan.districts).target;
+    const where = objective(active, log.active, plan.districts, subject.language).target;
     if (!where) return null;
     if ('district' in where) return plan.districts[where.district] ?? null;
     if ('person' in where) return people.find((p) => p.id === where.person) ?? null;
@@ -224,16 +226,16 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
   // Helping someone comes first: their car, or where you are taking them.
   const targetPoint = talk.target ?? (target ? { x: target.x, z: target.z } : null);
 
+  // Inside the quests the text is in the language being learned, with its reading and meaning (questLines.ts).
+  const lang = subject.language;
+  const says = (key: QuestLine, slots?: Record<string, Slot | undefined>, under = false) => <QuestText said={questLine(lang, key, slots)} language={lang} under={under} />;
   const quest: ReactNode =
     active && log.active ? (
       <div className="world-hud city-quest" aria-live="polite">
         <span className="city-quest__title">
-          <Flag size={12} />{' '}
-          <span lang={subject.language || undefined} title={active.title.meaning}>
-            {active.title.say}
-          </span>
+          <Flag size={12} /> <QuestText said={active.title} language={lang} />
         </span>
-        <span>{objective(active, log.active, plan.districts).text}</span>
+        <QuestText said={objective(active, log.active, plan.districts, lang).said} language={lang} under />
       </div>
     ) : null;
   // The quest, and what the player is doing for people, one under the other.
@@ -345,7 +347,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
         const forHer = step && 'to' in step && step.to === dialog.id ? step : null;
         const options: ReactNode[] = [
           <button key="chat" className="btn btn--small" onClick={() => onTalk(dialog.id)}>
-            <MessageCircle size={13} /> Chat with {dialog.name}
+            <MessageCircle size={13} /> {says('chatWith', { name: dialog.name })}
           </button>,
         ];
         if (forHer?.kind === 'give') {
@@ -354,7 +356,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
               key="give"
               className="btn btn--small btn--primary"
               disabled={holding?.kind !== 'can'}
-              title={holding?.kind !== 'can' ? 'Buy her a drink from a vending machine first' : undefined}
+              title={holding?.kind !== 'can' ? hoverOf(questLine(lang, 'buyFirst')) : undefined}
               onClick={() => {
                 if (!holding) return;
                 holding.gone = true;
@@ -364,52 +366,49 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
                 setDialog({ kind: 'says', title: dialog.name, said: questLine(subject.language, 'thanks') });
               }}
             >
-              <CupSoda size={13} /> Give her the drink
+              <CupSoda size={13} /> {says('giveDrink')}
             </button>,
           );
         } else if (forHer?.kind === 'return') {
           options.unshift(
             <button key="back" className="btn btn--small btn--primary" onClick={() => { happened({ kind: 'talked', to: dialog.id }); setDialog({ kind: 'says', title: dialog.name, said: questLine(subject.language, 'didIt') }); }}>
-              <Check size={13} /> Tell her how it went
+              <Check size={13} /> {says('tellHow')}
             </button>,
           );
         } else if (forHer?.kind === 'quiz') {
           options.unshift(
             <button key="quiz" className="btn btn--small btn--primary" onClick={() => quiz(dialog.id, dialog.name)}>
-              <Sparkles size={13} /> Quiz me
+              <Sparkles size={13} /> {says('quizMe')}
             </button>,
           );
         } else if (mine && !log.active && !log.done.includes(mine.id)) {
           options.unshift(
             <button key="need" className="btn btn--small btn--primary" onClick={() => setDialog({ kind: 'offer', quest: mine })}>
-              <Flag size={13} /> Need anything?
+              <Flag size={13} /> {says('needAnything')}
             </button>,
           );
         }
-        const busy = log.active && active && active.giver !== dialog.id ? <p className="muted">You are on “{active.title.meaning ?? active.title.say}” for {active.giverName}.</p> : null;
-        const thanks = mine && log.done.includes(mine.id) ? <p className="muted">She smiles: you helped her already.</p> : null;
+        const busy = log.active && active && active.giver !== dialog.id ? <p className="muted">{says('busy', { title: active.title, name: active.giverName }, true)}</p> : null;
+        const thanks = mine && log.done.includes(mine.id) ? <p className="muted">{says('helpedAlready', {}, true)}</p> : null;
         panel = frame(dialog.name, busy ?? thanks, options);
         break;
       }
       case 'offer':
         panel = frame(
           <>
-            <Flag size={14} />{' '}
-            <span lang={subject.language || undefined} title={dialog.quest.title.meaning}>
-              {dialog.quest.title.say}
-            </span>
+            <Flag size={14} /> <QuestText said={dialog.quest.title} language={lang} under />
           </>,
           <>
             {said(dialog.quest.intro)}
-            <p className="muted">
-              Reward: {dialog.quest.reward.xp} XP · {dialog.quest.reward.shards} shards · a closer bond
-            </p>
+            <p className="muted">{says('reward', { xp: dialog.quest.reward.xp, shards: dialog.quest.reward.shards }, true)}</p>
           </>,
           <>
             <button className="btn btn--small btn--primary" onClick={() => { saveLog({ ...log, active: { id: dialog.quest.id, step: 0, count: 0 } }); close(); }}>
-              Accept
+              {says('accept')}
             </button>
-            <button className="btn btn--small" onClick={close}>Not now</button>
+            <button className="btn btn--small" onClick={close}>
+              {says('notNow')}
+            </button>
           </>,
         );
         break;
@@ -417,7 +416,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
         const { question, picked } = dialog;
         panel = frame(
           <>
-            <Sparkles size={14} /> {dialog.name} asks
+            <Sparkles size={14} /> {says('asks', { name: dialog.name })}
           </>,
           <>
             <p className="city-dialog__say" lang={subject.language || undefined}>
@@ -448,7 +447,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
                 else close();
               }}
             >
-              {picked === question.answer ? 'Right!' : 'Not quite.'} Next
+              {says(picked === question.answer ? 'right' : 'notQuite')} {says('next')}
             </button>
           ),
         );
@@ -468,7 +467,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
         );
         break;
       case 'says':
-        panel = frame(dialog.title, said(dialog.said), <button className="btn btn--small" onClick={close}>OK</button>);
+        panel = frame(dialog.title, said(dialog.said), <button className="btn btn--small" onClick={close}>{says('ok')}</button>);
         break;
     }
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advance, objective, questsFor, quizQuestion } from './quests';
+import { counted, questLine } from './questLines';
 import type { Quest, QuestEvent, QuestProgress } from './quests';
 import { drinks, signPhrase, walkerLine } from './city/encounters';
 import { random } from './random';
@@ -68,9 +69,39 @@ describe('quests', () => {
   });
 
   it('says where to go', () => {
-    expect(objective(quests[0], { id: quests[0].id, step: 0, count: 0 }, DISTRICTS)).toEqual({ text: 'Buy a drink at a vending machine', target: { nearest: 'vending' } });
+    expect(objective(quests[0], { id: quests[0].id, step: 0, count: 0 }, DISTRICTS)).toEqual({ text: 'Buy a drink at a vending machine', said: { say: 'Buy a drink at a vending machine' }, target: { nearest: 'vending' } });
     expect(objective(quests[0], { id: quests[0].id, step: 1, count: 0 }, DISTRICTS).target).toEqual({ person: 'aoi' });
     expect(objective(quests[2], { id: quests[2].id, step: 0, count: 1 }, DISTRICTS).text).toBe('Read shop signs (1/3)');
+  });
+
+  it('says what to do in the language being learned, with its reading and meaning, and the count', () => {
+    const ja = questsFor('subject_ja', DISTRICTS, GIVERS, 'ja');
+    expect(objective(ja[2], { id: ja[2].id, step: 0, count: 1 }, DISTRICTS, 'ja')).toMatchObject({
+      text: 'Read shop signs (1/3)',
+      said: { say: '店の看板を読む (1/3)', reading: 'みせのかんばんをよむ (1/3)', meaning: 'Read shop signs (1/3)' },
+      target: null,
+    });
+    expect(objective(ja[1], { id: ja[1].id, step: 0, count: 0 }, DISTRICTS, 'zh').said).toEqual({ say: '去Greetings', reading: 'Qù Greetings', meaning: 'Go to Greetings' });
+    expect(objective(ja[3], { id: ja[3].id, step: 1, count: 0 }, DISTRICTS, 'de').said).toEqual({ say: 'Fertig', meaning: 'Done' });
+  });
+
+  it('her menu and the offer are in the language too, the slots filled with their own reading and meaning', () => {
+    const title = questLine('ja', 'title2');
+    expect(questLine('ja', 'busy', { title, name: 'Aoi' })).toEqual({ say: '今はAoiの「町を読もう」の途中だよ。', reading: 'いまはAoiの「まちをよもう」のとちゅうだよ。', meaning: 'You are on “Read the street” for Aoi.' });
+    expect(questLine('fr', 'reward', { xp: 60, shards: 15 })).toEqual({ say: 'Récompense : 60 XP · 15 éclats · un lien plus fort', meaning: 'Reward: 60 XP · 15 shards · a closer bond' });
+    expect(questLine('ko', 'needAnything')).toEqual({ say: '뭐 필요한 거 있어?', meaning: 'Need anything?' });
+    expect(questLine('', 'accept')).toEqual({ say: 'Accept' });
+    expect(counted({ say: 'x', meaning: 'y' }, 2, 3)).toEqual({ say: 'x (2/3)', meaning: 'y (2/3)' });
+  });
+
+  it('every quest line has a kana reading in Japanese where it has kanji, and pinyin in Chinese', () => {
+    const keys = ['title0', 'intro0', 'title1', 'intro1', 'title2', 'intro2', 'title3', 'intro3', 'thanks', 'didIt', 'objBuy', 'objGive', 'objGo', 'objAsk', 'objRead', 'objReturn', 'objQuiz', 'objDone', 'chatWith', 'needAnything', 'giveDrink', 'buyFirst', 'tellHow', 'quizMe', 'accept', 'notNow', 'reward', 'busy', 'helpedAlready', 'asks', 'right', 'notQuite', 'next', 'ok'] as const;
+    for (const key of keys) {
+      const ja = questLine('ja', key, { name: 'Aoi', place: 'Keigo', xp: 1, shards: 2, title: { say: 'クイズ' } });
+      if (/\p{Script=Han}/u.test(ja.say)) expect(ja.reading, key).toMatch(/^[^\p{Script=Han}]+$/u);
+      expect(ja.meaning, key).toBeTruthy();
+      expect(questLine('zh', key, { name: 'Aoi' }).reading, key).toBeTruthy();
+    }
   });
 
   it('asks a quiz question with the right answer among the choices', () => {

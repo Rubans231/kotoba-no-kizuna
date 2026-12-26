@@ -20,7 +20,7 @@ prompts and the checks on what comes back are in `src/lib/immersion.ts` (tested)
 | The bar | Her lines in the language ([Banners](banners.md)) |
 | Murmurs | In the language (aizuchi for Japanese) |
 | Her diary | In the language, on her character sheet; her storyline stays in English for the prompts |
-| The city | People, signs and the companions' quests in the language ([World](world.md)) |
+| The city | People, signs, and the companions' quests with their menus, buttons and what to do next, in the language ([World](world.md)) |
 
 Under the lines, the reading and the meaning follow the stories' **かな / EN** buttons
 (`settings.storyText`) everywhere (`src/features/shell/SaidText.tsx`).

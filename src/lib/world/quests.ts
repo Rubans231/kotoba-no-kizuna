@@ -13,7 +13,8 @@
  */
 
 import type { Said } from '../immersion';
-import { questLine } from './questLines';
+import { counted, questLine } from './questLines';
+import type { QuestLine } from './questLines';
 
 export type Step =
   | { kind: 'buy' }
@@ -131,31 +132,36 @@ export function advance(quest: Quest, progress: QuestProgress, event: QuestEvent
 }
 
 export interface Objective {
+  /** In English. */
   text: string;
+  /** The same in the language being learned, with its reading and meaning. */
+  said: Said;
   /** Where the beacon stands: a district, or the giver; null when anywhere will do. */
   target: { district: number } | { person: string } | { nearest: 'vending' } | null;
 }
 
-/** What to do now, in words, and where. Pure. */
-export function objective(quest: Quest, progress: QuestProgress, districts: { name: string }[]): Objective {
+/** What to do now, in words (in `language`, '' for English), and where. Pure. */
+export function objective(quest: Quest, progress: QuestProgress, districts: { name: string }[], language = ''): Objective {
   const step = quest.steps[progress.step];
-  const name = (district: number) => districts[district]?.name ?? 'the district';
-  if (!step) return { text: 'Done', target: null };
+  const slots = { name: quest.giverName, place: step && 'district' in step ? (districts[step.district]?.name ?? 'the district') : undefined };
+  const say = (key: QuestLine, count?: number): Said => (count === undefined ? questLine(language, key, slots) : counted(questLine(language, key, slots), progress.count, count));
+  const to = (said: Said, target: Objective['target']): Objective => ({ text: said.meaning ?? said.say, said, target });
+  if (!step) return to(say('objDone'), null);
   switch (step.kind) {
     case 'buy':
-      return { text: 'Buy a drink at a vending machine', target: { nearest: 'vending' } };
+      return to(say('objBuy'), { nearest: 'vending' });
     case 'give':
-      return { text: `Bring the drink to ${quest.giverName}`, target: { person: step.to } };
+      return to(say('objGive'), { person: step.to });
     case 'go':
-      return { text: `Go to ${name(step.district)}`, target: { district: step.district } };
+      return to(say('objGo'), { district: step.district });
     case 'ask':
-      return { text: `Talk to people in ${name(step.district)} (${progress.count}/${step.count})`, target: { district: step.district } };
+      return to(say('objAsk', step.count), { district: step.district });
     case 'read':
-      return { text: `Read shop signs (${progress.count}/${step.count})`, target: null };
+      return to(say('objRead', step.count), null);
     case 'return':
-      return { text: `Go back to ${quest.giverName}`, target: { person: step.to } };
+      return to(say('objReturn'), { person: step.to });
     case 'quiz':
-      return { text: `Answer ${quest.giverName}'s questions (${progress.count}/${step.count})`, target: { person: step.to } };
+      return to(say('objQuiz', step.count), { person: step.to });
   }
 }
 
