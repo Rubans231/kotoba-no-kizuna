@@ -1,81 +1,25 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent } from 'react';
-import { CircleCheck, Gift, MessageCircle, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import { Bell, CircleCheck, Gift, MessageCircle, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
-import type { Notification } from '../../store/slices/createNotificationSlice';
+import type { KeptNotification, Notification } from '../../store/slices/createNotificationSlice';
 import { changeUi } from '../../lib/uiSettings';
-import { clampStack, stackOrder } from '../../lib/notificationStack';
-import type { Pos } from '../../lib/notificationStack';
+import { anchorTo, clampStack, defaultBellPos } from '../../lib/notificationStack';
+import type { Anchor, Pos } from '../../lib/notificationStack';
+import { bannerMs, bannersOf, isOngoing, relativeTime, swipeDismisses, swipeStarts, unreadCount, workProgress } from '../../lib/notificationCentre';
 import { useWork } from '../generation/useWork';
 import '../../panels.css';
 import './notifications.css';
 
 const ICONS = { reward: Gift, done: CircleCheck, message: MessageCircle, error: TriangleAlert, work: Sparkles };
-const SHOWN_MS = 6_000;
-/** Longer if there is something to decide or to read. */
-const SHOWN_LONG_MS = 12_000;
-/** How far the pointer moves before a press is a drag and not a click. */
+/** How far the pointer moves before a press on the bell is a drag and not a click. */
 const DRAG_PX = 4;
-/** How many show behind the top one while they are stacked. */
-const BEHIND = 3;
-/** The top card's size before it is measured (notifications.css). */
-const CARD = { width: 340, height: 60 };
-/** Room under the top card for the ones peeking out behind it and the count. */
-const PEEK = 40;
+const BELL = { width: 44, height: 44 };
+/** How long a banner takes to slide into the bell, and a swiped card to fly off (notifications.css). */
+const OUT_MS = 220;
 
-function Toast({ notification, depth, held, open, more, onDismiss }: { notification: Notification; depth: number; held: boolean; open: boolean; more: number; onDismiss: (id: string) => void }) {
-  const { id, kind, title, text, action, progress, lasting } = notification;
-  const Icon = ICONS[kind];
-
-  useEffect(() => {
-    // Work going on stays in sight until it's done; and nothing goes while the player looks at them.
-    if (held || lasting || progress !== undefined) return;
-    const timer = window.setTimeout(() => onDismiss(id), action || kind === 'error' ? SHOWN_LONG_MS : SHOWN_MS);
-    return () => window.clearTimeout(timer);
-  }, [held, notification, id, kind, action, onDismiss, progress, lasting]);
-
-  const behind = !open && depth > 0;
-  if (!open && depth > BEHIND) return null;
-  const percent = progress === undefined ? 0 : Math.round(Math.min(1, Math.max(0, progress)) * 100);
-  return (
-    <div
-      className={`toast toast--${kind} ${behind ? 'toast--behind' : ''}`}
-      data-id={id}
-      style={{ '--depth': depth } as CSSProperties}
-      aria-hidden={behind || undefined}
-    >
-      <Icon size={18} aria-hidden />
-      <div className="toast__text">
-        <strong>{title}</strong>
-        {text && <p title={text}>{text}</p>}
-        {progress !== undefined && (
-          <span className="toast__bar">
-            <i className="toast__progress" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-              <b style={{ width: `${percent}%` }} />
-            </i>
-            <small>{percent}%</small>
-          </span>
-        )}
-      </div>
-      {action && (
-        <button
-          className="btn btn--small btn--primary"
-          tabIndex={behind ? -1 : undefined}
-          onClick={() => {
-            if (!action.keep) onDismiss(id);
-            action.run();
-          }}
-        >
-          {action.label}
-        </button>
-      )}
-      <button className="toast__close" aria-label="Dismiss" tabIndex={behind ? -1 : undefined} onClick={() => onDismiss(id)}>
-        <X size={15} />
-      </button>
-      {!open && depth === 0 && more > 0 && <span className="toast__more">+{more}</span>}
-    </div>
-  );
-}
+/** A notification as shown: `at` only for those kept in the centre (work going on has none). */
+type Shown = Notification & { at?: number };
 
 /** The window's size, kept up to date. */
 function useViewport() {
@@ -88,121 +32,404 @@ function useViewport() {
   return view;
 }
 
+/** Settings > Appearance, or the system's "reduce motion". */
+function useReducedMotion(): boolean {
+  const setting = useBoundStore((s) => s.settings.ui.reduceMotion);
+  const [system, setSystem] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!query) return;
+    const follow = () => setSystem(query.matches);
+    query.addEventListener('change', follow);
+    return () => query.removeEventListener('change', follow);
+  }, []);
+  return setting || system;
+}
+
+/** Its icon, title, text, how far it is, when it came, its button and its ✕. */
+function Body({ n, now, onAction, onDismiss, tabbable = true }: { n: Shown; now?: number; onAction: () => void; onDismiss: () => void; tabbable?: boolean }) {
+  const Icon = ICONS[n.kind];
+  const percent = n.progress === undefined ? 0 : Math.round(Math.min(1, Math.max(0, n.progress)) * 100);
+  const tab = tabbable ? undefined : -1;
+  return (
+    <>
+      <Icon className="notice__icon" size={18} aria-hidden />
+      <div className="notice__text">
+        <span className="notice__head">
+          <strong>{n.title}</strong>
+          {now !== undefined && n.at !== undefined && <time dateTime={new Date(n.at).toISOString()}>{relativeTime(n.at, now)}</time>}
+        </span>
+        {n.text && <p title={n.text}>{n.text}</p>}
+        {n.progress !== undefined && (
+          <span className="notice__bar">
+            <i className="notice__progress" role="progressbar" aria-label={n.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+              <b style={{ width: `${percent}%` }} />
+            </i>
+            <small>{percent}%</small>
+          </span>
+        )}
+      </div>
+      {n.action && (
+        <button className="btn btn--small btn--primary notice__action" tabIndex={tab} onClick={onAction}>
+          {n.action.label}
+        </button>
+      )}
+      <button className="notice__close" aria-label={`Dismiss: ${n.title}`} tabIndex={tab} onClick={onDismiss}>
+        <X size={15} />
+      </button>
+    </>
+  );
+}
+
+/** A banner: there for a while (not while pointed at), then it slides into the bell. */
+function Banner({ n, held, reduced, onEnd, onDismiss, onAction, onOpen }: { n: KeptNotification; held: boolean; reduced: boolean; onEnd: (id: string) => void; onDismiss: (id: string) => void; onAction: (n: Shown) => void; onOpen: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  // What is left of its time, kept while it is pointed at.
+  const left = useRef(bannerMs(n));
+  useEffect(() => {
+    if (held || leaving) return;
+    const start = Date.now();
+    const timer = window.setTimeout(() => setLeaving(true), left.current);
+    return () => {
+      window.clearTimeout(timer);
+      left.current = Math.max(1_000, left.current - (Date.now() - start));
+    };
+  }, [held, leaving]);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => onEnd(n.id), reduced ? 0 : OUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving, reduced, onEnd, n.id]);
+  return (
+    <div
+      className={`notice notice--${n.kind} banner ${leaving ? 'banner--leaving' : ''}`}
+      data-id={n.id}
+      title="Click to open the notifications"
+      onClick={(e) => !(e.target as HTMLElement).closest('button') && onOpen()}
+    >
+      <Body n={n} onAction={() => onAction(n)} onDismiss={() => onDismiss(n.id)} />
+    </div>
+  );
+}
+
+/** A notification in the centre: its ✕, or swiped sideways off the list. */
+function Item({ n, now, fresh, reduced, onDismiss, onAction }: { n: Shown; now: number; fresh: boolean; reduced: boolean; onDismiss: (id: string) => void; onAction: (n: Shown) => void }) {
+  const [dx, setDx] = useState(0);
+  const [swiping, setSwiping] = useState(false);
+  const [gone, setGone] = useState(false);
+  const press = useRef<{ x: number; y: number; swiping: boolean } | null>(null);
+  const row = useRef<HTMLLIElement>(null);
+  const width = () => row.current?.offsetWidth ?? 340;
+
+  const flyOff = (direction: number) => {
+    setGone(true);
+    setDx(direction * width() * 1.2);
+    window.setTimeout(() => onDismiss(n.id), reduced ? 0 : OUT_MS);
+  };
+  const release = (dismiss: boolean) => {
+    const p = press.current;
+    press.current = null;
+    if (!p?.swiping) return;
+    setSwiping(false);
+    if (dismiss && swipeDismisses(dx, width())) flyOff(Math.sign(dx));
+    else setDx(0);
+  };
+  const handle = {
+    onPointerDown: (e: ReactPointerEvent<HTMLLIElement>) => {
+      if (e.button !== 0 || gone || (e.target as HTMLElement).closest('button')) return;
+      press.current = { x: e.clientX, y: e.clientY, swiping: false };
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLLIElement>) => {
+      const p = press.current;
+      if (!p) return;
+      const moved = e.clientX - p.x;
+      if (!p.swiping) {
+        if (!swipeStarts(moved, e.clientY - p.y)) return;
+        p.swiping = true;
+        setSwiping(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      setDx(moved);
+    },
+    onPointerUp: () => release(true),
+    onPointerCancel: () => release(false),
+    onLostPointerCapture: () => release(true),
+  };
+  const share = Math.min(1, Math.abs(dx) / width());
+  return (
+    <li
+      ref={row}
+      className={`notice notice--${n.kind} nitem ${fresh ? 'nitem--fresh' : ''} ${swiping ? 'nitem--swiping' : ''}`}
+      data-id={n.id}
+      style={{ transform: dx ? `translateX(${dx}px)` : undefined, opacity: dx ? 1 - share * 0.8 : undefined }}
+      {...handle}
+    >
+      <Body n={n} now={now} onAction={() => onAction(n)} onDismiss={() => flyOff(1)} />
+    </li>
+  );
+}
+
+/** The notification centre: the work going on on top, then the rest, newest first. */
+function Centre({ anchor, ongoing, rest, fresh, reduced, onClose, onDismiss, onAction, onClear, bell }: {
+  anchor: Anchor;
+  ongoing: Shown[];
+  rest: KeptNotification[];
+  fresh: Set<string>;
+  reduced: boolean;
+  onClose: () => void;
+  onDismiss: (id: string) => void;
+  onAction: (n: Shown) => void;
+  onClear: () => void;
+  bell: RefObject<HTMLButtonElement | null>;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    panel.current?.focus();
+    // Escape, or a press anywhere else but the bell (it toggles it itself), closes it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+      bell.current?.focus();
+    };
+    const onPress = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!panel.current?.contains(target) && !bell.current?.contains(target)) onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPress, true);
+    };
+  }, [onClose, bell]);
+
+  const item = (n: Shown) => <Item key={n.id} n={n} now={now} fresh={fresh.has(n.id)} reduced={reduced} onDismiss={onDismiss} onAction={onAction} />;
+  return (
+    <div
+      ref={panel}
+      id="notification-centre"
+      className={`ncentre ${anchor.below ? 'ncentre--below' : 'ncentre--above'} ${anchor.alignRight ? 'ncentre--right' : 'ncentre--left'}`}
+      role="dialog"
+      aria-label="Notifications"
+      tabIndex={-1}
+      style={{ ...anchor.style, maxWidth: anchor.maxWidth, maxHeight: anchor.maxHeight }}
+    >
+      <header className="ncentre__head">
+        <h2>Notifications</h2>
+        <button className="btn btn--small btn--ghost" disabled={rest.length === 0} onClick={onClear}>
+          Clear all
+        </button>
+        <button className="notice__close" aria-label="Close the notifications" onClick={onClose}>
+          <X size={16} />
+        </button>
+      </header>
+      <div className="ncentre__list">
+        {ongoing.length === 0 && rest.length === 0 && <p className="ncentre__empty">No notifications</p>}
+        {ongoing.length > 0 && (
+          <section aria-label="Going on">
+            <h3>Going on</h3>
+            <ul>{ongoing.map(item)}</ul>
+          </section>
+        )}
+        {rest.length > 0 && (
+          <section aria-label="Recent">
+            {ongoing.length > 0 && <h3>Recent</h3>}
+            <ul>{rest.map(item)}</ul>
+          </section>
+        )}
+      </div>
+      {(ongoing.length > 0 || rest.length > 0) && <p className="ncentre__hint">Swipe one sideways to dismiss it.</p>}
+    </div>
+  );
+}
+
+/** The bell's ring while work goes on: how far, or a dot when nothing says. */
+function Ring({ progress }: { progress: number | null }) {
+  if (progress === null) return <span className="bell__dot" aria-hidden />;
+  const r = 20;
+  const length = 2 * Math.PI * r;
+  return (
+    <svg className="bell__ring" viewBox="0 0 44 44" aria-hidden>
+      <circle cx="22" cy="22" r={r} />
+      <circle cx="22" cy="22" r={r} className="bell__ring-done" strokeDasharray={length} strokeDashoffset={length * (1 - progress)} />
+    </svg>
+  );
+}
+
 /**
- * Every notification, as one stack of cards: what just happened (notify())
- * and the work going on in the background (useWork). The newest, or the one
- * clicked, on top, the others peeking out behind. Pointing at the stack
- * spreads them out; dragging moves it, and it stays where it is left, inside
- * the window (double-click puts it back top right).
+ * The notifications, as on a phone. Each new one (notify()) shows as a banner
+ * beside the bell for a few seconds, then slides into the bell, which counts
+ * the unread ones. The bell opens the notification centre: the work going on
+ * (useWork, and what has a progress) on top, then the rest, newest first,
+ * each there until it is dismissed. The bell can be dragged anywhere; it
+ * stays there (settings.ui.toastPos), inside the window.
  */
 export function Notifications() {
   const notifications = useBoundStore((s) => s.notifications);
   const dismissNotification = useBoundStore((s) => s.dismissNotification);
+  const addNotification = useBoundStore((s) => s.addNotification);
+  const endBanner = useBoundStore((s) => s.endBanner);
+  const markRead = useBoundStore((s) => s.markNotificationsRead);
+  const clearNotifications = useBoundStore((s) => s.clearNotifications);
   const saved = useBoundStore((s) => s.settings.ui.toastPos);
   const work = useWork();
   const view = useViewport();
-  const [hovered, setHovered] = useState(false);
-  const [front, setFront] = useState<string | null>(null);
+  const reduced = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const [held, setHeld] = useState(false);
+  // Unread when the centre was opened: marked as new in it.
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
   // Work cards the player dismissed: away until that work is over.
   const [hidden, setHidden] = useState<string[]>([]);
   const [moving, setMoving] = useState<Pos | null>(null);
   const latest = useRef<Pos | null>(null);
   latest.current = moving;
-  const press = useRef<{ x: number; y: number; dx: number; dy: number; dragging: boolean; id: string | null } | null>(null);
-  const box = useRef<HTMLDivElement>(null);
+  const press = useRef<{ x: number; y: number; dx: number; dy: number; dragging: boolean } | null>(null);
+  const dragged = useRef(false);
+  const bell = useRef<HTMLButtonElement>(null);
 
+  const workRef = useRef(work);
+  workRef.current = work;
   const workIds = work.map((n) => n.id).join('\n');
   useEffect(() => {
     const now = workIds.split('\n');
     setHidden((h) => (h.every((id) => now.includes(id)) ? h : h.filter((id) => now.includes(id))));
   }, [workIds]);
 
-  const ordered = stackOrder(
-    notifications,
-    work.filter((n) => !hidden.includes(n.id)),
-    front,
-  );
-  const [size, setSize] = useState(CARD);
-  const place = moving ?? saved;
-  const pos = place && clampStack(place, size, view);
-  // Not spread out while it moves.
-  const spread = hovered && !moving;
-  const open = spread || ordered.length === 1;
-  // Measured once it is drawn, and drawn again if it doesn't fit where it is. Not while the
-  // pointer spreads it out: the stack would move away under it.
-  const first = ordered[0];
-  useLayoutEffect(() => {
-    const top = box.current?.firstElementChild as HTMLElement | null | undefined;
-    if (!top || spread) return;
-    const now = { width: box.current!.offsetWidth, height: top.offsetHeight + PEEK };
-    setSize((was) => (was.width === now.width && was.height === now.height ? was : now));
-  }, [spread, open, first, view.width, view.height]);
+  // What stopped the work (background generation's error, with its Repair button) is news:
+  // a banner, then in the centre until it is dismissed or the work goes on again.
+  const alerts = useRef<string[]>([]);
+  const alertIds = work.filter((n) => n.kind !== 'work').map((n) => n.id).join('\n');
+  useEffect(() => {
+    const now = alertIds ? alertIds.split('\n') : [];
+    for (const id of alerts.current) if (!now.includes(id)) dismissNotification(id);
+    for (const n of workRef.current) if (n.kind !== 'work' && !alerts.current.includes(n.id)) addNotification(n);
+    alerts.current = now;
+  }, [alertIds, addNotification, dismissNotification]);
 
-  // The same function from one render to the next: the cards' timers don't start over.
-  const workRef = useRef(work);
-  workRef.current = work;
+  // Open, everything in it is read, what comes while it is open too.
+  useEffect(() => {
+    if (open) markRead();
+  }, [open, notifications, markRead]);
+
+  const ongoingWork = work.filter((n) => n.kind === 'work' && !hidden.includes(n.id));
+  const ongoing: Shown[] = [...ongoingWork, ...notifications.filter(isOngoing).reverse()];
+  const rest = notifications.filter((n) => !isOngoing(n)).reverse();
+  const unread = unreadCount(notifications);
+  const progress = workProgress([...work, ...notifications]);
+  const banners = open ? [] : bannersOf(notifications);
+  // Nothing in the centre: no bell over the page either (it comes with the first notification).
+  const empty = ongoing.length === 0 && rest.length === 0 && progress === undefined;
+
+  const place = clampStack(moving ?? saved ?? defaultBellPos(BELL, view), BELL, view);
+  const anchor = anchorTo({ ...place, ...BELL }, view);
+
   const dismiss = useCallback(
     (id: string) => {
-      if (workRef.current.some((n) => n.id === id)) setHidden((h) => [...h, id]);
+      if (workRef.current.some((n) => n.id === id && n.kind === 'work')) setHidden((h) => [...h, id]);
       else dismissNotification(id);
     },
     [dismissNotification],
   );
+  const close = useCallback(() => setOpen(false), []);
+  const toggle = () => {
+    if (!open) setFresh(new Set(notifications.filter((n) => !n.read).map((n) => n.id)));
+    setOpen(!open);
+  };
+  const act = (n: Shown) => {
+    if (!n.action) return;
+    if (!n.action.keep) {
+      dismiss(n.id);
+      // It goes somewhere: the centre is out of the way.
+      setOpen(false);
+    }
+    n.action.run();
+  };
+
   const drop = (keep: boolean) => {
     const p = press.current;
     press.current = null;
-    if (!p) return;
-    if (p.dragging) {
-      document.documentElement.classList.remove('dragging-card');
-      if (keep && latest.current) changeUi({ toastPos: latest.current });
-      setMoving(null);
-    } else if (keep && p.id) setFront(p.id);
+    if (!p?.dragging) return;
+    document.documentElement.classList.remove('dragging-card');
+    if (keep && latest.current) changeUi({ toastPos: latest.current });
+    setMoving(null);
   };
   const handle = {
-    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-      // The buttons keep their clicks: a press on one never moves the stack.
-      if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      dragged.current = false;
+      if (e.button !== 0) return;
       const rect = e.currentTarget.getBoundingClientRect();
-      const card = (e.target as HTMLElement).closest<HTMLElement>('.toast');
-      press.current = { x: e.clientX, y: e.clientY, dx: e.clientX - rect.left, dy: e.clientY - rect.top, dragging: false, id: card?.dataset.id ?? null };
+      press.current = { x: e.clientX, y: e.clientY, dx: e.clientX - rect.left, dy: e.clientY - rect.top, dragging: false };
       e.currentTarget.setPointerCapture(e.pointerId);
     },
-    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+    onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => {
       const p = press.current;
       if (!p) return;
       if (!p.dragging && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_PX) return;
       if (!p.dragging) {
         p.dragging = true;
-        // No text selection underneath while the stack moves.
+        // A drag is not a click: the click that ends it doesn't open the centre.
+        dragged.current = true;
         document.documentElement.classList.add('dragging-card');
       }
-      setMoving(clampStack({ x: e.clientX - p.dx, y: e.clientY - p.dy }, size, view));
+      setMoving(clampStack({ x: e.clientX - p.dx, y: e.clientY - p.dy }, BELL, view));
     },
     onPointerUp: () => drop(true),
     onPointerCancel: () => drop(false),
     // Released outside the window, or the capture taken away: it stops following the pointer.
     onLostPointerCapture: () => drop(true),
-    onDoubleClick: (e: React.MouseEvent) => !(e.target as HTMLElement).closest('button') && changeUi({ toastPos: null }),
   };
 
-  if (ordered.length === 0) return null;
+  const origin = `${anchor.alignRight ? 'right' : 'left'} ${anchor.below ? 'top' : 'bottom'}`;
+  const bannerProps = { held, reduced, onEnd: endBanner, onDismiss: dismiss, onAction: act, onOpen: toggle };
+  const label = `Notifications${unread ? `, ${unread} unread` : ''}${progress !== undefined ? ', work going on' : ''}`;
   return (
-    <div
-      ref={box}
-      className={`toasts ${open ? 'toasts--open' : ''} ${moving ? 'toasts--moving' : ''}`}
-      style={{ ...(pos && { left: pos.x, top: pos.y, right: 'auto' }), '--top': `${pos?.y ?? 16}px` } as CSSProperties}
-      role="status"
-      aria-live="polite"
-      title="Point to see them all; click one to bring it on top; drag to move (double-click puts it back)"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setHovered(false)}
-      {...handle}
-    >
-      {ordered.map((n, depth) => (
-        <Toast key={n.id} notification={n} depth={depth} held={hovered} open={open} more={ordered.length - 1} onDismiss={dismiss} />
-      ))}
-    </div>
+    <>
+      {(!empty || open) && (
+        <button
+          ref={bell}
+          className={`bell ${moving ? 'bell--moving' : ''} ${unread || progress !== undefined || open ? '' : 'bell--quiet'}`}
+          style={{ left: place.x, top: place.y }}
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? 'notification-centre' : undefined}
+          title={`${label}. Drag to move it`}
+          onClick={() => {
+            if (dragged.current) dragged.current = false;
+            else toggle();
+          }}
+          {...handle}
+        >
+          {progress !== undefined && <Ring progress={progress} />}
+          <Bell size={20} aria-hidden />
+          {unread > 0 && <span className="bell__badge" key={unread}>{unread > 99 ? '99+' : unread}</span>}
+        </button>
+      )}
+      <div
+        className={`banners ${anchor.below ? 'banners--below' : 'banners--above'}`}
+        style={{ ...anchor.style, maxWidth: anchor.maxWidth, maxHeight: anchor.maxHeight, '--origin': origin } as CSSProperties}
+        onMouseEnter={() => setHeld(true)}
+        onMouseLeave={() => setHeld(false)}
+        onFocus={() => setHeld(true)}
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setHeld(false)}
+      >
+        <div role="alert" aria-live="assertive" className="banners__group">
+          {banners.filter((n) => n.kind === 'error').map((n) => <Banner key={`${n.id}:${n.at}`} n={n} {...bannerProps} />)}
+        </div>
+        <div role="status" aria-live="polite" className="banners__group">
+          {banners.filter((n) => n.kind !== 'error').map((n) => <Banner key={`${n.id}:${n.at}`} n={n} {...bannerProps} />)}
+        </div>
+      </div>
+      {open && (
+        <Centre anchor={anchor} ongoing={ongoing} rest={rest} fresh={fresh} reduced={reduced} bell={bell} onClose={close} onDismiss={dismiss} onAction={act} onClear={clearNotifications} />
+      )}
+    </>
   );
 }

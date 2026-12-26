@@ -84,8 +84,8 @@ the mouth is drawn over them for lip-sync. Neutral stays her design.
 approves designs and sets without asking. The design review has a checkbox that turns it on,
 after a popup that says where to turn it off again.
 
-While the Studio is drawing and you are on another tab, a card among the notifications shows
-the progress; its button goes to the Studio.
+While the Studio is drawing and you are on another tab, a card on top of the notification centre
+(the bell) shows the progress; its button goes to the Studio.
 
 In `set_review`, select images to discard them together, then draw replacements or approve
 what is left (at least 4). A finished companion can be reopened at any time. Her sprite and
@@ -138,8 +138,8 @@ Her sprite, and Studio pictures taken as her faces, are never deleted.
 ## Background generation
 
 Shop pictures, faces and lip-sync frames, and [companions made ahead](banners.md#random-banner)
-are made in the background, one at a time, and a card among the notifications shows what
-and how far it is. Its button pauses it after the item being made; the pause lasts across restarts. Nothing about
+are made in the background, one at a time, and a card on top of the notification centre (the
+bell, with a ring round it meanwhile) shows what and how far it is. Its button pauses it after the item being made; the pause lasts across restarts. Nothing about
 a run is remembered: each time it asks what is missing, so it continues with what wasn't
 made, also after a crash. What fails is tried again on the next start, or when you press
 continue. The code is in `src/lib/generation/`.

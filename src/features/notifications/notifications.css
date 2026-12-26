@@ -1,75 +1,142 @@
-/* At the top, because the buttons that matter most are at the bottom: send, and rate a card. */
-.toasts {
+/* The bell: floats over the app, top right until it is dragged elsewhere. */
+.bell {
   position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 70;
+  z-index: 71;
   display: grid;
-  /* One column exactly as wide as the stack: a long path in a card wraps, it never widens the card past the stack's edge. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  place-items: center;
   box-sizing: border-box;
-  width: 340px;
-  max-width: calc(100vw - 32px);
-  padding-bottom: 30px;
-  cursor: grab;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  cursor: pointer;
   touch-action: none;
+  transition: opacity 0.2s, transform 0.15s;
 }
 
-.toasts--moving {
+.bell:hover,
+.bell:focus-visible {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+/* Nothing new and nothing going on: there, but out of the way. */
+.bell--quiet {
+  opacity: 0.55;
+}
+
+.bell--moving {
   cursor: grabbing;
+  transform: scale(1.08);
 }
 
-/* Spread out: never taller than the window below it; the rest scrolls. */
-.toasts--open {
-  max-height: calc(100vh - var(--top, 16px) - 16px);
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* While the stack or a card is dragged: nothing under the pointer is selected or grabbed. */
-html.dragging-card, html.dragging-card * { user-select: none !important; cursor: grabbing !important; }
-
-/* Stacked: all in one place, the top one in front, the others peeking out below it. */
-.toasts:not(.toasts--open) .toast {
-  grid-area: 1 / 1;
-}
-
-.toast {
-  position: relative;
-  min-width: 0;
-  z-index: calc(20 - var(--depth, 0));
-  transition: transform 0.22s ease, opacity 0.22s ease;
-}
-
-.toast--behind {
-  transform: translateY(calc(var(--depth) * 10px)) scale(calc(1 - var(--depth) * 0.05));
-  transform-origin: 50% 100%;
-  opacity: calc(1 - var(--depth) * 0.22);
-}
-
-.toast--behind > * {
-  visibility: hidden;
-}
-
-.toast__more {
+.bell__badge {
   position: absolute;
-  right: -6px;
-  bottom: -8px;
-  padding: 1px 7px;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 5px;
   border-radius: 99px;
-  background: var(--accent);
+  background: var(--danger);
   color: #fff;
   font-size: 11px;
   font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  animation: bell-bump 0.3s ease-out;
 }
 
-.toast {
+/* Work going on: a ring round the bell, or a dot when nothing says how far. */
+.bell__ring {
+  position: absolute;
+  inset: -1px;
+  width: 44px;
+  height: 44px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.bell__ring circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 3;
+}
+
+.bell__ring .bell__ring-done {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s;
+}
+
+.bell__dot {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface-2);
+  border-radius: 50%;
+  background: var(--accent);
+  animation: bell-pulse 1.6s ease-in-out infinite;
+}
+
+/* While the bell or a card is dragged: nothing under the pointer is selected or grabbed. */
+html.dragging-card, html.dragging-card * { user-select: none !important; cursor: grabbing !important; }
+
+/* The banners, beside the bell; the newest nearest to it. */
+.banners {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  pointer-events: none;
+}
+
+.banners--above,
+.banners--above .banners__group {
+  flex-direction: column-reverse;
+}
+
+.banners__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.banners__group:empty {
+  display: none;
+}
+
+.banner {
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: var(--origin, right top);
+  animation: banner-in 0.22s ease-out;
+}
+
+/* Its time is up: it shrinks into the bell. */
+.banner--leaving {
+  animation: banner-out 0.22s ease-in forwards;
+}
+
+/* One notification: in a banner and in the centre. */
+.notice {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
@@ -77,23 +144,27 @@ html.dragging-card, html.dragging-card * { user-select: none !important; cursor:
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
   font-size: 13px;
   text-align: left;
-  animation: toast-in 0.2s ease-out;
 }
 
-.toast > svg {
+.notice__icon {
   flex-shrink: 0;
+  margin-top: 1px;
   color: var(--accent);
 }
 
-.toast--reward > svg {
+.notice--reward .notice__icon {
   color: var(--gold);
 }
 
-.toast--error > svg {
+.notice--error .notice__icon {
   color: var(--danger);
 }
 
-.toast__text {
+.notice--error {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+}
+
+.notice__text {
   /* The whole row beside the icon and the close button: never squeezed by the action. */
   flex: 1 1 calc(100% - 70px);
   min-width: 0;
@@ -101,21 +172,26 @@ html.dragging-card, html.dragging-card * { user-select: none !important; cursor:
   overflow-wrap: anywhere;
 }
 
-/* The action on a row of its own, under the text, where a long name fits. */
-.toast > .btn {
-  order: 10;
-  max-width: calc(100% - 28px);
-  margin-left: 28px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.notice__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.toast__text strong {
+.notice__head strong {
+  flex: 1;
+  min-width: 0;
   font-weight: 500;
 }
 
-.toast__text p {
+.notice__head time {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.notice__text p {
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
@@ -124,35 +200,211 @@ html.dragging-card, html.dragging-card * { user-select: none !important; cursor:
   -webkit-line-clamp: 3;
 }
 
-/* Spread out, there is room to read more of it; all of it is in its tooltip. */
-.toasts--open .toast__text p {
-  -webkit-line-clamp: 12;
+.nitem .notice__text p {
+  -webkit-line-clamp: 6;
 }
 
-.toast__close {
+/* The action on a row of its own, under the text, where a long name fits. */
+.notice__action {
+  order: 10;
+  max-width: calc(100% - 28px);
+  margin-left: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice__close {
   display: flex;
   padding: 2px;
   border: none;
+  border-radius: 4px;
   background: none;
   color: var(--muted);
   cursor: pointer;
 }
 
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-  }
+.notice__close:hover {
+  color: var(--text);
 }
 
 /* Work going on: how far it is, as a bar and in numbers. */
-.toast__bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.toast__bar small { flex: none; min-width: 4ch; color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
-.toast__progress { display: block; flex: 1; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-.toast__progress b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #ffb3d9); transition: width 0.6s; }
+.notice__bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.notice__bar small { flex: none; min-width: 4ch; color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.notice__progress { display: block; flex: 1; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.notice__progress b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #ffb3d9); transition: width 0.6s; }
+
+/* The notification centre: like a phone's, pulled out of the bell. */
+.ncentre {
+  position: fixed;
+  z-index: 72;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 380px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  outline: none;
+  overflow: hidden;
+  animation: centre-in 0.2s ease-out;
+}
+
+.ncentre--right.ncentre--below { transform-origin: right top; }
+.ncentre--left.ncentre--below { transform-origin: left top; }
+.ncentre--right.ncentre--above { transform-origin: right bottom; }
+.ncentre--left.ncentre--above { transform-origin: left bottom; }
+
+.ncentre__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ncentre__head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ncentre__list {
+  /* Bounded by the panel's max-height: the list scrolls, the header stays. */
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ncentre__list h3 {
+  margin: 4px 4px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ncentre__list ul {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.ncentre__empty {
+  margin: 28px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.ncentre__hint {
+  flex: none;
+  margin: 0;
+  padding: 6px 16px 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.nitem {
+  box-shadow: none;
+  /* Scrolling up and down stays the list's; sideways is a swipe. */
+  touch-action: pan-y;
+  user-select: none;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+.nitem--swiping {
+  cursor: grabbing;
+  transition: none;
+}
+
+/* Unread when the centre was opened. */
+.nitem--fresh::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+}
+
+.banners--above .banner {
+  animation-name: banner-in-up;
+}
+
+.banners--above .banner--leaving {
+  animation-name: banner-out;
+}
+
+@keyframes banner-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+
+@keyframes banner-out {
+  to {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+}
+
+@keyframes centre-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes bell-bump {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes bell-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Settings > Appearance > Reduce motion, or the system's: nothing slides, shrinks or pulses. */
+html.reduce-motion .bell,
+html.reduce-motion .bell *,
+html.reduce-motion .banner,
+html.reduce-motion .ncentre,
+html.reduce-motion .nitem,
+html.reduce-motion .notice__progress b {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell,
+  .bell *,
+  .banner,
+  .ncentre,
+  .nitem,
+  .notice__progress b {
+    animation: none !important;
+    transition: none !important;
+  }
+}

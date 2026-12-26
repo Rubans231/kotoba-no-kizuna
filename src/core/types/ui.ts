@@ -43,7 +43,7 @@ export interface UiSettings {
   summonSound: boolean;
   /** 3D scenes for the summons and the farewell; `off` keeps the 2D ones. */
   effects3d: Effects3d;
-  /** Where the player dragged the notifications to; null: top right. */
+  /** Where the player dragged the notifications' bell to; null: top right. */
   toastPos: { x: number; y: number } | null;
   /** The background work (generation, the Studio) among the notifications, or not. */
   floatingCards: 'shown' | 'hidden';
