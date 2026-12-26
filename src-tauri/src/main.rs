@@ -715,6 +715,13 @@ async fn find_face(app: tauri::AppHandle, sprite_path: String) -> Result<Option<
     ai::expressions::find_face(std::path::Path::new(&sprite_path), &work).await
 }
 
+/// How many faces are in a picture (a generated chibi, say), by ComfyUI's face detector.
+#[tauri::command]
+async fn count_faces(app: tauri::AppHandle, path: String) -> Result<usize, String> {
+    let work = data_dir(&app)?.join("generated_images").join("work");
+    ai::expressions::count_faces(std::path::Path::new(&path), &work).await
+}
+
 /// The sprite with its face (another expression) or mouth (open, for
 /// lip-sync) redrawn. Every other pixel, and the transparency, stay.
 #[tauri::command]
@@ -1251,6 +1258,7 @@ fn main() {
             remove_profile_picture,
             free_comfyui_memory,
             find_face,
+            count_faces,
             draw_expression_frame,
             configure_engines,
             engine_status,

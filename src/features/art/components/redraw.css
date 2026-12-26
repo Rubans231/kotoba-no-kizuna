@@ -1,0 +1,21 @@
+/* Redrawing pictures the background generation made (RedrawPanel). */
+.redraw { position: relative; display: inline-flex; }
+.redraw__toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; background: rgba(20, 18, 28, 0.82); color: #fff; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.redraw__toggle:hover, .redraw__toggle[aria-expanded='true'] { border-color: var(--gold); }
+.redraw__panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 320px; max-width: calc(100vw - 32px); max-height: min(70vh, 560px); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: rgba(20, 18, 28, 0.96); color: #fff; font-size: 12px; text-align: left; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.redraw__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.redraw__close { display: inline-flex; padding: 2px; border: 0; background: none; color: inherit; cursor: pointer; }
+.redraw__hint { margin: 4px 0 8px; opacity: 0.75; }
+.redraw__items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.redraw__item { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; text-align: center; }
+.redraw__item > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.redraw__thumb { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; border-radius: var(--radius-small); background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.redraw__thumb > img { width: 100%; height: 100%; object-fit: contain; }
+.redraw__thumb small { padding: 4px; opacity: 0.6; }
+.redraw__panel button:not(.redraw__close) { padding: 3px 10px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: var(--radius-small); background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 12px; cursor: pointer; }
+.redraw__panel button:not(.redraw__close):hover:not(:disabled) { border-color: var(--gold); }
+.redraw__panel button:disabled { opacity: 0.45; cursor: default; }
+.redraw__foot { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.redraw__foot small { opacity: 0.75; }
+/* A frame, zoomed on the face: the mouth is what changes. */
+.redraw__face { position: absolute; max-width: none; }

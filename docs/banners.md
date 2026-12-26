@@ -22,6 +22,16 @@ steps, jump, cheer, dizzy) in the background, group "Chibi pawn", this month's a
 month's. Code hops the pawn between tiles, alternating the walk poses. Until they are drawn
 her face is the pawn. The ★5 tiles are her. Her picture is also in the landmark in the middle.
 
+Each pose is one figure on a portrait canvas (768x1024, `chibiPrompt` and `CHIBI_NEGATIVE` in
+`src/lib/chibi.ts`): "1girl, solo, one head", her look without the framing, poses or props of
+her portrait, and a negative against two heads, duplicates and second figures. They used to
+come out with two heads now and then: the prompt said "2 heads tall", which the text encoder
+reads as two heads, on a square canvas with room for a second one. After drawing, ComfyUI's
+face detector counts the faces (`count_faces`); a chibi with more than one is drawn again, at
+most twice, and the last try is kept. **Redraw chibi**, at the top right of the board, shows
+her poses: Redraw forgets one (or all) and its file, and the background generation draws it
+again next.
+
 | Prize | Ordinary board | Generous board |
 |---|---|---|
 | ★5 / ★4 / ★3 built-in companion | 1 / 2 / 5 tiles | 3 / 4 / 5 tiles |

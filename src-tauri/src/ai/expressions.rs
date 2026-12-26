@@ -104,8 +104,8 @@ pub fn store_sprite(bytes: &[u8], dir: &Path) -> Result<PathBuf, String> {
     write(&image::DynamicImage::ImageRgba8(image.to_rgba8()), dir, "sprite_")
 }
 
-/// Where the face is in a sprite, or None if ComfyUI's detector finds none.
-pub async fn find_face(sprite: &Path, work_dir: &Path) -> Result<Option<FaceBox>, String> {
+/// ComfyUI's face detector over a picture: white boxes on black, cropped to the picture (not its padding).
+async fn face_mask(sprite: &Path, work_dir: &Path) -> Result<GrayImage, String> {
     let original = load(sprite)?;
     let flat = write(&image::DynamicImage::ImageRgb8(flatten(&original)), work_dir, "flat_")?;
     let found = comfyui::generate_image("face_mask", "", "", &[], Some(&flat.to_string_lossy()), None, None, None, None, None, &work_dir.to_string_lossy(), Urgency::Background).await;
@@ -113,8 +113,35 @@ pub async fn find_face(sprite: &Path, work_dir: &Path) -> Result<Option<FaceBox>
     let mask_path = PathBuf::from(found?);
     let mask = image::open(&mask_path).map_err(|e| format!("Couldn't read the face mask: {e}"))?.to_luma8();
     let _ = std::fs::remove_file(&mask_path);
-    // Only faces inside the sprite itself, not in the padding.
-    Ok(bounds(&mask).filter(|face| face.x < original.width() && face.y < original.height()))
+    Ok(image::imageops::crop_imm(&mask, 0, 0, original.width().min(mask.width()), original.height().min(mask.height())).to_image())
+}
+
+/// Where the face is in a sprite, or None if ComfyUI's detector finds none.
+pub async fn find_face(sprite: &Path, work_dir: &Path) -> Result<Option<FaceBox>, String> {
+    Ok(bounds(&face_mask(sprite, work_dir).await?))
+}
+
+/// How many faces ComfyUI's detector finds in a picture: a chibi with two heads has two.
+pub async fn count_faces(picture: &Path, work_dir: &Path) -> Result<usize, String> {
+    Ok(faces_in(&face_mask(picture, work_dir).await?))
+}
+
+/// How many face boxes a face mask holds. Each face is a filled rectangle; boxes
+/// that overlap make one region that no longer fills its own bounds, and count as two.
+pub fn faces_in(mask: &GrayImage) -> usize {
+    let (w, h) = (mask.width() as usize, mask.height() as usize);
+    let white: Vec<bool> = mask.pixels().map(|p| p[0] > 127).collect();
+    crate::ai::cutout::components(&white, w, h)
+        .iter()
+        // Specks are not faces (the detector drops boxes under 16 px).
+        .filter(|region| region.len() >= 64)
+        .map(|region| {
+            let (x0, x1) = region.iter().map(|i| i % w).fold((usize::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)));
+            let (y0, y1) = region.iter().map(|i| i / w).fold((usize::MAX, 0), |(lo, hi), y| (lo.min(y), hi.max(y)));
+            let area = (x1 - x0 + 1) * (y1 - y0 + 1);
+            if region.len() * 100 >= area * 97 { 1 } else { 2 }
+        })
+        .sum()
 }
 
 pub struct Frame<'a> {
@@ -190,6 +217,23 @@ mod tests {
         assert_eq!(frame.dimensions(), (30, 20));
         assert_eq!(frame.get_pixel(5, 5).0, [0, 0, 255, 255]);
         assert_eq!(frame.get_pixel(0, 0)[3], 0);
+    }
+
+    fn boxes(side: u32, rects: &[(u32, u32, u32, u32)]) -> GrayImage {
+        GrayImage::from_fn(side, side, |x, y| {
+            if rects.iter().any(|&(x0, y0, w, h)| (x0..x0 + w).contains(&x) && (y0..y0 + h).contains(&y)) { Luma([255]) } else { Luma([0]) }
+        })
+    }
+
+    #[test]
+    fn faces_are_counted_by_their_boxes() {
+        assert_eq!(faces_in(&GrayImage::new(64, 64)), 0);
+        assert_eq!(faces_in(&boxes(200, &[(40, 30, 60, 70)])), 1);
+        // Two heads side by side, apart or overlapping.
+        assert_eq!(faces_in(&boxes(200, &[(10, 30, 60, 70), (120, 35, 60, 65)])), 2);
+        assert_eq!(faces_in(&boxes(200, &[(10, 30, 60, 70), (60, 50, 60, 70)])), 2);
+        // A speck is not a face.
+        assert_eq!(faces_in(&boxes(200, &[(40, 30, 60, 70), (150, 150, 4, 4)])), 1);
     }
 
     #[test]

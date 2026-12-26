@@ -134,3 +134,6 @@
 .board3d--generous { background: radial-gradient(ellipse at 50% 42%, rgba(255, 190, 80, 0.16), transparent 65%); }
 .board3d .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .board3d__tip { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 6; padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.78); border: 1px solid rgba(255, 209, 102, 0.55); font-size: 13px; pointer-events: none; white-space: nowrap; }
+
+/* The Redraw chibi button, over the board (ChibiRedraw). */
+.gacha__stage > .redraw--board { position: absolute; top: 6px; right: 6px; z-index: 8; }

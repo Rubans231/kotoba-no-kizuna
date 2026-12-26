@@ -21,6 +21,7 @@ import { onSitDown, wantsSitDown } from '../../../lib/barStage';
 import { SplashArt } from '../../art/components/SplashArt';
 import { BoardView } from '../../summon/BoardView';
 import { ChibiPawn } from './ChibiPawn';
+import { ChibiRedraw } from './ChibiRedraw';
 import { Board3D } from './Board3D';
 import type { BoardFx } from './Board3D';
 import { use3d } from '../../scene3d/use3d';
@@ -206,6 +207,7 @@ function StandardPanel({ play, setResult, setError }: { play: (p: Omit<Playing, 
           }
         />
         )}
+        <ChibiRedraw characterId={featured.characterId} name={featured.displayName} disabled={busy} />
         {note && <div key={note.id} className={note.kind === 'modified' ? 'gacha__modified' : 'gacha__landing'} aria-live="polite">{note.text}</div>}
         <div className="gacha__rolls">
           <button className="gacha__rollbtn" disabled={busy} onClick={() => void rollMany(1)}>
