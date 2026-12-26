@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEADMASTER_SPRITE, drawnFrames, frameKey, keysToRedraw, withoutFaceTags } from './expressionFrames';
+import { HEADMASTER_SPRITE, drawnFrames, frameKey, framesOf, keysToRedraw, withoutFaceTags } from './expressionFrames';
 
 describe('withoutFaceTags', () => {
   it('keeps who she is and drops what her face does', () => {
@@ -36,5 +36,17 @@ describe('redrawing frames', () => {
     expect(HEADMASTER_SPRITE.negative).toMatch(/lipstick/);
     expect(HEADMASTER_SPRITE.mouthDenoise?.open).toBeLessThan(0.7);
     expect(HEADMASTER_SPRITE.mouthDenoise?.half).toBeLessThan(0.6);
+  });
+});
+
+describe('framesOf', () => {
+  it('finds her frames, and keeps the same object while only other assets change', () => {
+    const assets = { 'frames:mio:neutral:closed': '/a.png', 'frames:mio:happy:open': '/b.png', 'frames:mio:base': '{}', 'frames:kai:neutral:closed': '/c.png', 'story:x': '{}' };
+    const first = framesOf(assets, 'mio');
+    expect(first).toEqual({ 'frames:mio:neutral:closed': '/a.png', 'frames:mio:happy:open': '/b.png' });
+    expect(framesOf({ ...assets, 'story:x': '{"changed":1}' }, 'mio')).toBe(first);
+    const redrawn = framesOf({ ...assets, 'frames:mio:happy:open': '/b2.png' }, 'mio');
+    expect(redrawn).not.toBe(first);
+    expect(redrawn['frames:mio:happy:open']).toBe('/b2.png');
   });
 });

@@ -36,6 +36,26 @@ export type Pose = 'default' | (string & {});
 
 export const frameKey = (characterId: string, expression: Expression, mouth: Mouth, pose: Pose = 'default') =>
   pose === 'default' ? `frames:${characterId}:${expression}:${mouth}` : `frames:${characterId}:${pose}:${expression}:${mouth}`;
+
+/** Her frames the last time they were looked for: the assets they came from, and what was found. */
+const framesCache = new Map<string, { assets: Record<string, string>; signature: string; frames: Record<string, string> }>();
+
+/**
+ * Her drawn frames (frameKey to path) out of all the generated assets, for a
+ * store selector: the same object for as long as her frames stay the same,
+ * however often other assets change (a story being made saves itself at every
+ * step), so that a sprite re-renders only when one of her own frames does.
+ */
+export function framesOf(assets: Record<string, string>, characterId: string): Record<string, string> {
+  const cached = framesCache.get(characterId);
+  if (cached?.assets === assets) return cached.frames;
+  const prefix = `frames:${characterId}:`;
+  const entries = Object.entries(assets).filter(([key]) => key.startsWith(prefix) && /:(open|half|closed)$/.test(key));
+  const signature = entries.map(([key, value]) => `${key}=${value}`).join('\n');
+  const frames = cached?.signature === signature ? cached.frames : Object.fromEntries(entries);
+  framesCache.set(characterId, { assets, signature, frames });
+  return frames;
+}
 const baseKey = (characterId: string) => `frames:${characterId}:base`;
 const faceKey = (characterId: string, expression?: Expression) =>
   expression ? `frames:${characterId}:face:${expression}` : `frames:${characterId}:face`;
@@ -238,7 +258,7 @@ export function drawnFrames(characterId: string, assets: Record<string, string>,
 }
 
 /** Her frames that were drawn, now. */
-export function framesOf(characterId: string): DrawnFrame[] {
+export function drawnFramesOf(characterId: string): DrawnFrame[] {
   const posed = (expression: Expression) => (characterId === HEADMASTER_VOICE ? null : posedImage(characterId, expression));
   return drawnFrames(characterId, useBoundStore.getState().generatedAssets, posed);
 }
@@ -249,7 +269,7 @@ export function keysToRedraw(characterId: string, expression: Expression, mouth:
 }
 
 async function forget(characterId: string, keys: string[]): Promise<void> {
-  const drawn = new Map(framesOf(characterId).map((f) => [f.key, f.path]));
+  const drawn = new Map(drawnFramesOf(characterId).map((f) => [f.key, f.path]));
   const { dropGeneratedAssets } = useBoundStore.getState();
   for (const key of keys) {
     dropGeneratedAssets(key);

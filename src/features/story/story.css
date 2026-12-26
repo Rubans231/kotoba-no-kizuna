@@ -18,7 +18,17 @@
 .story__actor--center { left: 32vw; }
 .story__actor--right { right: 4vw; }
 .story__actor--active { filter: none; transform: scale(1.02); z-index: 3; }
-.story__sprite { max-height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5)); }
+/*
+ * No drop-shadow on the sprite: she breathes and sways on the compositor, and a
+ * blurred shadow of a moving picture is blurred again every frame (in software
+ * in WebKitGTK: the story ran at 12 to 30 fps). A still shadow at her feet instead.
+ */
+.story__sprite { max-height: 100%; max-width: 100%; object-fit: contain; }
+/* Beside her, not in her: anything painted inside the dimmed actor is filtered again with every frame of her breathing. */
+.story__ground { position: absolute; bottom: 4.5vh; width: 24vw; height: 7vh; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.25) 60%, transparent); pointer-events: none; z-index: 1; animation: story-enter 0.6s ease; }
+.story__ground--left { left: 10vw; }
+.story__ground--center { left: 38vw; }
+.story__ground--right { right: 10vw; }
 .story__nobody { display: grid; place-items: center; width: 40%; aspect-ratio: 1 / 2.4; border-radius: 40% 40% 12px 12px; background: rgba(255, 255, 255, 0.12); font-size: 48px; }
 @keyframes story-enter { from { opacity: 0; transform: translateY(4%) scale(0.97); } }
 
@@ -61,7 +71,7 @@
 .story--moment { animation-delay: 1s; }
 
 /* While a story plays, the app fades away behind it. */
-.shell--story > :not(.story) { opacity: 0; transition: opacity 1s ease; pointer-events: none; }
+.shell--story > :not(.story) { opacity: 0; visibility: hidden; transition: opacity 1s ease, visibility 0s linear 1s; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .story *, .story { animation: none !important; transition: none !important; } }
 
 /* The Stories page. */

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { artSrc } from '../../../lib/artUrl';
-import { EXPRESSION_FRAMES, faceBoxOf, frameLabel, framesOf, redrawAllFrames, redrawFrame } from '../../../lib/generation/expressionFrames';
+import { EXPRESSION_FRAMES, faceBoxOf, frameLabel, drawnFramesOf, redrawAllFrames, redrawFrame } from '../../../lib/generation/expressionFrames';
 import type { DrawnFrame, Mouth } from '../../../lib/generation/expressionFrames';
 import { RedrawPanel } from './RedrawPanel';
 
@@ -41,7 +41,7 @@ export function FramesRedraw({ characterId, name, queueName, className, toggleCl
   // Frames come and go as they are drawn.
   useBoundStore((s) => s.generatedAssets);
   const generation = useBoundStore((s) => s.generation);
-  const frames = framesOf(characterId);
+  const frames = drawnFramesOf(characterId);
   const busy = (f: DrawnFrame) => generation.running && generation.group === EXPRESSION_FRAMES && generation.current === frameLabel(queueName, f.expression, f.mouth);
   const items = frames.map((f) => {
     const src = artSrc(f.path);

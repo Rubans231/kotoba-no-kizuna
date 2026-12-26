@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { BookmarkPlus, FastForward, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { changeSettings } from '../../lib/settings';
 import { invoke } from '@tauri-apps/api/core';
@@ -26,20 +27,55 @@ const STORY_GEMS = 20;
 const QUIZ_GEMS = 5;
 const VOICE_ID = 'story';
 
-function Actor({ characterId, slot, mood, speaking, active }: { characterId: string; slot: Slot; mood: Expression; speaking: boolean; active: boolean }) {
+/** Memoized: the player re-renders for every line and answer; she only when her own part changes. */
+const Actor = memo(function Actor({ characterId, slot, mood, speaking, active }: { characterId: string; slot: Slot; mood: Expression; speaking: boolean; active: boolean }) {
   const art = useCompanionArt(characterId);
   const generated = useBoundStore((s) => s.proceduralCharacters);
   const name = resolvePersona(characterId, generated)?.displayName ?? '';
   const picture = art.sprite ?? art.splash;
   return (
-    <div className={`story__actor story__actor--${slot} ${active ? 'story__actor--active' : ''}`}>
-      {picture ? (
-        <CharacterSprite characterId={characterId} fallback={picture} expression={mood} speaking={speaking} justReplied={active && !speaking} className="story__sprite" alt={name} />
-      ) : (
-        <div className="story__nobody">{name.slice(0, 1)}</div>
-      )}
-    </div>
+    <>
+      <div className={`story__ground story__ground--${slot}`} />
+      <div className={`story__actor story__actor--${slot} ${active ? 'story__actor--active' : ''}`}>
+        {picture ? (
+          <CharacterSprite characterId={characterId} fallback={picture} expression={mood} speaking={speaking} justReplied={active && !speaking} className="story__sprite" alt={name} />
+        ) : (
+          <div className="story__nobody">{name.slice(0, 1)}</div>
+        )}
+      </div>
+    </>
   );
+});
+
+/** Characters typed per tick, and the tick. */
+const TYPE_STEP = 2;
+const TYPE_MS = 22;
+
+/**
+ * A line typed out. Its own component, so that typing re-renders only the
+ * text, not the whole scene (the cast, their sprites, the controls); the
+ * timer stops when the line is out. `done` tells the player whether a click
+ * finishes the line or goes on. Remount it (key) for each line.
+ */
+function TypedLine({ text, whole, done }: { text: string; whole: boolean; done: RefObject<boolean> }) {
+  const [typed, setTyped] = useState(0);
+  useEffect(() => {
+    if (whole) return;
+    const timer = window.setInterval(
+      () =>
+        setTyped((n) => {
+          if (n + TYPE_STEP >= text.length) window.clearInterval(timer);
+          return Math.min(text.length, n + TYPE_STEP);
+        }),
+      TYPE_MS,
+    );
+    return () => window.clearInterval(timer);
+  }, [text, whole]);
+  const shown = whole ? text.length : typed;
+  useEffect(() => {
+    done.current = shown >= text.length;
+  }, [done, shown, text]);
+  return <p>{text.slice(0, shown)}</p>;
 }
 
 /**
@@ -62,7 +98,9 @@ export function StoryPlayer() {
   }, [key]);
   const speakingNow = useBoundStore((s) => s.speaking?.id === VOICE_ID && s.speaking.state === 'playing');
   const [at, setAt] = useState({ scene: 0, beat: 0 });
-  const [typed, setTyped] = useState(0);
+  /** The line shown whole at once (a click while it was being typed). */
+  const [whole, setWhole] = useState(false);
+  const typedOut = useRef(false);
   const [auto, setAuto] = useState(true);
   const [ended, setEnded] = useState(false);
   const [answer, setAnswer] = useState<number | null>(null);
@@ -101,7 +139,8 @@ export function StoryPlayer() {
     if (!story || !scene) return;
     stopSpeaking();
     setAnswer(null);
-    setTyped(0);
+    setWhole(false);
+    typedOut.current = false;
     if (at.beat + 1 < scene.beats.length) setAt({ scene: at.scene, beat: at.beat + 1 });
     else if (at.scene + 1 < story.scenes.length) {
       setShown(null);
@@ -135,7 +174,6 @@ export function StoryPlayer() {
     // Quietly: a story is people talking, not a game, so no sound between lines.
     if (beat.show) setShown(beat.show);
     let live = true;
-    const timer = window.setInterval(() => setTyped((n) => (n >= beat.say.length ? n : n + 2)), 22);
     const { settings, setSpeaking } = useBoundStore.getState();
     const ends: Promise<void> = beat.audio
       ? (setSpeaking({ id: VOICE_ID, state: 'playing' }), invoke<void>('play_voice_file', { path: beat.audio, volume: settings.voice.volume, speed: settings.voice.speed ?? 1 }).catch(() => {}).finally(() => live && setSpeaking(null)))
@@ -145,7 +183,6 @@ export function StoryPlayer() {
     });
     return () => {
       live = false;
-      window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, ended]);
@@ -157,7 +194,7 @@ export function StoryPlayer() {
   const advance = () => {
     if (ended) return;
     if (beat?.kind === 'quiz' && answer === null) return;
-    if (beat?.kind === 'line' && typed < beat.say.length) return setTyped(beat.say.length);
+    if (beat?.kind === 'line' && !typedOut.current) return setWhole(true);
     next();
   };
   useEffect(() => {
@@ -220,7 +257,7 @@ export function StoryPlayer() {
       {!ended && beat?.kind === 'line' && (
         <div className={`story__box ${speaker === NARRATOR ? 'story__box--narrator' : ''}`}>
           {speakerName && <div className="story__name">{speakerName}</div>}
-          <p>{beat.say.slice(0, typed)}</p>
+          <TypedLine key={`${at.scene}-${at.beat}`} text={beat.say} whole={whole} done={typedOut} />
         </div>
       )}
       {!ended && beat?.kind === 'quiz' && (

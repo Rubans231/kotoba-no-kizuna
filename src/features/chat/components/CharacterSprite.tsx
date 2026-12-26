@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Expression } from '../../../core/types/expression';
 import { artSrc } from '../../../lib/artUrl';
-import { frameKey } from '../../../lib/generation/expressionFrames';
+import { frameKey, framesOf } from '../../../lib/generation/expressionFrames';
 import type { Pose } from '../../../lib/generation/expressionFrames';
 import { BODY_POSE, FLAP, LipTracker, amplitude, mouthFallbacks, nextGlanceMs } from '../../../lib/characterMotion';
 import type { MouthShape } from '../../../lib/characterMotion';
@@ -153,7 +153,8 @@ function useGlance(on: boolean): boolean {
  * Settings > Appearance > Character motion.
  */
 export function CharacterSprite({ characterId, fallback, expression, speaking, justReplied, pose = 'default', className, alt }: CharacterSpriteProps) {
-  const assets = useBoundStore((s) => s.generatedAssets);
+  // Only her own frames: other assets change all the time while things are made in the background.
+  const frames = useBoundStore((s) => framesOf(s.generatedAssets, characterId));
   const motion = useBoundStore((s) => s.settings.ui.characterMotion);
   const reduce = useBoundStore((s) => s.settings.ui.reduceMotion);
   const voiceShape = useVoiceMouth(speaking);
@@ -166,19 +167,15 @@ export function CharacterSprite({ characterId, fallback, expression, speaking, j
   const body = useRef<HTMLImageElement>(null);
   useTalkMotion(body, animated && speaking, amplitude(motion));
 
-  const frame = (face: Expression, mouth: MouthShape) => assets[frameKey(characterId, face, mouth, pose)];
+  const frame = (face: Expression, mouth: MouthShape) => frames[frameKey(characterId, face, mouth, pose)];
   // Never another face's mouth: the face would jump.
   const face: Expression = frame(expression, 'closed') ? expression : 'neutral';
   const path = mouthFallbacks(shape).map((mouth) => frame(face, mouth)).find(Boolean);
 
   // Every frame of hers in the cache, so that switching is instant.
-  const all = useMemo(
-    () => Object.entries(assets).filter(([key]) => key.startsWith(`frames:${characterId}:`) && /:(open|half|closed)$/.test(key)).map(([, value]) => value),
-    [assets, characterId],
-  );
   useEffect(() => {
-    for (const each of all) new Image().src = artSrc(each) ?? '';
-  }, [all]);
+    for (const each of Object.values(frames)) new Image().src = artSrc(each) ?? '';
+  }, [frames]);
 
   const src = path ? artSrc(path) : fallback;
   if (!src) return null;
