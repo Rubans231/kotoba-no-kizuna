@@ -200,6 +200,14 @@ async fn prepare_speech(line: ai::voice::Line) -> Result<(), String> {
     ai::voice::speak(&line).await.map(drop)
 }
 
+/// A line as WAV bytes, for the page to play itself: the voices of the city's
+/// people, placed where they stand (src/features/world/city/sound.ts). The
+/// same line is made once (ai::voice keeps the last ones).
+#[tauri::command]
+async fn speech_audio(line: ai::voice::Line) -> Result<tauri::ipc::Response, String> {
+    ai::voice::speak(&line).await.map(tauri::ipc::Response::new)
+}
+
 /// Returns when the line has been spoken, or `stop_speech` was called.
 /// While it plays, `voice-level` events say how loud it is, for the lips.
 #[tauri::command]
@@ -1202,6 +1210,7 @@ fn main() {
             explain_text,
             set_network_policy,
             prepare_speech,
+            speech_audio,
             play_speech,
             stop_speech,
             play_murmur,
