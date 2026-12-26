@@ -62,7 +62,10 @@ shows, **1** to **4** the other things; what you hold shows there too.
 three people in another district, read three shop signs, or answer three questions from your
 deck. The active quest and what to do next are at the top left; a column of light, and a
 diamond on the map, show where to go. Done, it pays XP and shards and brings you closer to
-her. One quest at a time; they are kept per subject (`settings.world.quests`).
+her. One quest at a time; they are kept per subject (`settings.world.quests`). What she says of
+her quest (its title, how she asks, her thanks) is in the language being learned, with its
+reading and meaning (`src/lib/world/questLines.ts`; Japanese, Chinese, Korean, Spanish, French,
+German, English otherwise).
 The rules are `src/lib/world/quests.ts`, what the city says `src/lib/world/city/encounters.ts`
 (both tested), the game's side `src/features/world/city/Play.tsx`.
 

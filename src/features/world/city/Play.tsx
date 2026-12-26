@@ -13,6 +13,8 @@ import { drinks, signPhrase } from '../../../lib/world/city/encounters';
 import type { Phrase } from '../../../lib/world/city/encounters';
 import { NO_QUESTS, advance, objective, questsFor, quizQuestion } from '../../../lib/world/quests';
 import type { Quest, QuestEvent, QuestLog } from '../../../lib/world/quests';
+import { questLine } from '../../../lib/world/questLines';
+import type { Said } from '../../../lib/immersion';
 import type { WorldPerson } from '../worldScene';
 import type { PlayerState, Town } from '../../../lib/world/city/people/town';
 import { KINDS, thingName } from '../../../lib/world/city/people/things';
@@ -47,7 +49,9 @@ type Dialog =
   | { kind: 'quiz'; to: string; name: string; question: { front: string; choices: string[]; answer: number }; picked: number | null }
   | { kind: 'note'; title: string; text: string }
   /** Someone's words in the language, then a note. */
-  | { kind: 'said'; title: string; phrase: Phrase; text: string };
+  | { kind: 'said'; title: string; phrase: Phrase; text: string }
+  /** Something a companion says, in the language, with its reading and meaning. */
+  | { kind: 'says'; title: string; said: Said };
 
 interface PlayOptions {
   subject: Subject;
@@ -68,7 +72,10 @@ interface PlayOptions {
 export function useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel }: PlayOptions) {
   const world = useBoundStore((s) => s.settings.world);
   const log: QuestLog = world.quests?.[subject.id] ?? NO_QUESTS;
-  const quests = useMemo(() => questsFor(subject.id, plan.districts, people.map((p, i) => ({ id: p.id, name: p.name, district: i + 1 }))), [subject.id, plan.districts, people]);
+  const quests = useMemo(
+    () => questsFor(subject.id, plan.districts, people.map((p, i) => ({ id: p.id, name: p.name, district: i + 1 })), subject.language),
+    [subject.id, subject.language, plan.districts, people],
+  );
   const active = quests.find((q) => q.id === log.active?.id) ?? null;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [boostUntil, setBoostUntil] = useState(0);
@@ -100,7 +107,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
       const { profile, companions } = useBoundStore.getState();
       if (profile) void saveProfile(profile);
       if (companions[quest.giver]) void upsertCompanion(companions[quest.giver]);
-      notify({ id: 'quest', kind: 'reward', title: `Quest done: ${quest.title}`, text: `+${quest.reward.xp} XP · +${quest.reward.shards} shards · ${quest.giverName} is closer to you.` });
+      notify({ id: 'quest', kind: 'reward', title: `Quest done: ${quest.title.meaning ?? quest.title.say}`, text: `+${quest.reward.xp} XP · +${quest.reward.shards} shards · ${quest.giverName} is closer to you.` });
     },
     [quests, subject.id, saveLog],
   );
@@ -221,7 +228,10 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
     active && log.active ? (
       <div className="world-hud city-quest" aria-live="polite">
         <span className="city-quest__title">
-          <Flag size={12} /> {active.title}
+          <Flag size={12} />{' '}
+          <span lang={subject.language || undefined} title={active.title.meaning}>
+            {active.title.say}
+          </span>
         </span>
         <span>{objective(active, log.active, plan.districts).text}</span>
       </div>
@@ -255,13 +265,13 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
         {actions && <div className="city-dialog__actions">{actions}</div>}
       </div>
     );
-    const said = (phrase: Phrase) => (
+    const said = (phrase: Phrase | Said) => (
       <>
         <p className="city-dialog__say" lang={subject.language || undefined}>
           {phrase.say}
         </p>
         {phrase.reading && phrase.reading !== phrase.say && <p className="city-dialog__reading">{phrase.reading}</p>}
-        <p className="muted">{phrase.meaning}</p>
+        {phrase.meaning && phrase.meaning !== phrase.say && <p className="muted">{phrase.meaning}</p>}
       </>
     );
     switch (dialog.kind) {
@@ -351,7 +361,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
                 holding.heldBy = null;
                 player.holding = null;
                 happened({ kind: 'gave', to: dialog.id });
-                setDialog({ kind: 'note', title: dialog.name, text: 'Thank you! Just what I needed.' });
+                setDialog({ kind: 'says', title: dialog.name, said: questLine(subject.language, 'thanks') });
               }}
             >
               <CupSoda size={13} /> Give her the drink
@@ -359,7 +369,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           );
         } else if (forHer?.kind === 'return') {
           options.unshift(
-            <button key="back" className="btn btn--small btn--primary" onClick={() => { happened({ kind: 'talked', to: dialog.id }); setDialog({ kind: 'note', title: dialog.name, text: 'You did it! See, you understood more than you thought.' }); }}>
+            <button key="back" className="btn btn--small btn--primary" onClick={() => { happened({ kind: 'talked', to: dialog.id }); setDialog({ kind: 'says', title: dialog.name, said: questLine(subject.language, 'didIt') }); }}>
               <Check size={13} /> Tell her how it went
             </button>,
           );
@@ -376,7 +386,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
             </button>,
           );
         }
-        const busy = log.active && active && active.giver !== dialog.id ? <p className="muted">You are on “{active.title}” for {active.giverName}.</p> : null;
+        const busy = log.active && active && active.giver !== dialog.id ? <p className="muted">You are on “{active.title.meaning ?? active.title.say}” for {active.giverName}.</p> : null;
         const thanks = mine && log.done.includes(mine.id) ? <p className="muted">She smiles: you helped her already.</p> : null;
         panel = frame(dialog.name, busy ?? thanks, options);
         break;
@@ -384,10 +394,13 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
       case 'offer':
         panel = frame(
           <>
-            <Flag size={14} /> {dialog.quest.title}
+            <Flag size={14} />{' '}
+            <span lang={subject.language || undefined} title={dialog.quest.title.meaning}>
+              {dialog.quest.title.say}
+            </span>
           </>,
           <>
-            <p>“{dialog.quest.intro}”</p>
+            {said(dialog.quest.intro)}
             <p className="muted">
               Reward: {dialog.quest.reward.xp} XP · {dialog.quest.reward.shards} shards · a closer bond
             </p>
@@ -453,6 +466,9 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           </>,
           <button className="btn btn--small" onClick={close}>OK</button>,
         );
+        break;
+      case 'says':
+        panel = frame(dialog.title, said(dialog.said), <button className="btn btn--small" onClick={close}>OK</button>);
         break;
     }
   }

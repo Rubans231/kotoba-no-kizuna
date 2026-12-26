@@ -4,10 +4,16 @@
  * a drink (bought from a machine labelled in the language), ask passers-by in
  * another district, read the shop signs, or answer her quiz from your deck.
  *
+ * What she says of it (its title, how she asks) is in the language being
+ * learned, with its reading and meaning (questLines.ts).
+ *
  * Pure: the city reports what happened (QuestEvent), `advance` moves the
  * quest on, and `objective` says what to do next and where. Saved per subject
  * in settings.world.quests.
  */
+
+import type { Said } from '../immersion';
+import { questLine } from './questLines';
 
 export type Step =
   | { kind: 'buy' }
@@ -32,9 +38,10 @@ export interface Quest {
   id: string;
   giver: string;
   giverName: string;
-  title: string;
-  /** What she says when she gives it. */
-  intro: string;
+  /** In the language being learned, with its reading and meaning. */
+  title: Said;
+  /** What she says when she gives it, in the language. */
+  intro: Said;
   steps: Step[];
   reward: { xp: number; shards: number; bond: number };
 }
@@ -60,31 +67,34 @@ interface Giver {
   district: number;
 }
 
-/** Her errand: one of four kinds, by her place in the list, so each companion has a different one. Pure. */
-export function questsFor(subjectId: string, districts: { name: string }[], givers: Giver[]): Quest[] {
+/** Her errand: one of four kinds, by her place in the list, so each companion has a different one. What she says is in `language` ('' for English). Pure. */
+export function questsFor(subjectId: string, districts: { name: string }[], givers: Giver[], language = ''): Quest[] {
   return givers.map((giver, i) => {
     const id = `${subjectId}:${giver.id}`;
     const here = districts[giver.district]?.name ?? 'here';
     // Somewhere else to send the player: the next district over, not hers.
     const elsewhere = districts.length > 1 ? (giver.district + 1) % districts.length : giver.district;
     const reward = { xp: 60, shards: 15, bond: 15 };
+    const says = (kind: 0 | 1 | 2 | 3, place: string) => {
+      const slots = { name: giver.name, place };
+      return { title: questLine(language, `title${kind}`, slots), intro: questLine(language, `intro${kind}`, slots) };
+    };
     switch (i % 4) {
       case 0:
-        return { id, giver: giver.id, giverName: giver.name, title: `A drink for ${giver.name}`, intro: `I'm so thirsty... Could you get me something from a vending machine? Read what it says before you buy!`, steps: [{ kind: 'buy' }, { kind: 'give', to: giver.id }], reward };
+        return { id, giver: giver.id, giverName: giver.name, ...says(0, here), steps: [{ kind: 'buy' }, { kind: 'give', to: giver.id }], reward };
       case 1:
         return {
           id,
           giver: giver.id,
           giverName: giver.name,
-          title: `Ask around ${districts[elsewhere]?.name ?? 'town'}`,
-          intro: `Go to ${districts[elsewhere]?.name ?? 'the next district'} and talk to three people there. Listen to how they speak, then come back and tell me!`,
+          ...says(1, districts[elsewhere]?.name ?? 'town'),
           steps: [{ kind: 'go', district: elsewhere }, { kind: 'ask', district: elsewhere, count: 3 }, { kind: 'return', to: giver.id }],
           reward: { ...reward, xp: 80 },
         };
       case 2:
-        return { id, giver: giver.id, giverName: giver.name, title: 'Read the street', intro: `The shop signs around ${here} are a lesson in themselves. Read three of them, then come back.`, steps: [{ kind: 'read', count: 3 }, { kind: 'return', to: giver.id }], reward };
+        return { id, giver: giver.id, giverName: giver.name, ...says(2, here), steps: [{ kind: 'read', count: 3 }, { kind: 'return', to: giver.id }], reward };
       default:
-        return { id, giver: giver.id, giverName: giver.name, title: `${giver.name}'s quiz`, intro: `Let's see what stuck! Get three of my questions right.`, steps: [{ kind: 'quiz', to: giver.id, count: 3 }], reward: { ...reward, xp: 90, shards: 20 } };
+        return { id, giver: giver.id, giverName: giver.name, ...says(3, here), steps: [{ kind: 'quiz', to: giver.id, count: 3 }], reward: { ...reward, xp: 90, shards: 20 } };
     }
   });
 }

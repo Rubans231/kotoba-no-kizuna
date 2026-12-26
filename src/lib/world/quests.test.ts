@@ -29,6 +29,18 @@ describe('quests', () => {
     expect(questsFor('subject_ja', DISTRICTS, GIVERS)).toEqual(quests);
   });
 
+  it('she asks in the language of the subject, with its reading and meaning; in English for other subjects', () => {
+    const ja = questsFor('subject_ja', DISTRICTS, GIVERS, 'ja');
+    expect(ja[0].title).toEqual({ say: 'Aoiに飲み物を', reading: 'Aoiにのみものを', meaning: 'A drink for Aoi' });
+    expect(ja[1].intro).toMatchObject({ say: expect.stringContaining('Greetingsに行って'), meaning: expect.stringContaining('Go to Greetings') });
+    const zh = questsFor('subject_zh', DISTRICTS, GIVERS, 'zh');
+    expect(zh[3].title).toEqual({ say: 'Rin的小测验', reading: 'Rin de xiǎo cèyàn', meaning: "Rin's quiz" });
+    expect(questsFor('s', DISTRICTS, GIVERS, 'es')[2].title).toEqual({ say: 'Lee la calle', meaning: 'Read the street' });
+    expect(quests[0].title).toEqual({ say: 'A drink for Aoi' });
+    // A district named in kanji: no reading with kanji in it.
+    expect(questsFor('s', [{ name: '中央' }, { name: '敬語' }], [{ id: 'a', name: 'Aoi', district: 0 }, { id: 'b', name: 'B', district: 0 }], 'ja')[1].title.reading).toBeUndefined();
+  });
+
   it('a drink: bought, then given to her, not to someone else', () => {
     const [drink] = quests;
     expect(play(drink, [{ kind: 'gave', to: 'aoi' }]).progress.step).toBe(0);
