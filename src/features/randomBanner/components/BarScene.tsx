@@ -18,6 +18,8 @@ import type { CompanionPersona } from '../../../core/types/companion';
 import { Scene3D } from '../../scene3d/Scene3D';
 import { use3d } from '../../scene3d/use3d';
 import type { BarParams, BarPulse } from '../../scene3d/scenes/bar';
+import { SaidText } from '../../shell/SaidText';
+import type { Said } from '../../../lib/immersion';
 import './bar.css';
 
 const loadBar = () => import('../../scene3d/scenes/bar').then((m) => m.barScene);
@@ -45,7 +47,7 @@ const RESTLESS: Record<Tier, number> = { sober: 0, tipsy: 4200, drunk: 2400 };
  * when the line is over, so the game can wait for her.
  */
 function useBarVoice(opponent: { characterId: string | null; persona?: CompanionPersona | null }, reduceMotion: boolean) {
-  const [talk, setTalk] = useState<{ say: string; mood: Expression; slot: string | null }>({ say: '', mood: 'happy', slot: null });
+  const [talk, setTalk] = useState<{ say: string; said: Said; language: string; mood: Expression; slot: string | null }>({ say: '', said: { say: '' }, language: '', mood: 'happy', slot: null });
   const queue = useRef<Promise<void>>(Promise.resolve());
   const alive = useRef(true);
   const id = opponent.characterId;
@@ -86,7 +88,7 @@ function useBarVoice(opponent: { characterId: string | null; persona?: Companion
         line = barLine(id, slot);
       }
       if (!alive.current || !line.text) return;
-      setTalk({ say: line.text, mood, slot });
+      setTalk({ say: line.text, said: line.said, language: line.language, mood, slot });
       const { settings, setSpeaking } = useBoundStore.getState();
       if (line.path) {
         setSpeaking({ id: LINE_ID, state: 'playing' });
@@ -363,7 +365,9 @@ export function BarScene({ fate, opponent, stakes, onDone, onLeave }: {
         {hic > 0 && act.kind !== 'out' && <span className="bar__hic" key={`hic-${hic}`} aria-hidden>hic!</span>}
         {act.kind === 'out' && <span className="bar__zzz" aria-hidden>z z z</span>}
       </div>
-      <p className="bar__say" aria-live="polite">{talk.say}</p>
+      <div className="bar__say" aria-live="polite">
+        {talk.say && <SaidText said={talk.said} language={talk.language} as="span" />}
+      </div>
 
       <aside className="bar__board">
         <Meter label={label} value={game.drunk.her} side="her" />

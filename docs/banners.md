@@ -125,6 +125,10 @@ lip-sync), so she is there in person: she lifts her glass and drinks each round,
 blushes when the strong one gets her, sways and hiccups more the drunker she is, cheers when she
 wins and slumps over when she passes out. Every line she says is spoken in her voice, with her
 lips moving, when a voice is set up; until her pictures are drawn she is a name at the bar.
+In a language subject (the active one) her lines are in the language, at your level, with the
+reading and meaning under them (`src/lib/barScript.ts`); the generic ones, until hers are
+written, are in Japanese for Japanese and in English otherwise. Her lines are written again
+when the active subject's language changes.
 
 A win joins at once: at every start, and after every win, the app has the language model
 make two ★3 companions, one ★4 and one ★5 ahead, while you aren't chatting. If none of

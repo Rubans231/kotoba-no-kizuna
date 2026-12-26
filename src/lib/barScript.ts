@@ -13,6 +13,8 @@ import { deleteGeneratedAssets } from './db';
 import { pooledPersonas } from './generation/companionPool';
 import { spokenLines } from './voice/player';
 import { voiceForPersona } from './voice/voices';
+import { asSaid, languageName, mostlyInLanguage, saidRules, saidShape, toSaid } from './immersion';
+import type { Said } from './immersion';
 
 /**
  * What the one across the bar says in the Random banner's duel, planned and
@@ -24,6 +26,11 @@ import { voiceForPersona } from './voice/voices';
  *
  * The drunker she is, the happier and wilder: three levels, each with its
  * own lines, delivery and pace, and her body follows (bar.css).
+ *
+ * In a language subject (the active one) she speaks the language, at the
+ * learner's level, each line with its reading and meaning. A script keeps
+ * the language it is in, and is written again when it changes; the old one
+ * is said until the new one is there.
  */
 
 export type Tier = 'sober' | 'tipsy' | 'drunk';
@@ -138,7 +145,7 @@ export function allSlots(): string[] {
   );
 }
 
-/** For anyone without her own script (the house, or before it is written). */
+/** For anyone without her own script (the house, or before it is written), in English. */
 const GENERIC: Record<string, string> = {
   'start.sober.0': 'Oh, hey. Sit, sit. Pick one.',
   'start.sober.1': "You came! Okay, your pick.",
@@ -179,8 +186,68 @@ const GENERIC: Record<string, string> = {
   'herOut.drunk.0': 'Okay... you win. Zzz.',
 };
 
+/** The same in Japanese, [as said, its reading in kana when it has kanji]; the meaning is the English one. */
+const GENERIC_JA: Record<string, [string, string?]> = {
+  'start.sober.0': ['あ、来たね。座って座って。選んで。', 'あ、きたね。すわってすわって。えらんで。'],
+  'start.sober.1': ['来てくれたんだ！じゃあ、どうぞ。', 'きてくれたんだ！じゃあ、どうぞ。'],
+  'choose.sober.0': ['じゃあ、これは私の。', 'じゃあ、これはわたしの。'],
+  'choose.sober.1': ['私は…これにする。', 'わたしは…これにする。'],
+  'choose.tipsy.0': ['えへへ、これ！'],
+  'choose.tipsy.1': ['これ、私の！私のだよ！', 'これ、わたしの！わたしのだよ！'],
+  'choose.drunk.0': ['あれ。ううん、これ。ひっく。'],
+  'choose.drunk.1': ['どれでもいいや。かんぱーい！'],
+  'youHit.sober.0': ['あらら、強いの引いたね。', 'あらら、つよいのひいたね。'],
+  'youHit.sober.1': ['大丈夫？顔、赤いよ。', 'だいじょうぶ？かお、あかいよ。'],
+  'youHit.tipsy.0': ['えへへ、その顔！', 'えへへ、そのかお！'],
+  'youHit.tipsy.1': ['うわ、今の強かったね。', 'うわ、いまのつよかったね。'],
+  'youHit.drunk.0': ['あはは、ふらふらしてる！'],
+  'youHit.drunk.1': ['ひっく。こっちの世界へようこそ。', 'ひっく。こっちのせかいへようこそ。'],
+  'herHit.sober.0': ['うっ。強い…', 'うっ。つよい…'],
+  'herHit.sober.1': ['平気。全然平気。', 'へいき。ぜんぜんへいき。'],
+  'herHit.tipsy.0': ['わあ。えへへ、だいじょうぶ。'],
+  'herHit.tipsy.1': ['ほっぺが熱い…', 'ほっぺがあつい…'],
+  'herHit.drunk.0': ['ひっく！部屋が回ってる！', 'ひっく！へやがまわってる！'],
+  'herHit.drunk.1': ['いえーい。もう一杯！', 'いえーい。もういっぱい！'],
+  'bothSafe.sober.0': ['何もなし。つまんない。', 'なにもなし。つまんない。'],
+  'bothSafe.sober.1': ['甘いのだった。次いこう。', 'あまいのだった。つぎいこう。'],
+  'bothSafe.tipsy.0': ['えへへ、ただのジュース。'],
+  'bothSafe.tipsy.1': ['まだ立ってる？やるね。', 'まだたってる？やるね。'],
+  'bothSafe.drunk.0': ['ねえー、今の水だったよ！', 'ねえー、いまのみずだったよ！'],
+  'bothSafe.drunk.1': ['何も起きなかった。えへへ。', 'なにもおきなかった。えへへ。'],
+  'spared.sober.0': ['へえ。運がいいね。', 'へえ。うんがいいね。'],
+  'swap.sober.0': ['ちょっと！取り替えたでしょ！', 'ちょっと！とりかえたでしょ！'],
+  'ward.sober.0': ['水？本当に？', 'みず？ほんとうに？'],
+  'holds.drunk.0': ['まだ。まだだよ。ひっく。'],
+  'cornered.tipsy.0': ['あ…それしかないか。'],
+  'peek.sober.0': ['こら、のぞかないで。'],
+  'shuffle.tipsy.0': ['シャッフルの時間、えへへ。', 'シャッフルのじかん、えへへ。'],
+  'chaser.tipsy.0': ['わあ、ここから強くなるよ。', 'わあ、ここからつよくなるよ。'],
+  'lastOrders.drunk.0': ['ラストオーダー！ひっく。'],
+  'youOut.drunk.0': ['はい、おやすみ。えへへ。'],
+  'herOut.drunk.0': ['もう…あなたの勝ち。ぐう…', 'もう…あなたのかち。ぐう…'],
+};
+
+/** The stand-in line for a slot, in a language if there are lines in it (Japanese), else in English. Pure. */
+export function genericLine(slot: string, language: string): { said: Said; language: string } | null {
+  const english = GENERIC[slot];
+  if (!english) return null;
+  const ja = language === 'ja' ? GENERIC_JA[slot] : undefined;
+  if (!ja) return { said: { say: english }, language: '' };
+  return { said: { say: ja[0], ...(ja[1] && { reading: ja[1] }), meaning: english }, language: 'ja' };
+}
+
+/** The language she speaks at the bar: the active subject's, '' (English) for one that isn't a language. */
+export function barLanguage(): string {
+  const { subjects, activeSubjectId } = useBoundStore.getState();
+  return (subjects.find((s) => s.id === activeSubjectId) ?? subjects[0])?.language ?? '';
+}
+
 export interface BarLine {
   text: string;
+  /** With its reading and meaning, in a language. */
+  said: Said;
+  /** The language it is in ('' for English). */
+  language: string;
   /** Her voice for it, if made. */
   path?: string;
   seconds?: number;
@@ -229,27 +296,57 @@ function readJson<T>(value: string | undefined): T | null {
   }
 }
 
-/** How scripts are written now: older ones are written again. 2: casual, short, natural. */
-const SCRIPT_VERSION = 2;
+/** How scripts are written now: older ones are written again. 2: casual, short, natural. 3: in the language learned, with reading and meaning. */
+const SCRIPT_VERSION = 3;
 
-/** Her script, or null if not written yet (or written the old way). */
-export function scriptOf(characterId: string): Record<string, string> | null {
-  const script = readJson<Record<string, string | number>>(useBoundStore.getState().generatedAssets[scriptKey(characterId)]);
-  if (!script || script._v !== SCRIPT_VERSION) return null;
-  return script as Record<string, string>;
+/** A script as saved: 3, `{v, language, lines}`; 2, a line of English per slot beside `_v`. */
+type SavedScript = { v: number; language: string; lines: Record<string, unknown> } | Record<string, string | number>;
+
+function savedScript(characterId: string): { v: number; language: string; lines: Record<string, unknown> } | null {
+  const saved = readJson<SavedScript>(useBoundStore.getState().generatedAssets[scriptKey(characterId)]);
+  if (!saved || typeof saved !== 'object') return null;
+  if ('lines' in saved && saved.lines && typeof saved.lines === 'object') return { v: Number(saved.v), language: String(saved.language ?? ''), lines: saved.lines as Record<string, unknown> };
+  // Before version 3: the lines, in English, beside `_v`.
+  const { _v, ...lines } = saved as Record<string, string | number>;
+  return { v: Number(_v), language: '', lines };
+}
+
+/** Whether her script is to be written again: the old way, or in another language than the one learned now. Pure. */
+export function scriptOutdated(saved: { v: number; language: string } | null, language: string): boolean {
+  return !saved || saved.v !== SCRIPT_VERSION || saved.language !== language;
+}
+
+/** Her script as it is to be said: written, and in the language learned now. Null if it is yet to be written (again). */
+export function scriptOf(characterId: string): Record<string, Said> | null {
+  const saved = savedScript(characterId);
+  if (!saved || scriptOutdated(saved, barLanguage())) return null;
+  return Object.fromEntries(Object.entries(saved.lines).flatMap(([slot, line]) => (asSaid(line) ? [[slot, asSaid(line)!]] : [])));
+}
+
+/**
+ * What she says in a slot: her own line if written (an older script, the
+ * old way or in another language, until the new one is), else the generic
+ * one; with the language it is in.
+ */
+export function lineSaid(characterId: string | null, slot: string): { said: Said; language: string } {
+  const saved = characterId ? savedScript(characterId) : null;
+  const hers = saved && saved.v >= 2 ? asSaid(saved.lines[slot]) : null;
+  if (hers) return { said: hers, language: saved!.language };
+  return genericLine(slot, barLanguage()) ?? { said: { say: '' }, language: '' };
 }
 
 /** The text of a line: hers if written, else the generic one. */
 export function lineText(characterId: string | null, slot: string): string {
-  return (characterId && scriptOf(characterId)?.[slot]) || GENERIC[slot] || '';
+  return lineSaid(characterId, slot).said.say;
 }
 
 /** A line with her voice, if it has been made for this text. */
 export function barLine(characterId: string | null, slot: string): BarLine {
-  const text = lineText(characterId, slot);
-  if (!characterId) return { text };
+  const { said, language } = lineSaid(characterId, slot);
+  const line = { text: said.say, said, language };
+  if (!characterId) return line;
   const voiced = readJson<Voiced>(useBoundStore.getState().generatedAssets[voiceKey(characterId, slot)]);
-  return voiced && voiced.text === text && voiced.v === VOICING ? { text, path: voiced.path, seconds: voiced.seconds } : { text };
+  return voiced && voiced.text === said.say && voiced.v === VOICING ? { ...line, path: voiced.path, seconds: voiced.seconds } : line;
 }
 
 /** Which line is said for a round's events, at her level, and how she looks saying it. The drunker, the happier. Pure. */
@@ -284,7 +381,8 @@ export const tierOfSlot = (slot: string): Tier => slot.split('.')[1] as Tier;
 export const bendMoment = (bend: Bend): Moment => bend;
 
 /** The instructions for writing her script. Pure. */
-export function scriptPrompt(persona: Pick<CompanionPersona, 'displayName' | 'personality' | 'speechStyle'>): string {
+export function scriptPrompt(persona: Pick<CompanionPersona, 'displayName' | 'personality' | 'speechStyle'>, subject: { language: string; level: string } = { language: '', level: '' }): string {
+  const code = subject.language;
   const slots = allSlots().map((slot) => {
     const [moment, tier] = slot.split('.') as [Moment, Tier];
     return `"${slot}": ${MOMENTS[moment].when}; she is ${TIER_STYLE[tier]}`;
@@ -294,34 +392,44 @@ Her personality: ${persona.personality}
 How she speaks: ${persona.speechStyle}
 
 The drunker she gets, the happier and sillier, and her words show it (a giggle, a "hic", a slurred word) since they are said aloud.
-Each line: at most 8 words, plain everyday English, in her own voice. Lines of the same moment must differ.
+${code ? `Each line: very short (about 8 words at most), in her own voice. Lines of the same moment must differ.\n${saidRules(code, subject.level)}` : 'Each line: at most 8 words, plain everyday English, in her own voice. Lines of the same moment must differ.'}
 
 The lines (id: when it is said; her state):
 ${slots.join('\n')}
 
-Reply with only JSON, one string per id: {"start.sober.0": "...", ...}`;
+Reply with only JSON, ${code ? `one line per id: {"start.sober.0": ${saidShape(code)}, ...}` : 'one string per id: {"start.sober.0": "...", ...}'}`;
 }
 
-/** Her script, cleaned: only known ids, short lines. Pure. */
-export function cleanScript(draft: unknown): Record<string, string> {
-  const script: Record<string, string> = {};
+/**
+ * Her script, cleaned: only known ids, short lines, in the language
+ * (`language`, '' for English) with their reading and meaning. Empty if most
+ * of it slipped into English. Pure.
+ */
+export function cleanScript(draft: unknown, language = ''): Record<string, Said> {
+  const script: Record<string, Said> = {};
   if (!draft || typeof draft !== 'object') return script;
   const known = new Set(allSlots());
-  for (const [slot, text] of Object.entries(draft as Record<string, unknown>)) {
-    if (!known.has(slot) || typeof text !== 'string') continue;
-    const line = text.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '').trim();
-    if (line && line.length <= 90) script[slot] = line;
+  const written: string[] = [];
+  for (const [slot, raw] of Object.entries(draft as Record<string, unknown>)) {
+    if (!known.has(slot)) continue;
+    const text = typeof raw === 'string' ? raw : typeof (raw as Said | null)?.say === 'string' ? (raw as Said).say : '';
+    if (text) written.push(text);
+    const line = toSaid(raw, language, 91);
+    if (line && line.say.length <= 90) script[slot] = line;
   }
-  return script;
+  return mostlyInLanguage(written, language) ? script : {};
 }
 
 export async function writeScript(persona: CompanionPersona): Promise<void> {
   await waitForQuiet();
-  const reply = await askModel([{ role: 'system', content: scriptPrompt(persona) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], 3000);
-  const script = cleanScript(parseModelJson(reply.content ?? ''));
+  const { subjects, activeSubjectId } = useBoundStore.getState();
+  const subject = subjects.find((s) => s.id === activeSubjectId) ?? subjects[0];
+  const language = subject?.language ?? '';
+  const reply = await askModel([{ role: 'system', content: scriptPrompt(persona, { language, level: subject?.level ?? '' }) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], language ? 6000 : 3000);
+  const lines = cleanScript(parseModelJson(reply.content ?? ''), language);
   // A few missing ones are said in the generic words; most missing means it went wrong.
-  if (Object.keys(script).length < allSlots().length / 2) throw new Error('The model wrote too few of her lines');
-  await recordAsset(scriptKey(persona.characterId), JSON.stringify({ ...script, _v: SCRIPT_VERSION }));
+  if (Object.keys(lines).length < allSlots().length / 2) throw new Error(`The model wrote too few of her lines${language ? `, or not in ${languageName(language)}` : ''}`);
+  await recordAsset(scriptKey(persona.characterId), JSON.stringify({ v: SCRIPT_VERSION, language, lines }));
 }
 
 /** One voicing at a time per line, shared by the background and a duel that needs it now. */
@@ -333,11 +441,11 @@ export function voiceLine(persona: CompanionPersona, slot: string): Promise<void
   const running = voicing.get(key);
   if (running) return running;
   const job = (async () => {
-    const text = lineText(persona.characterId, slot);
-    if (!text || barLine(persona.characterId, slot).path) return;
-    const lines = spokenLines(text, voiceForPersona(persona), '', TIER_VOICE[tierOfSlot(slot)].delivery);
+    const line = barLine(persona.characterId, slot);
+    if (!line.text || line.path) return;
+    const lines = spokenLines(line.text, voiceForPersona(persona), line.language, TIER_VOICE[tierOfSlot(slot)].delivery);
     const [path, seconds] = await invoke<[string, number]>('render_speech_file', { lines });
-    await recordAsset(key, JSON.stringify({ v: VOICING, text, path, seconds } satisfies Voiced));
+    await recordAsset(key, JSON.stringify({ v: VOICING, text: line.text, path, seconds } satisfies Voiced));
   })().finally(() => voicing.delete(key));
   voicing.set(key, job);
   return job;
