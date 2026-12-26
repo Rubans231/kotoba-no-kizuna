@@ -7,6 +7,7 @@ import { getCurrentActivity } from '../../lib/companionStatus';
 import type { AbilityEffect } from '../../data/abilities';
 import { TEACHING_STYLES } from '../../data/teachingStyles';
 import { LANGUAGE_NAMES } from './subject';
+import { levelWords } from '../../lib/immersion';
 import type { Subject } from './subject';
 
 export type TeachingArchetype =
@@ -242,9 +243,9 @@ REPLY with only this JSON: ${REPLY_SHAPE}
 - corrections: ${correctionRule(language)}
 - fixed: ${fixedRule(ctx)}
 - expression: ${EXPRESSION_RULE} It follows from player_tone: never happy at an insult.
-- speech: what you say, ${language ? `mostly in ${language} that fits the level` : 'in English'}. Plain text without markdown.
+- speech: what you say, ${language ? `all of it in ${language}, never in English, ${levelWords(subject.level)}. Explain a new word with easier ${language}, not with English` : 'in English'}. Plain text without markdown.
 - delivery: how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}.
-- translation: ${language ? 'the speech in natural English' : 'an empty string'}.
+- translation: ${language ? 'the speech in natural English (English goes only here)' : 'an empty string'}.
 - vocab_introduced: 0 to 3 ${item} that you really taught in this turn and that are worth a flashcard. word: the ${language ? 'word' : 'term'}. reading: ${language ? 'its pronunciation if the script needs it, else empty' : 'an empty string'}. meaning: a short definition in English. nuance: ${deep ? 'when it applies, or what it is easily confused with' : 'an empty string'}. mnemonic: ${deep ? 'a memory hook' : 'an empty string'}.
 - relationship_delta: small integers, mostly 0; at most two of them 1 or 2 when the moment deserves it.
 - player_state: ${PLAYER_STATE_RULE}
@@ -297,7 +298,7 @@ LEARNER LEVEL: The player is roughly ${ctx.subject.level || 'a beginner'}. ${voc
 
 TEACHING DEPTH: ${teachingDepthInstruction(persona.rarity, forceDeep)}${abilitiesBlock}
 
-LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line and should be mostly Japanese (a little English mixed in is fine if it suits your personality). "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${recentlyTaughtBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
+LANGUAGE RULE: NEVER write Japanese in Latin letters (no romaji, no "Konnichiwa" or "Aisatsu no gozaimasu"): Japanese is written only in kana and kanji. If your speech style below is described with romanized examples, say them in Japanese script instead. "speech" is your in-character line, ALL of it in Japanese, never in English, ${levelWords(ctx.subject.level)}. Explain a new word with easier Japanese, not with English; English goes only in "translation". "translation" and "meaning" must be written entirely in English with zero Japanese script - for example, for the word 猫: meaning should read "cat", never "cat (猫)" or "ねこ - cat". "nuance" and "mnemonic" should also be written primarily in English, but you MAY include the actual Japanese word or individual kanji/radical characters when that's the point being made - e.g. contrasting against another word ("unlike 漠然, this implies...") or breaking down a kanji's components ("登 combines 癶 and 豆") - just don't write whole Japanese sentences or explanations in those fields, only the specific word/character being referenced.${subjectBlock(ctx)}${recentlyTaughtBlock(ctx)}${practisingBlock(ctx)}${ctx.learnerBlock}
 
 RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code fences, no commentary outside the JSON - matching exactly this shape (judge player_tone first; your expression and speech follow from it):
 {
@@ -305,7 +306,7 @@ RESPONSE FORMAT: Reply with ONLY a single valid JSON object - no markdown code f
   "corrections": [{ "said": "their words as written", "better": "the natural Japanese", "why": "a few words of English" }],
   "fixed": [],
   "expression": "${EXPRESSION_RULE}",
-  "speech": "your in-character Japanese dialogue (a little English is fine if it fits your personality)",
+  "speech": "your in-character dialogue, all in Japanese, at the learner's level",
   "delivery": "how you say it, as a direction for a voice actor, in 3 to 12 English words: ${DELIVERY_EXAMPLES}",
   "translation": "a natural English translation of the speech",
   "vocab_introduced": [

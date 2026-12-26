@@ -40,6 +40,8 @@ import { readsReplies, speakMessage, talksIn } from './voice/voices';
 import { isExpression } from '../core/types/expression';
 import { replyLanguage } from './i18n';
 import { withoutRomaji } from './romaji';
+import { inTheLanguage, slippedIntoEnglish } from './immersion';
+import { LANGUAGE_NAMES } from '../core/types/subject';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
 
 /** What backend calls set aside for a companion's reply. */
@@ -159,8 +161,10 @@ export async function reply(conversation: string, options: { lookUp: boolean }, 
     else if (answer && (readsReplies() || talksIn(conversation))) speakMessage(answer);
     // Now and then she has a moment of her own.
     if (answer && isOpen(conversation) && !isHeadmasterChat(conversation) && !talksIn(conversation)) {
-      const characterId = useBoundStore.getState().companions[conversation.split(':')[1]]?.characterId;
-      if (characterId) void maybeMoment(characterId);
+      const [subjectId, instanceId] = conversation.split(':');
+      const { companions, subjects } = useBoundStore.getState();
+      const characterId = companions[instanceId]?.characterId;
+      if (characterId) void maybeMoment(characterId, subjects.find((s) => s.id === subjectId)?.language ?? '');
     }
     // What the player said while the reply was written.
     if (talksIn(conversation)) await sendDraft(conversation, options);
@@ -300,19 +304,28 @@ async function askCompanion(conversation: string, lookUp: boolean, onStatus: (st
   const room = tokens - REPLY_TOKENS - estimateTokens(systemPrompt) - estimateTokens(userMessage) - media.length * TOKENS_PER_PICTURE;
   const history = room > 0 ? newestThatFit(messages.slice(0, -1), textForModel, room) : [];
   if (turn?.withdrawn) return;
-  const raw = await invoke<string>('send_chat_message', {
-    systemPrompt,
-    history: history.map((m) => ({ role: m.sender === 'player' ? 'user' : 'assistant', content: textForModel(m) })),
-    userMessage,
-    media: media.length > 0 ? media : null,
-    requestId: turn?.requestId ?? null,
-  });
+  const ask = (reminder: string) =>
+    invoke<string>('send_chat_message', {
+      systemPrompt: reminder ? `${systemPrompt}\n\n${reminder}` : systemPrompt,
+      history: history.map((m) => ({ role: m.sender === 'player' ? 'user' : 'assistant', content: textForModel(m) })),
+      userMessage,
+      media: media.length > 0 ? media : null,
+      requestId: turn?.requestId ?? null,
+    });
+  let reply = tidy(parseModelJson<CompanionReply>(await ask('')), subject.language);
+  // Immersion: a reply in a language subject that slipped into English is asked for again, once, in the language.
+  if (slippedIntoEnglish(reply.speech, subject.language) && !turn?.withdrawn) {
+    onStatus(`Asking again in ${LANGUAGE_NAMES[subject.language] ?? subject.language}`);
+    // If that fails too, her first reply stands.
+    const again = await ask(inTheLanguage(subject.language)).then((raw) => tidy(parseModelJson<CompanionReply>(raw), subject.language), () => null);
+    if (again && !slippedIntoEnglish(again.speech, subject.language)) reply = again;
+  }
   // Cut in while it was written, but it came back before the cancel did.
   if (turn?.withdrawn) return;
   // From here on nothing waits, so the player can't cut in before she has said it.
   if (turn) turn.answered = true;
   // An insult never gets a smile, and it costs (src/lib/conduct.ts).
-  const parsed = enforceConduct(tidy(parseModelJson<CompanionReply>(raw), subject.language));
+  const parsed = enforceConduct(reply);
   const grudge = nextGrudge(store.settings.grudges[instance.instanceId] ?? null, parsed.player_tone, now);
   if (grudge !== (store.settings.grudges[instance.instanceId] ?? null)) {
     const grudges = { ...useBoundStore.getState().settings.grudges };

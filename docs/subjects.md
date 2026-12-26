@@ -12,6 +12,9 @@ also create one by hand on the **Subjects** page, and change everything there.
 He answers questions about the past too: what you learned, when and from whom, what you keep
 forgetting. He can propose flashcards and material. Nothing is created without your click.
 
+While the active subject is a language, he speaks it to you at its level, with the English as
+the message's translation (the button under it).
+
 ## Material
 
 On a subject's page, add PDFs, text files, pasted text, web pages or YouTube videos (as their

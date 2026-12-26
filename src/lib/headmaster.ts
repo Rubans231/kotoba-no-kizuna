@@ -24,6 +24,8 @@ import { deckProgress, summarize, trickyCards } from './study/stats';
 import { activeSubject, addMaterial, createSubject } from './subjectActions';
 import { plainMath } from './text/plainMath';
 import { excerpt, rankPassages, splitPassages } from './text/passages';
+import { levelWords, slippedIntoEnglish } from './immersion';
+import { ENGLISH_MARKER, splitTranslation } from './lecture/translation';
 
 /**
  * The headmaster plans what to learn and answers questions about everything
@@ -51,8 +53,22 @@ function cardsOf(subject: Subject) {
   return Object.values(cards).filter((card) => ids.has(card.deckId));
 }
 
-/** What he has to be reminded of. Small models describe a step instead of taking it. */
-export function reviewAnswer(answer: string, used: string[]): string | null {
+/**
+ * Immersion: while the learner studies a language, he speaks it to them, at
+ * their level, with the English after a marker line (shown as the message's
+ * translation). Empty when the active subject isn't a language. Pure.
+ */
+export function immersionRule(subject: Pick<Subject, 'language' | 'level'> | undefined): string {
+  if (!subject?.language) return '';
+  const language = LANGUAGE_NAMES[subject.language] ?? subject.language;
+  return `THE LEARNER IS LEARNING ${language.toUpperCase()}: speak to them in ${language}, in its own script${subject.language === 'ja' ? ' (never romaji)' : ''}, ${levelWords(subject.level)}. Names of subjects, tools and what you propose stay as they are. After your ${language}, put a line containing exactly ${ENGLISH_MARKER} and below it the same in English.`;
+}
+
+/** What he has to be reminded of. Small models describe a step instead of taking it, or slip back into English. */
+export function reviewAnswer(answer: string, used: string[], language = ''): string | null {
+  if (slippedIntoEnglish(splitTranslation(answer).main, language)) {
+    return `You answered in English. Say it again in ${LANGUAGE_NAMES[language] ?? language}, at the learner's level, with the English after a line containing exactly ${ENGLISH_MARKER}.`;
+  }
   const listed = answer.match(/^\s*(\d+[.)]|[-*•])\s/gm)?.length ?? 0;
   if (listed >= 3 && /\btopics?\b/i.test(answer) && /\b(goal|level|plan)\b/i.test(answer) && !used.includes('propose_subject') && !used.includes('progress_report')) {
     return 'You wrote the plan as text, where the learner cannot accept it. If they have already told you what they want, call propose_subject with it now. If not, ask your next question without a list.';
@@ -70,7 +86,8 @@ function systemPrompt(notes: string, earlier: string): string {
     const times = s.schedule.map(describeSlot).join('; ');
     return `- ${s.name} (${s.level || 'level not set'}; ${learned} of ${total} cards learned${times && `; ${times}`})`;
   });
-  return `You are ${HEADMASTER_NAME}, the head of a small academy: warm, calm, dry humour, genuinely curious about people. You speak plain English unless told otherwise. You help ${profile?.username.replace(/_/g, ' ') ?? 'the learner'} decide what to learn and answer questions about what they learned. Companions do the daily teaching.
+  const immersion = immersionRule(activeSubject());
+  return `You are ${HEADMASTER_NAME}, the head of a small academy: warm, calm, dry humour, genuinely curious about people. ${immersion || 'You speak plain English unless told otherwise.'} You help ${profile?.username.replace(/_/g, ' ') ?? 'the learner'} decide what to learn and answer questions about what they learned. Companions do the daily teaching.
 
 Now: ${new Date().toLocaleString('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}. Internet: ${settings.network.enabled ? 'allowed' : 'not allowed (the learner can allow it in Settings, Network)'}.
 Subjects so far:
@@ -261,6 +278,7 @@ export async function askHeadmaster(conversation: string, onStatus: (status: str
   const proposals: Proposal[] = [];
   const sources: Source[] = [];
   const tools = headmasterTools(conversation, last, proposals, sources, await loadMcpTools(settings.network));
+  const language = activeSubject()?.language ?? '';
   const tokens = await contextTokens();
 
   const notes = [numbersFor(last.text), searchLearned(last.text, charsFor(tokens * NOTES_SHARE), conversation)].filter(Boolean).join('\n\n');
@@ -276,14 +294,16 @@ export async function askHeadmaster(conversation: string, onStatus: (status: str
     answerTokens: ANSWER_TOKENS,
     ask: askModel,
     onStatus,
-    review: reviewAnswer,
+    review: (answer, used) => reviewAnswer(answer, used, language),
   });
+  // In a language, what he said and its English apart: the English is the message's translation.
+  const { main, english } = language ? splitTranslation(text) : { main: text, english: '' };
   putMessage({
     id: crypto.randomUUID(),
     conversationId: conversation,
     sender: 'companion',
-    text: plainMath(text),
-    translation: '',
+    text: plainMath(main),
+    translation: plainMath(english),
     details: { ...(sources.length > 0 && { sources }), ...(proposals.length > 0 && { proposals }) },
     createdAt: new Date().toISOString(),
   });
