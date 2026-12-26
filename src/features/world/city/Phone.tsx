@@ -8,8 +8,8 @@ import { canWrite } from '../../../lib/barScript';
 import { getCurrentActivity } from '../../../lib/companionStatus';
 import { saveProfile } from '../../../lib/db';
 import { askModel } from '../../../lib/harness/model';
+import { askInShape } from '../../../lib/world/city/people/shape';
 import type { ModelMessage } from '../../../lib/harness/loop';
-import { parseModelJson } from '../../../lib/modelJson';
 import { resolvePersona } from '../../../lib/personaResolver';
 import { addFromChat } from '../../../lib/studyActions';
 import { LANGUAGE_NAMES } from '../../../core/types/subject';
@@ -341,9 +341,14 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
     youSay({ say: text, meaning: '' });
     setThinking(true);
     try {
-      const answer = await askModel([{ role: 'system', content: callPrompt(factsFor(contact, together)) }, ...history.current.slice(-10)], [], 400);
-      const reply = readCall(parseModelJson(answer.content ?? ''));
-      if (!reply) throw new Error('They didn’t make sense of it.');
+      const prompt = callPrompt(factsFor(contact, together));
+      // Asked again if it just talked instead of answering in the shape; at worst, its plain words.
+      const reply = await askInShape(
+        async (again) => (await askModel([{ role: 'system', content: prompt }, ...history.current.slice(-10), ...(again ? [{ role: 'user' as const, content: again }] : [])], [], 400)).content ?? '',
+        readCall,
+        (words) => ({ phrase: { say: words, meaning: '' }, action: 'none' as const }),
+      );
+      if (!reply) throw new Error('They said nothing.');
       theySay(contact, reply.phrase);
       if (contact.person !== undefined) town.remember(contact.person, { note: together ? `we were at ${together} together` : undefined });
       if (reply.action === 'come' && !hang && !together) {

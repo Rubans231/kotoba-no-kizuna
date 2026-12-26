@@ -8,7 +8,7 @@ import { saveProfile } from '../../../lib/db';
 import { canWrite } from '../../../lib/barScript';
 import { askModel } from '../../../lib/harness/model';
 import type { ModelMessage } from '../../../lib/harness/loop';
-import { parseModelJson } from '../../../lib/modelJson';
+import { askInShape } from '../../../lib/world/city/people/shape';
 import { notify } from '../../../lib/notify';
 import { subtreeIds } from '../../../lib/study/decks';
 import { CORRECTION_TAG, addFromChat } from '../../../lib/studyActions';
@@ -17,7 +17,7 @@ import { line, speaksLanguage } from '../../../lib/world/city/people/lines';
 import { describe } from '../../../lib/world/city/people/persona';
 import { placeName } from '../../../lib/world/city/people/places';
 import { STRANGER, choicesFor, helpReply, nameReply, opening, personPrompt, playerLine, readReply, willGiveNumber } from '../../../lib/world/city/people/talk';
-import type { Choice } from '../../../lib/world/city/people/talk';
+import type { Choice, ModelReply } from '../../../lib/world/city/people/talk';
 import { KINDS, thingName } from '../../../lib/world/city/people/things';
 import type { PlayerState, Request, Town, TownEvent } from '../../../lib/world/city/people/town';
 import type { CityPlan } from '../../../lib/world/city/plan';
@@ -364,9 +364,13 @@ export function usePersonTalk({ subject, plan, town, player, sound, onTalked }: 
       recent: town.recentNear(id),
     });
     try {
-      const answer = await askModel([{ role: 'system', content: prompt }, ...history.current.slice(-10)], [], 500);
-      const reply = readReply(parseModelJson(answer.content ?? ''));
-      if (!reply) throw new Error('They didn’t make sense of it.');
+      // Asked again if it just talked instead of answering in the shape; at worst, its plain words.
+      const reply = await askInShape(
+        async (again) => (await askModel([{ role: 'system', content: prompt }, ...history.current.slice(-10), ...(again ? [{ role: 'user' as const, content: again }] : [])], [], 500)).content ?? '',
+        readReply,
+        (words): ModelReply => ({ phrase: { say: words, meaning: '' }, action: 'none', place: null, feeling: 0, note: '' }),
+      );
+      if (!reply) throw new Error('They said nothing.');
       theySay(id, reply.phrase);
       town.remember(id, { fondness: reply.feeling, note: reply.note || undefined, knowName: reply.action === 'tell_name' });
       switch (reply.action) {
