@@ -3,6 +3,7 @@
 mod ai;
 mod ambience;
 mod audio;
+mod city_sound;
 mod engines;
 mod mcp;
 mod microphone;
@@ -200,12 +201,53 @@ async fn prepare_speech(line: ai::voice::Line) -> Result<(), String> {
     ai::voice::speak(&line).await.map(drop)
 }
 
-/// A line as WAV bytes, for the page to play itself: the voices of the city's
-/// people, placed where they stand (src/features/world/city/sound.ts). The
-/// same line is made once (ai::voice keeps the last ones).
+/// A line as WAV bytes, for the page to play itself (the city's Web Audio
+/// fallback, src/features/world/city/sound.ts). The same line is made once
+/// (ai::voice keeps the last ones).
 #[tauri::command]
 async fn speech_audio(line: ai::voice::Line) -> Result<tauri::ipc::Response, String> {
     ai::voice::speak(&line).await.map(tauri::ipc::Response::new)
+}
+
+/// Says a line in the city (src/features/world/city/sound.ts) where `at` is,
+/// following voice `id` as `city_sound_update` moves it. Returns when it has
+/// been heard: false if it wasn't played (too many voices, hushed, left).
+#[tauri::command]
+async fn city_say(id: u64, lines: Vec<ai::voice::Line>, at: city_sound::Point) -> Result<bool, String> {
+    city_sound::say(id, lines, at).await
+}
+
+/// Where the city's listener (the camera) and the voices are now: a few times a second.
+#[tauri::command]
+async fn city_sound_update(ear: city_sound::Point, forward: city_sound::Point, voices: Vec<(u64, city_sound::Point)>) {
+    city_sound::update(city_sound::Ear { at: ear, forward }, voices);
+}
+
+#[tauri::command]
+async fn city_footstep(at: city_sound::Point, loud: f32) -> Result<(), String> {
+    run_blocking(move || city_sound::footstep(at, loud)).await
+}
+
+#[tauri::command]
+async fn city_effect(kind: String, at: city_sound::Point) -> Result<(), String> {
+    run_blocking(move || city_sound::effect(&kind, at)).await
+}
+
+#[tauri::command]
+fn city_sound_volume(volume: f32) {
+    city_sound::set_volume(volume);
+}
+
+/// Stops the city's voices: someone was interrupted.
+#[tauri::command]
+fn city_sound_hush() {
+    city_sound::hush();
+}
+
+/// Stops all the city's sound and closes its device: the page was left.
+#[tauri::command]
+async fn city_sound_stop() {
+    city_sound::stop();
 }
 
 /// Returns when the line has been spoken, or `stop_speech` was called.
@@ -1228,6 +1270,13 @@ fn main() {
             set_network_policy,
             prepare_speech,
             speech_audio,
+            city_say,
+            city_sound_update,
+            city_footstep,
+            city_effect,
+            city_sound_volume,
+            city_sound_hush,
+            city_sound_stop,
             play_speech,
             stop_speech,
             play_murmur,

@@ -147,10 +147,25 @@ the pavements and crossings (`paths.ts`), where they go (`places.ts`), the city'
 (`react.ts`), the player's name in the city (`tendencies.ts`), what happens next
 (`director.ts`), what can be done with what (`verbs.ts`), what they say (`lines.ts`: Japanese,
 Chinese, Korean, Spanish, French, German, English otherwise) and talking with them
-(`talk.ts`). Drawn by `src/features/world/city/people.ts`, heard through `sound.ts` (the
-`speech_audio` command gives the page a line's WAV, placed in 3D with Web Audio), their words
-over them by `bubbles.ts`, and the conversation is `Talk.tsx`. What they remember and what you
+(`talk.ts`). Drawn by `src/features/world/city/people.ts`, heard through `sound.ts` (see "How
+the city is heard" below), their words over them by `bubbles.ts`, and the conversation is
+`Talk.tsx`. What they remember and what you
 tend to do are kept per subject (`settings.world.people`, `settings.world.tendencies`).
+
+**How the city is heard.** Through the backend, like every other sound of the app
+(`src-tauri/src/city_sound.rs`, rodio), not the webview: WebKitGTK's Web Audio needs GStreamer
+plugins (an audio sink, `audioconvert`, `audioresample`, and `wavparse` to decode a WAV) that the
+AppImage doesn't bundle (`bundleMediaFramework` is off) and many systems don't have, so it
+stayed silent. `sound.ts` has each line made first (`prepare_speech`, nearest voices first, two
+at a time; too late or too far and it is dropped), then `city_say` plays it where its speaker
+is; `city_sound_update` (at most 15 times a second) moves the listener (the camera) and the
+voices as people walk; `city_footstep` and `city_effect` play sounds made in Rust;
+`city_sound_hush` stops the voices and `city_sound_stop` everything, on leaving the page. Each
+sound is mono, panned by equal power with a left and a right gain, a little quieter behind,
+and fades with distance like Web Audio's `inverse` model. At most 4 voices, 8 footsteps and 6
+noises play at once; the player's voice volume applies to all of it. In a browser (the dev lab)
+Web Audio is the fallback. Voices need the voice model (Settings > Models > Voices); without it
+the Voices button's tooltip says so, and people's words only show over them.
 
 ## The countryside
 

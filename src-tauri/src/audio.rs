@@ -118,7 +118,7 @@ impl<S: Source> Source for Metered<S> {
 const LEVEL_EVERY: Duration = Duration::from_millis(25);
 
 /// Opened for each sound, so that it goes to the device that is in use by then.
-fn open_device() -> Result<MixerDeviceSink, String> {
+pub(crate) fn open_device() -> Result<MixerDeviceSink, String> {
     let mut device = DeviceSinkBuilder::open_default_sink().map_err(|e| format!("Couldn't open the sound device: {e}"))?;
     device.log_on_drop(false);
     Ok(device)

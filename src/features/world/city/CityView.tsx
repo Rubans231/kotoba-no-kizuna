@@ -18,7 +18,7 @@ import { askModel } from '../../../lib/harness/model';
 import { parseModelJson } from '../../../lib/modelJson';
 import { LANGUAGE_NAMES } from '../../../core/types/subject';
 import { signWords } from '../../../lib/world/city/styles';
-import { CitySound } from './sound';
+import { CitySound, useVoicesTitle } from './sound';
 import type { Subject } from '../../../core/types/subject';
 import type { QualityProfile } from '../../../lib/scene3d/quality';
 import { BLOCK, RIVER, SIZE, generateCity } from '../../../lib/world/city/plan';
@@ -143,6 +143,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
   const volume = useBoundStore((s) => s.settings.voice.volume);
   useEffect(() => sound?.setVolume(volume ?? 1), [sound, volume]);
   const voices = useBoundStore((s) => s.settings.world.voices !== false);
+  const voicesTitle = useVoicesTitle(voices);
   const imagine = useBoundStore((s) => s.settings.world.imagine !== false);
   const people = useMemo<WorldPerson[]>(
     () => plan.districts.slice(1).flatMap((district, i) => (others[i] ? [{ ...others[i], ...district.spot }] : [])),
@@ -238,7 +239,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
               const { world } = useBoundStore.getState().settings;
               changeSettings({ world: { ...world, voices: !voices } });
             }}
-            title={voices ? 'People speak aloud (needs the voice model). Click for their words only.' : 'People’s words only. Click to hear them speak.'}
+            title={voicesTitle}
           >
             {voices ? <Volume2 size={13} /> : <VolumeX size={13} />} Voices
           </button>
