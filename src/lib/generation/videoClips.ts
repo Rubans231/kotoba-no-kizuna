@@ -3,7 +3,7 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
 import { resolvePersona } from '../personaResolver';
 import { today } from '../today';
-import { buddyLines } from '../../data/buddyLines';
+import { buddyLines, buddySpeaks } from '../../data/buddyLines';
 import { voiceOf } from '../voice/voices';
 import { spokenLines } from '../voice/player';
 import { clipKey, clipPrompt, clipSeconds, VIDEO_NEGATIVE } from '../video';
@@ -38,9 +38,10 @@ async function make(characterId: string): Promise<void> {
   if (settings.video.voice) {
     const { subjects, activeSubjectId } = useBoundStore.getState();
     const language = subjects.find((s) => s.id === activeSubjectId)?.language ?? '';
-    const line = buddyLines(characterId).morning;
-    const text = language === 'ja' || !language ? line.jp : line.en;
-    const lines = spokenLines(text, voiceOf(characterId, settings.voice.voices, proceduralCharacters), language === 'ja' || !language ? 'ja' : language);
+    // In the subject's language (English for one that isn't a language, or without lines in it).
+    const line = buddyLines(characterId, language).morning;
+    const voiceLanguage = buddySpeaks(language) ? language : '';
+    const lines = spokenLines(line.say, voiceOf(characterId, settings.voice.voices, proceduralCharacters), voiceLanguage);
     [audioPath, spoken] = await invoke<[string, number]>('render_speech_file', { lines });
   }
   const path = await invoke<string>('generate_character_video', {

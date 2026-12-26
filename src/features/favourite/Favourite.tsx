@@ -12,6 +12,7 @@ import { today } from '../../lib/today';
 import { changeSettings } from '../../lib/settings';
 import { Toggle } from '../settings/components/Toggle';
 import { Avatar } from '../shell/Avatar';
+import { SaidText } from '../shell/SaidText';
 import './favourite.css';
 
 /** The heart on a companion: she is the favourite, or can be made it. */
@@ -66,7 +67,8 @@ export function CheerPopIn() {
         setShown(cheer);
         say(cheer.voice);
         window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => setShown(null), readMs(cheer.text));
+        // Time to read it, and what is under it.
+        timer.current = window.setTimeout(() => setShown(null), readMs(`${cheer.text}${cheer.said.meaning ?? ''}`));
       }),
     [],
   );
@@ -82,7 +84,7 @@ function CheerCard({ cheer, onClose }: { cheer: Cheer; onClose: () => void }) {
       {picture && <img className="cheer__picture" src={picture} alt="" draggable={false} />}
       <span className="cheer__bubble">
         <strong>{cheer.name}</strong>
-        {cheer.text}
+        <SaidText said={cheer.said} language={cheer.language} as="span" />
       </span>
     </button>
   );
@@ -137,7 +139,7 @@ export function FavouriteGreeting() {
       {picture && <img className="greeting__picture" src={picture} alt={persona.displayName} draggable={false} />}
       <div className="greeting__text">
         <span className="greeting__name">{persona.displayName}</span>
-        <p className="greeting__line">{greeting.text}</p>
+        <SaidText said={greeting.said} language={greeting.language} className="greeting__line" />
       </div>
       <div className="greeting__tools">
         {greeting.voice && (

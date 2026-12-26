@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { artSrc } from '../../lib/artUrl';
 import { cheerFor, greetingFor } from '../../lib/cheers';
+import { SaidText } from '../shell/SaidText';
 import { heroView } from '../../lib/heroMedia';
 import { usePersona } from '../../lib/personaResolver';
 import { overallBondLevel } from '../../lib/relationship';
@@ -25,7 +26,7 @@ export function ProfileHero({ characterId, onChange }: { characterId: string; on
   const instance = useBoundStore((s) => Object.values(s.companions).find((c) => c.characterId === characterId));
   // Only the favourite speaks here; again when she becomes it.
   const isFavourite = Boolean(instance?.isFavorite);
-  const line = useMemo(() => (isFavourite && characterId ? cheerFor(greetingFor(new Date().getHours()))?.text : null), [characterId, isFavourite]);
+  const line = useMemo(() => (isFavourite && characterId ? cheerFor(greetingFor(new Date().getHours())) : null), [characterId, isFavourite]);
   const view = choice ? heroView(choice, art, assets, characterId) : null;
   const src = view ? (view.file ? artSrc(view.src) : view.src) : null;
   const name = persona?.displayName ?? '';
@@ -44,7 +45,7 @@ export function ProfileHero({ characterId, onChange }: { characterId: string; on
         )}
         {view?.cutout && <span className="pf-stage__floor" aria-hidden />}
       </div>
-      {line && <p className="pf-stage__line">“{line}”</p>}
+      {line && <SaidText said={line.said} language={line.language} className="pf-stage__line" quoted />}
       <button className="btn btn--small pf-stage__change" onClick={onChange} title="Who stands here, and what of her">
         <Pencil size={13} /> Change
       </button>

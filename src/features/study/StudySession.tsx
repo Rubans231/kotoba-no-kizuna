@@ -3,7 +3,7 @@ import { EyeOff, Moon, Pencil, Undo2, X } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { speakCard } from '../../lib/voice/voices';
 import { SpeakButton } from '../voice/SpeakButton';
-import { buddyLines } from '../../data/buddyLines';
+import { buddyLines, saidOf } from '../../data/buddyLines';
 import type { BuddyLine } from '../../data/buddyLines';
 import { deckPath } from '../../lib/study/decks';
 import { formatInterval } from '../../lib/study/scheduler';
@@ -18,6 +18,7 @@ import { PomodoroTimer } from '../pomodoro/PomodoroTimer';
 import { formatClock, usePomodoroLeft } from '../pomodoro/clock';
 import { CardEditor } from '../browse/CardEditor';
 import { Modal } from '../shell/Modal';
+import { SaidText } from '../shell/SaidText';
 import { useStudySession } from './useStudySession';
 import '../../panels.css';
 import './study.css';
@@ -35,16 +36,21 @@ function Buddy({ line }: { line: BuddyLine }) {
   return (
     <div className="buddy">
       {sprite && <img src={sprite} alt="" draggable={false} />}
-      <p className="welcome__line" lang="ja">
-        {line.jp}
-      </p>
-      <p className="muted">{line.en}</p>
+      <SaidText said={saidOf(line)} language={useLanguage()} className="welcome__line" />
     </div>
   );
 }
 
+/** The language of the subject being learned: her lines are in it. */
+function useLanguage(): string {
+  return useBoundStore((s) => (s.subjects.find((x) => x.id === s.activeSubjectId) ?? s.subjects[0])?.language ?? '');
+}
+
 function useBuddyLines() {
-  return buddyLines(useBoundStore((s) => s.companions[s.activeCompanionId ?? '']?.characterId));
+  return buddyLines(
+    useBoundStore((s) => s.companions[s.activeCompanionId ?? '']?.characterId),
+    useLanguage(),
+  );
 }
 
 function Break({ onSkip }: { onSkip: () => void }) {

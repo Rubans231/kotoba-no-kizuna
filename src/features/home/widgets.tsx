@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { MessageCircle, Play } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
-import { buddyLines, greetingFor } from '../../data/buddyLines';
+import { buddyLines, greetingFor, saidOf } from '../../data/buddyLines';
 import { useCompanionArt } from '../../lib/useCompanionArt';
 import { usePersona } from '../../lib/personaResolver';
 import { countCards, useTodayCards } from '../../lib/useToday';
@@ -12,6 +12,7 @@ import { cardToRecall, greetingWithRecall } from '../../lib/homeLine';
 import { subtreeIds } from '../../lib/study/decks';
 import { useT } from '../../lib/i18n';
 import { CharacterSprite } from '../chat/components/CharacterSprite';
+import { SaidText } from '../shell/SaidText';
 import { Heatmap } from './Heatmap';
 import { DeckCards } from './DeckCards';
 import '../../panels.css';
@@ -55,7 +56,9 @@ export function WelcomeWidget() {
   const due = countCards(byDeck[subject?.deckId ?? '']);
   const elsewhere = countCards(all) - due;
   const minutes = Math.max(1, Math.round((due * pace) / 60));
-  const lines = buddyLines(buddyId);
+  // In the subject's language, with its reading and meaning; English for a subject that isn't a language.
+  const language = subject?.language ?? '';
+  const lines = buddyLines(buddyId, language);
   const free = due === 0 && stats.cards > 0;
   const studied = useMemo(() => {
     const inSubject = subtreeIds(decks, subject?.deckId ?? null);
@@ -63,20 +66,14 @@ export function WelcomeWidget() {
   }, [cards, decks, subject?.deckId]);
   const line = free
     ? lines.free
-    : greetingWithRecall(greetingFor(lines, new Date().getHours()), studied, subject?.language ?? '', {
-        ja: (word) => `「${word}」、覚えてる？`,
-        en: (word) => t('home.recall', { word }),
-      });
+    : greetingWithRecall(greetingFor(lines, new Date().getHours()), studied, language, (word) => t('home.recall', { word }));
 
   return (
     <section className="card welcome">
       <div className="welcome__text">
-        <p className="welcome__line" lang="ja">
-          {line.jp}
-        </p>
+        <SaidText said={saidOf(line)} language={language} className="welcome__line" />
         <p className="muted" style={{ marginBottom: 20 }}>
-          {persona ? `${persona.displayName}: ` : ''}
-          {line.en}
+          {persona ? `— ${persona.displayName}` : ''}
         </p>
         <div className="row">
           {due > 0 ? (

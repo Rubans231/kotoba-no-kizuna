@@ -12,6 +12,9 @@ import { parseModelJson } from './modelJson';
 import { resolvePersona } from './personaResolver';
 import { spokenLines } from './voice/player';
 import { voiceForPersona } from './voice/voices';
+import { asSaid, languageName, mostlyInLanguage, saidRules, saidShape, toSaid } from './immersion';
+import type { Said } from './immersion';
+import { genericCheer, hasGenericCheers } from '../data/cheerLines';
 
 /**
  * The favourite companion's moments with the player: she greets on the home
@@ -23,6 +26,11 @@ import { voiceForPersona } from './voice/voices';
  * each voiced (`cheervoice:...`), and three poses drawn from her sprite
  * (`cheerpose:<characterId>:<pose>`), each as she would do it. Until they
  * are made, generic lines stand in, and her usual sprite.
+ *
+ * In a language subject (the active one) she says them in the language, at
+ * the learner's level, each with its reading and meaning; her lines keep the
+ * language they are in, and are written again when it changes. The old ones
+ * are said until the new ones are there.
  */
 
 export type CheerMoment = 'greet_morning' | 'greet_day' | 'greet_evening' | 'greet_night' | 'review_start' | 'review_streak' | 'review_struggle' | 'review_done';
@@ -42,17 +50,7 @@ const MOMENTS: Record<CheerMoment, { when: string; pose: CheerPose; delivery: st
   review_done: { when: 'they finished the session', pose: 'cheer', delivery: 'Proud and happy.' },
 };
 
-/** What anyone would say, until hers are written. */
-const GENERIC: Record<CheerMoment, string[]> = {
-  greet_morning: ['Morning! Ready for today?'],
-  greet_day: ["Hey, you're here! Let's do this."],
-  greet_evening: ['Evening! A little study before you rest?'],
-  greet_night: ["Up this late? Let's make it count."],
-  review_start: ["Alright, let's go! You've got this."],
-  review_streak: ["Look at you go! Keep it up!"],
-  review_struggle: ["Hey, misses are how it sticks. Keep going!"],
-  review_done: ['All done! I knew you could do it.'],
-};
+
 
 /** Each pose as she would do it. */
 const POSE_ART: Record<Temperament, Record<CheerPose, string>> = {
@@ -64,8 +62,8 @@ const POSE_ART: Record<Temperament, Record<CheerPose, string>> = {
 };
 
 const PER_MOMENT = 3;
-/** Written, voiced and drawn again when this changes. */
-const VERSION = 1;
+/** Written and voiced again when this changes. 2: in the language learned, with its reading and meaning. */
+const VERSION = 2;
 
 const linesKey = (characterId: string) => `cheerlines:${characterId}`;
 const voiceKey = (characterId: string, moment: CheerMoment, i: number) => `cheervoice:${characterId}:${moment}.${i}`;
@@ -79,9 +77,37 @@ function readJson<T>(value: string | undefined): T | null {
   }
 }
 
-export function linesOf(characterId: string): Record<CheerMoment, string[]> | null {
-  const saved = readJson<{ v: number; lines: Record<CheerMoment, string[]> }>(useBoundStore.getState().generatedAssets[linesKey(characterId)]);
-  return saved?.v === VERSION ? saved.lines : null;
+export type CheerLines = Record<CheerMoment, Said[]>;
+
+interface SavedLines {
+  v: number;
+  /** The language they are in; none before lines were written in it (English). */
+  language?: string;
+  lines: Record<CheerMoment, unknown[]>;
+}
+
+/** The language she speaks to the player in: the active subject's, '' (English) for one that isn't a language. */
+export function cheerLanguage(): string {
+  const { subjects, activeSubjectId } = useBoundStore.getState();
+  return (subjects.find((s) => s.id === activeSubjectId) ?? subjects[0])?.language ?? '';
+}
+
+function savedLines(characterId: string): SavedLines | null {
+  const saved = readJson<SavedLines>(useBoundStore.getState().generatedAssets[linesKey(characterId)]);
+  return saved && saved.lines && typeof saved.lines === 'object' ? saved : null;
+}
+
+/** Her lines as saved, and the language they are in (older ones, plain text, in English); null if none. */
+export function linesOf(characterId: string): { language: string; lines: CheerLines } | null {
+  const saved = savedLines(characterId);
+  if (!saved) return null;
+  const lines = Object.fromEntries(CHEER_MOMENTS.map((m) => [m, (saved.lines[m] ?? []).map(asSaid).filter((l): l is Said => Boolean(l))])) as CheerLines;
+  return { language: saved.language ?? '', lines };
+}
+
+/** Whether her lines are to be written again: the old way, or in another language than the one learned now. Pure. */
+export function cheersOutdated(saved: Pick<SavedLines, 'v' | 'language'> | null, language: string): boolean {
+  return !saved || saved.v !== VERSION || (saved.language ?? '') !== language;
 }
 
 /** Her picture in a pose, if drawn. */
@@ -99,50 +125,62 @@ export function greetingFor(hour: number): CheerMoment {
 }
 
 /** The instructions for writing her lines. Pure. */
-export function cheerPrompt(persona: Pick<CompanionPersona, 'displayName' | 'personality' | 'speechStyle'>): string {
+export function cheerPrompt(persona: Pick<CompanionPersona, 'displayName' | 'personality' | 'speechStyle'>, subject: { language: string; level: string } = { language: '', level: '' }): string {
+  const code = subject.language;
+  const each = code ? `Each line: short (at most 12 words), in her own voice.\n${saidRules(code, subject.level)}` : 'Each line: at most 12 words, plain everyday English in her own voice.';
   return `${persona.displayName} is the player's favourite companion in a learning app. Write what she says to them at these moments, in her own personality and way of speaking: like a friend who believes in them and pushes them to do their best, not a cheerleader robot. Casual, warm, short.
 Her personality: ${persona.personality}
 How she speaks: ${persona.speechStyle}
 
-Each line: at most 12 words, plain everyday English in her own voice (a word of Japanese is fine if she would). ${PER_MOMENT} different lines for each moment:
+${each}
+${PER_MOMENT} different lines for each moment:
 ${CHEER_MOMENTS.map((m) => `- ${m}: ${MOMENTS[m].when}`).join('\n')}
 
-Reply with only JSON: {${CHEER_MOMENTS.map((m) => `"${m}": [${Array(PER_MOMENT).fill('""').join(', ')}]`).join(', ')}}`;
+Reply with only JSON: {${CHEER_MOMENTS.map((m) => `"${m}": [${Array(PER_MOMENT).fill(code ? saidShape(code) : '""').join(', ')}]`).join(', ')}}`;
 }
 
-/** Her lines, cleaned: short, at most PER_MOMENT each; null if a moment has none. Pure. */
-export function cleanCheers(draft: unknown): Record<CheerMoment, string[]> | null {
+/**
+ * Her lines, cleaned: short, different, at most PER_MOMENT each, in the
+ * language (`language`, '' for English) with their reading and meaning;
+ * null if a moment has none, or if most slipped into English. Pure.
+ */
+export function cleanCheers(draft: unknown, language = ''): CheerLines | null {
   if (!draft || typeof draft !== 'object') return null;
-  const lines = {} as Record<CheerMoment, string[]>;
+  const lines = {} as CheerLines;
+  const written: string[] = [];
   for (const moment of CHEER_MOMENTS) {
     const given = (draft as Record<string, unknown>)[moment];
-    const said = (Array.isArray(given) ? given : [])
-      .filter((l): l is string => typeof l === 'string')
-      .map((l) => l.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '').trim())
-      .filter((l) => l && l.length <= 100);
-    lines[moment] = [...new Set(said)].slice(0, PER_MOMENT);
+    const list = Array.isArray(given) ? given : [];
+    written.push(...list.map((l) => (typeof l === 'string' ? l : String((l as Said | null)?.say ?? ''))).filter(Boolean));
+    const said = list.map((l) => toSaid(l, language, 101)).filter((l): l is Said => Boolean(l && l.say.length <= 100));
+    lines[moment] = said.filter((l, i) => said.findIndex((o) => o.say === l.say) === i).slice(0, PER_MOMENT);
     if (lines[moment].length === 0) return null;
   }
-  return lines;
+  return mostlyInLanguage(written, language) ? lines : null;
 }
 
 // ---------------------------------------------------------------------------
 // Made in the background, for the favourite
 // ---------------------------------------------------------------------------
 
+/** Writes her lines in the language learned now; until they are there, the old ones are said. */
 async function writeCheers(persona: CompanionPersona): Promise<void> {
   await waitForQuiet();
-  const reply = await askModel([{ role: 'system', content: cheerPrompt(persona) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], 1500);
-  const lines = cleanCheers(parseModelJson(reply.content ?? ''));
-  if (!lines) throw new Error('The model wrote too few of her lines');
-  await recordAsset(linesKey(persona.characterId), JSON.stringify({ v: VERSION, lines }));
+  const { subjects, activeSubjectId } = useBoundStore.getState();
+  const subject = subjects.find((s) => s.id === activeSubjectId) ?? subjects[0];
+  const language = subject?.language ?? '';
+  const reply = await askModel([{ role: 'system', content: cheerPrompt(persona, { language, level: subject?.level ?? '' }) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], language ? 3000 : 1500);
+  const lines = cleanCheers(parseModelJson(reply.content ?? ''), language);
+  if (!lines) throw new Error(`The model wrote too few of her lines${language ? `, or not in ${languageName(language)}` : ''}`);
+  await recordAsset(linesKey(persona.characterId), JSON.stringify({ v: VERSION, language, lines } satisfies SavedLines));
 }
 
 async function voiceCheer(persona: CompanionPersona, moment: CheerMoment, i: number): Promise<void> {
-  const text = linesOf(persona.characterId)?.[moment]?.[i];
-  if (!text) return;
+  const mine = linesOf(persona.characterId);
+  const text = mine?.lines[moment]?.[i]?.say;
+  if (!mine || !text) return;
   await waitForQuiet();
-  const [path] = await invoke<[string, number]>('render_speech_file', { lines: spokenLines(text, voiceForPersona(persona), '', MOMENTS[moment].delivery) });
+  const [path] = await invoke<[string, number]>('render_speech_file', { lines: spokenLines(text, voiceForPersona(persona), mine.language, MOMENTS[moment].delivery) });
   await recordAsset(voiceKey(persona.characterId, moment, i), JSON.stringify({ v: VERSION, text, path }));
 }
 
@@ -168,11 +206,14 @@ export const favouriteCheers: Producer = {
     const { generatedAssets, characterArt } = useBoundStore.getState();
     const id = persona.characterId;
     const tasks: GenerationTask[] = [];
-    const lines = linesOf(id);
-    if (!lines && canWrite()) tasks.push({ key: linesKey(id), label: `${persona.displayName}'s words for you`, run: () => writeCheers(persona) });
+    const language = cheerLanguage();
+    const outdated = cheersOutdated(savedLines(id), language);
+    if (outdated && canWrite()) tasks.push({ key: linesKey(id), label: `${persona.displayName}'s words for you${language ? ` in ${languageName(language)}` : ''}`, run: () => writeCheers(persona) });
+    // Voiced once they are the ones to keep: the old ones are shown meanwhile, as they were voiced.
+    const lines = outdated ? null : linesOf(id)?.lines;
     if (lines && canVoice()) {
       for (const moment of CHEER_MOMENTS) {
-        lines[moment].forEach((text, i) => {
+        lines[moment].forEach(({ say: text }, i) => {
           const voiced = readJson<{ v: number; text: string }>(generatedAssets[voiceKey(id, moment, i)]);
           if (voiced?.v !== VERSION || voiced.text !== text) tasks.push({ key: voiceKey(id, moment, i), label: `${persona.displayName}: "${text.slice(0, 40)}"`, run: () => voiceCheer(persona, moment, i) });
         });
@@ -196,6 +237,10 @@ export interface Cheer {
   moment: CheerMoment;
   characterId: string;
   name: string;
+  /** What she says; in a language, with its reading and meaning. */
+  said: Said;
+  /** The language it is in ('' for English). */
+  language: string;
   text: string;
   /** Her voice saying it, if made. */
   voice: string | null;
@@ -211,18 +256,25 @@ export function cheerFor(moment: CheerMoment, random = Math.random()): Cheer | n
   const persona = favouritePersona();
   if (!persona) return null;
   const id = persona.characterId;
-  const mine = linesOf(id)?.[moment];
-  const lines = mine ?? GENERIC[moment];
+  const saved = linesOf(id);
+  const mine = saved && saved.lines[moment].length > 0 ? saved.lines[moment] : null;
+  // Until hers are written: anyone's, in the language learned (English if there are none in it).
+  const wanted = cheerLanguage();
+  const language = mine ? saved!.language : hasGenericCheers(wanted) ? wanted : '';
+  const lines = mine ?? [genericCheer(language, moment)];
   const others = lines.map((_, i) => i).filter((i) => lines.length === 1 || i !== lastLine.get(`${id}:${moment}`));
   const index = others[Math.min(others.length - 1, Math.floor(random * others.length))];
   lastLine.set(`${id}:${moment}`, index);
+  const said = lines[index];
   const voiced = mine ? readJson<{ v: number; text: string; path: string }>(useBoundStore.getState().generatedAssets[voiceKey(id, moment, index)]) : null;
   return {
     moment,
     characterId: id,
     name: persona.displayName,
-    text: lines[index],
-    voice: voiced?.v === VERSION && voiced.text === lines[index] ? voiced.path : null,
+    said,
+    language,
+    text: said.say,
+    voice: voiced?.v === VERSION && voiced.text === said.say ? voiced.path : null,
     pose: poseOf(id, MOMENTS[moment].pose),
   };
 }

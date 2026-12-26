@@ -24,7 +24,9 @@ Companions tab, makes a companion your favourite (one at a time; click again to 
 Her lines are written for her by the language model in her personality, voiced in her voice,
 and three poses (waving, cheering, encouraging) are drawn from her sprite, each as she would
 do it: all in the background, once (`src/lib/cheers.ts`). Until then, plain lines and her usual
-sprite stand in. **Settings > Companions > Your favourite**: who, and whether she greets, pops
+sprite stand in. In a language subject (the active one) she says them in the language, at your
+level, with the reading and meaning under them; they are written again when the active
+subject's language changes, and the old ones are said until then. **Settings > Companions > Your favourite**: who, and whether she greets, pops
 in during reviews and speaks.
 
 ## Editing

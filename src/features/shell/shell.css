@@ -528,3 +528,8 @@ button.deck-row__toggle {
 .missing-art h3 { display: flex; align-items: center; gap: 8px; margin-top: 0; }
 .missing-art ul { margin: 0 0 12px; padding-left: 20px; }
 .missing-art li { margin: 4px 0; }
+
+/* Something a character says in the language being learned (SaidText): the line, its reading and meaning under it. */
+.said__say { display: block; }
+.said__reading { display: block; margin-top: 2px; font-size: 0.82em; opacity: 0.75; }
+.said__meaning { display: block; margin-top: 2px; font-size: 0.82em; font-style: italic; opacity: 0.7; }
