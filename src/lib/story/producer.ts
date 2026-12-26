@@ -11,10 +11,11 @@ import { spokenLines } from '../voice/player';
 import { voiceOf } from '../voice/voices';
 import { notify } from '../notify';
 import { canDraw, recordAsset, waitToDraw } from '../generation/assets';
+import { deleteGeneratedAssets } from '../db';
 import type { GenerationTask, Producer } from '../generation/queue';
 import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
-import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, storyPrompt } from './story';
+import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, storyPrompt, wrongLanguage } from './story';
 import type { Story, StoryBrief, StoryMode, StorySource } from './story';
 import { isTrusted, languageMode, pickCast } from './casting';
 import { diaryOf } from '../life';
@@ -172,18 +173,32 @@ async function groundingFor(subject: Subject, topic: string, mode: StoryMode, ch
   return null;
 }
 
-async function writeOneStory(): Promise<void> {
+/** The cast of a story to write again: the same people, those of them who can still appear. */
+function castOf(story: Story): CompanionPersona[] {
+  const now = castable();
+  return story.cast.map((id) => now.find((p) => p.characterId === id)).filter((p): p is CompanionPersona => Boolean(p));
+}
+
+/**
+ * Writes a story, or writes again one that was written in the wrong
+ * language (`retell`): the same people, scenes, places and props, the
+ * pictures already made kept; it replaces the old one once it is ready.
+ */
+async function writeOneStory(retell?: Story): Promise<void> {
   await waitForQuiet();
-  const subject = currentSubject();
-  const wanted = askedHosts.shift() ?? null;
-  const cast = pickCast(castable(), allStories().filter((s) => s.kind === 'story'), wanted);
+  const subjects = useBoundStore.getState().subjects;
+  const subject = retell ? subjects.find((s) => s.id === retell.subjectId) : currentSubject();
+  const wanted = retell ? null : (askedHosts.shift() ?? null);
+  const kept = retell ? castOf(retell) : [];
+  const cast = kept.length ? kept : pickCast(castable(), allStories().filter((s) => s.kind === 'story'), wanted);
   if (!subject || cast.length === 0) return;
   const [host] = cast;
-  const topic = nextTopic(subject);
-  const mode: StoryMode = subject.language ? languageMode(host) : 'lesson';
+  const topic = retell ? (retell.lesson || retell.title).replace(/[.!?]+$/, '') : nextTopic(subject);
+  const mode: StoryMode = retell?.mode ?? (subject.language ? languageMode(host) : 'lesson');
   // What the context has room for, beside the instructions and the story written back.
   const chars = Math.min(3500, charsFor((await contextTokens()) * 0.2));
-  const grounding = await groundingFor(subject, topic, mode, chars);
+  // A story written again already has its facts in its script.
+  const grounding = retell ? null : await groundingFor(subject, topic, mode, chars);
   const people = cast.map((p) => ({ id: p.characterId, name: p.displayName, personality: p.personality, speechStyle: p.speechStyle }));
   const brief: StoryBrief = {
     subject,
@@ -191,19 +206,36 @@ async function writeOneStory(): Promise<void> {
     cast: people,
     mode,
     grounding: grounding && { text: grounding.text, from: grounding.from },
-    hostLife: diaryOf(host.characterId).at(-1)?.arc,
+    hostLife: retell ? undefined : diaryOf(host.characterId).at(-1)?.arc,
     languageName: LANGUAGE_NAMES[subject.language],
+    retell,
   };
   // A story that comes back unplayable (no working question, nothing to show) is written again.
   let story: Story | null = null;
   for (let attempt = 0; attempt < 2 && !story; attempt++) {
     const draft = await write(storyPrompt(brief));
-    story = normalizeStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString() });
+    story = normalizeStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString(), language: subject.language });
   }
-  if (!story) throw new Error('The model wrote a story without a question that works, twice');
+  if (!story) throw new Error(`The model wrote a story without a question that works${subject.language ? `, or not in ${LANGUAGE_NAMES[subject.language] ?? subject.language}` : ''}, twice`);
   story.host = host.characterId;
   story.mode = mode;
   if (grounding) story.sources = grounding.sources;
+  if (retell) {
+    story.replaces = retell.id;
+    // In its old place on the list, watched if it was.
+    story.createdAt = retell.createdAt;
+    story.seen = retell.seen;
+    if (retell.sources) story.sources = retell.sources;
+    // Places and props don't change with the language: what was painted is kept.
+    for (const place of story.places) {
+      const old = retell.places.find((p) => p.id === place.id);
+      if (old?.image !== undefined) place.image = old.image;
+    }
+    for (const prop of story.props) {
+      const old = retell.props.find((p) => p.id === prop.id);
+      if (old?.image !== undefined) Object.assign(prop, { image: old.image, ...(old.credit && { credit: old.credit }) });
+    }
+  }
   await saveStory(story);
 }
 
@@ -289,7 +321,8 @@ async function voiceLine(story: Story, sceneIndex: number, beatIndex: number): P
   if (beat.kind !== 'line') return;
   const { settings, proceduralCharacters, subjects } = useBoundStore.getState();
   const voice = voiceOf(beat.who, settings.voice.voices, proceduralCharacters);
-  const language = subjects.find((s) => s.id === story.subjectId)?.language ?? '';
+  // The language the story is in: an old one in English is spoken in English.
+  const language = story.language ?? subjects.find((s) => s.id === story.subjectId)?.language ?? '';
   const delivery = beat.mood === 'neutral' ? '' : `Sounding ${beat.mood}.`;
   const [path] = await invoke<[string, number]>('render_speech_file', { lines: spokenLines(beat.say, voice, language, delivery) });
   beat.audio = path;
@@ -356,6 +389,7 @@ function stepFor(story: Story): GenerationTask | null {
         story.status = 'ready';
         holds.delete(storyKey(story));
         await saveStory(story);
+        if (story.replaces) return dropReplaced(story);
         if (story.kind === 'story') notify({ kind: 'done', title: 'A new story is ready', text: story.title, action: { label: 'Watch', run: () => openStory(story) } });
       },
     };
@@ -409,6 +443,26 @@ export function askForStory(host: string | null = null): void {
   hurry(STORIES_GROUP, 'story:');
 }
 
+/** The language a story's subject is learned in: '' for a subject that isn't a language, undefined if the subject is gone. */
+function subjectLanguage(story: Story): string | undefined {
+  return useBoundStore.getState().subjects.find((s) => s.id === story.subjectId)?.language;
+}
+
+/** A story written again is ready: it takes the old one's place. */
+async function dropReplaced(story: Story): Promise<void> {
+  const old = `story:${story.replaces}`;
+  useBoundStore.getState().dropGeneratedAssets(old);
+  await deleteGeneratedAssets(old);
+}
+
+/** Stories in the wrong language for their subject, not being written again already, the newest first. */
+function staleStories(known: Story[]): Story[] {
+  const replaced = new Set(known.flatMap((s) => (s.replaces ? [s.replaces] : [])));
+  return known
+    .filter((s) => s.status === 'ready' && !replaced.has(s.id) && wrongLanguage(s, subjectLanguage(s)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 export function openStory(story: Story): void {
   useBoundStore.getState().setPlayingStory(storyKey(story));
 }
@@ -428,6 +482,13 @@ export const stories: Producer = {
     const unwatched = known.filter((s) => s.kind === 'story' && !s.seen).length;
     if (!canWrite()) return tasks;
     if (unwatched < STORIES_WANTED + asked && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
+    // Stories in the wrong language (before a language subject's were written in it): written again, one at a time.
+    const retelling = known.some((s) => s.replaces && s.status !== 'ready');
+    // One that was ready but whose old story is still there (the app closed in between): the old one goes now.
+    for (const done of known.filter((s) => s.replaces && s.status === 'ready' && known.some((o) => o.id === s.replaces)))
+      tasks.push({ key: `story:replace:${done.id}`, label: `"${done.title}" replaces the old one`, run: () => dropReplaced(done) });
+    const stale = retelling ? undefined : staleStories(known)[0];
+    if (stale) tasks.push({ key: `story:retell:${stale.id}`, label: `Writing "${stale.title}" again in ${LANGUAGE_NAMES[subjectLanguage(stale) ?? ''] ?? 'its language'}`, run: () => writeOneStory(stale) });
     for (const persona of castable().slice(0, 3)) {
       const waiting = known.filter((s) => s.kind === 'moment' && s.cast[0] === persona.characterId && !s.seen).length;
       if (waiting < MOMENTS_WANTED) tasks.push({ key: `moment:new:${persona.characterId}`, label: `A moment with ${persona.displayName}`, run: () => writeMoment(persona) });

@@ -114,6 +114,8 @@ export interface AppSettings {
   moments: boolean;
   /** The sound of the place behind a story (a café, a train): how loud, and whether at all. */
   storySound: { volume: number; muted: boolean };
+  /** Under each line of a language story: how it is read (Japanese, Chinese), and what it means in English. */
+  storyText: { reading: boolean; meaning: boolean };
   /** The world of each subject: its seed, by subject ID, once the player asked for another (src/features/world/). */
   /** quests: by subject ID, the city's quests (src/lib/world/quests.ts). */
   /** voices: the city's people speak aloud (off: their words only). people: by subject ID, what they remember of the player, for the city with that seed (src/lib/world/city/people/talk.ts). tendencies: by subject ID, what the player tends to do there (tendencies.ts). imagine: the language model may propose what happens (off: the rules only). */
@@ -157,6 +159,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   setupChoice: null,
   moments: true,
   storySound: { volume: 0.5, muted: false },
+  storyText: { reading: true, meaning: true },
   world: { seeds: {}, land: 'city' },
   cheers: { enabled: true, inReviews: true, voice: true },
   autoTalk: false,

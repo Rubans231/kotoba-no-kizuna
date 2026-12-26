@@ -81,6 +81,7 @@ export async function loadSettings(): Promise<AppSettings> {
     headmaster: { ...DEFAULT_SETTINGS.headmaster, ...saved.headmaster },
     summon: { ...DEFAULT_SETTINGS.summon, ...saved.summon },
     storySound: { ...DEFAULT_SETTINGS.storySound, ...saved.storySound },
+    storyText: { ...DEFAULT_SETTINGS.storyText, ...saved.storyText },
     collection: {
       ...DEFAULT_SETTINGS.collection,
       ...saved.collection,

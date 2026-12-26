@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { BookmarkPlus, FastForward, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { changeSettings } from '../../lib/settings';
 import { invoke } from '@tauri-apps/api/core';
@@ -8,7 +8,7 @@ import type { Expression } from '../../core/types/expression';
 import { mediaSrc } from '../../lib/artUrl';
 import { useCompanionArt } from '../../lib/useCompanionArt';
 import { resolvePersona } from '../../lib/personaResolver';
-import { NARRATOR, stageOf } from '../../lib/story/story';
+import { NARRATOR, READ_ALOUD, stageOf } from '../../lib/story/story';
 import type { Slot } from '../../lib/story/story';
 import type { Story } from '../../lib/story/story';
 import { saveStory } from '../../lib/story/producer';
@@ -52,12 +52,13 @@ const TYPE_STEP = 2;
 const TYPE_MS = 22;
 
 /**
- * A line typed out. Its own component, so that typing re-renders only the
- * text, not the whole scene (the cast, their sprites, the controls); the
- * timer stops when the line is out. `done` tells the player whether a click
+ * A line typed out, and once it is out, what comes `after` it (its reading
+ * and meaning). Its own component, so that typing re-renders only the text,
+ * not the whole scene (the cast, their sprites, the controls); the timer
+ * stops when the line is out. `done` tells the player whether a click
  * finishes the line or goes on. Remount it (key) for each line.
  */
-function TypedLine({ text, whole, done }: { text: string; whole: boolean; done: RefObject<boolean> }) {
+function TypedLine({ text, whole, done, after }: { text: string; whole: boolean; done: RefObject<boolean>; after?: ReactNode }) {
   const [typed, setTyped] = useState(0);
   useEffect(() => {
     if (whole) return;
@@ -75,8 +76,16 @@ function TypedLine({ text, whole, done }: { text: string; whole: boolean; done: 
   useEffect(() => {
     done.current = shown >= text.length;
   }, [done, shown, text]);
-  return <p>{text.slice(0, shown)}</p>;
+  return (
+    <>
+      <p>{text.slice(0, shown)}</p>
+      {shown >= text.length && after}
+    </>
+  );
 }
+
+/** What the reading of a language is called, on its button. */
+const READING_LABEL: Record<string, string> = { ja: 'かな', zh: 'Pīnyīn' };
 
 /**
  * A story or moment, full screen: the place behind, the cast standing in it
@@ -110,6 +119,7 @@ export function StoryPlayer() {
   const moods = useRef<Record<string, Expression>>({});
   const [skipped, setSkipped] = useState(false);
   const sound = useBoundStore((s) => s.settings.storySound);
+  const aids = useBoundStore((s) => s.settings.storyText);
   const close = () => {
     stopSpeaking();
     void invoke('stop_ambience').catch(() => {});
@@ -134,6 +144,7 @@ export function StoryPlayer() {
   }, [heard]);
   useEffect(() => () => void invoke('stop_ambience').catch(() => {}), []);
   const changeSound = (patch: Partial<typeof sound>) => changeSettings({ storySound: { ...useBoundStore.getState().settings.storySound, ...patch } });
+  const toggleAid = (aid: keyof typeof aids) => changeSettings({ storyText: { ...useBoundStore.getState().settings.storyText, [aid]: !aids[aid] } });
 
   const next = () => {
     if (!story || !scene) return;
@@ -154,7 +165,8 @@ export function StoryPlayer() {
     setEnded(true);
     setSkipped(skipping);
     if (!story.seen && !skipping) {
-      void saveStory({ ...story, seen: true });
+      // Unless it was replaced meanwhile (written again in its language): that one is kept as it is.
+      if (key && useBoundStore.getState().generatedAssets[key]) void saveStory({ ...story, seen: true });
       if (story.kind === 'story') {
         // Her stories grow her talents, and a story fortune pays more.
         const host = story.host ?? story.cast[0];
@@ -214,6 +226,20 @@ export function StoryPlayer() {
   const speaker = beat?.kind === 'line' ? beat.who : null;
   const speakerName = speaker && speaker !== NARRATOR ? (resolvePersona(speaker, useBoundStore.getState().proceduralCharacters)?.displayName ?? '') : '';
   const background = mediaSrc(place?.image);
+  // A language story: the reading (Japanese, Chinese) and meaning of each line, each shown or not.
+  const language = story.language ?? '';
+  const reads = Boolean(READ_ALOUD[language]);
+  const lineAids =
+    beat?.kind === 'line' && ((aids.reading && beat.reading) || (aids.meaning && beat.meaning)) ? (
+      <div className="story__aids">
+        {aids.reading && beat.reading && (
+          <p className="story__reading" lang={language}>
+            {beat.reading}
+          </p>
+        )}
+        {aids.meaning && beat.meaning && <p className="story__meaning">{beat.meaning}</p>}
+      </div>
+    ) : null;
 
   const pick = (i: number) => {
     if (beat?.kind !== 'quiz' || answer !== null) return;
@@ -228,7 +254,7 @@ export function StoryPlayer() {
   const keep = () => {
     const subject = useBoundStore.getState().subjects.find((s) => s.id === story.subjectId);
     if (!subject) return;
-    saveCards(story.takeaways.map((t) => newCard(subject.deckId, { front: t.front, back: t.back, reading: '', notes: `From the story "${story.title}"`, mnemonic: '', tags: ['story'] }, story.cast[0] ?? null)));
+    saveCards(story.takeaways.map((t) => newCard(subject.deckId, { front: t.front, back: t.back, reading: t.reading ?? '', notes: `From the story "${story.title}"`, mnemonic: '', tags: ['story'] }, story.cast[0] ?? null)));
     setKept(true);
   };
 
@@ -245,10 +271,21 @@ export function StoryPlayer() {
       ))}
 
       {prop && (
-        <figure className="story__prop" key={prop.id}>
-          {prop.image ? <img src={mediaSrc(prop.image) ?? ''} alt={prop.name} draggable={false} /> : <div className="story__prop-name">{prop.name}</div>}
+        // A prop that couldn't be drawn or found is its name only: a small card, not an empty picture frame.
+        <figure className={`story__prop ${prop.image ? '' : 'story__prop--word'}`} key={prop.id}>
+          {prop.image && <img src={mediaSrc(prop.image) ?? ''} alt={prop.name} draggable={false} />}
           <figcaption>
-            {prop.name}
+            {prop.word ? (
+              <>
+                <span className="story__prop-word" lang={language}>
+                  {prop.word}
+                </span>
+                {prop.reading && aids.reading && <span className="story__reading">{prop.reading}</span>}
+                {aids.meaning && <span className="story__meaning">{prop.name}</span>}
+              </>
+            ) : (
+              prop.name
+            )}
             {prop.credit && <small>{prop.credit}</small>}
           </figcaption>
         </figure>
@@ -257,7 +294,7 @@ export function StoryPlayer() {
       {!ended && beat?.kind === 'line' && (
         <div className={`story__box ${speaker === NARRATOR ? 'story__box--narrator' : ''}`}>
           {speakerName && <div className="story__name">{speakerName}</div>}
-          <TypedLine key={`${at.scene}-${at.beat}`} text={beat.say} whole={whole} done={typedOut} />
+          <TypedLine key={`${at.scene}-${at.beat}`} text={beat.say} whole={whole} done={typedOut} after={lineAids} />
         </div>
       )}
       {!ended && beat?.kind === 'quiz' && (
@@ -295,7 +332,8 @@ export function StoryPlayer() {
             <ul>
               {story.takeaways.map((t) => (
                 <li key={t.front}>
-                  <strong>{t.front}</strong>: {t.back}
+                  <strong lang={language || undefined}>{t.front}</strong>
+                  {t.reading && <span className="story__reading"> ({t.reading})</span>}: {t.back}
                 </li>
               ))}
             </ul>
@@ -342,6 +380,16 @@ export function StoryPlayer() {
               onChange={(e) => changeSound({ volume: Number(e.target.value), muted: Number(e.target.value) === 0 })}
             />
           </span>
+        )}
+        {language && reads && (
+          <button className="btn btn--small story__aid" onClick={() => toggleAid('reading')} aria-pressed={aids.reading} title="How each line is read">
+            {READING_LABEL[language] ?? 'Reading'}
+          </button>
+        )}
+        {language && (
+          <button className="btn btn--small story__aid" onClick={() => toggleAid('meaning')} aria-pressed={aids.meaning} title="What each line means, in English">
+            EN
+          </button>
         )}
         <button className="btn btn--small" onClick={() => setAuto((a) => !a)} aria-pressed={auto} title="Go on by itself after each line">
           {auto ? <Pause size={13} /> : <Play size={13} />} Auto

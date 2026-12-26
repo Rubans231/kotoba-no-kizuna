@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NARRATOR, answerIndex, guessSound, madeShare, nextToMake, normalizeStory, stageOf, storyPrompt } from './story';
+import { NARRATOR, answerIndex, guessSound, inLanguage, madeShare, nextToMake, normalizeStory, stageOf, storyPrompt, wrongLanguage } from './story';
 
 const cast = [
   { id: 'aoi_grammar', name: 'Aoi' },
@@ -138,5 +138,99 @@ describe('a question in a story', () => {
     expect(normalizeStory(broken, cast, meta)).toBeNull();
     // A moment has no questions.
     expect(normalizeStory({ scenes: [{ place: 'room', beats: [{ who: 'Aoi', say: 'Hi!' }, { who: 'Aoi', say: 'Bye!' }] }] }, cast, { ...meta, kind: 'moment' })).not.toBeNull();
+  });
+});
+
+describe("a language subject's story", () => {
+  const jaMeta = { ...meta, subjectId: 'ja', language: 'ja' };
+  const lines = [
+    { who: 'Rin', say: 'もう、先生！プロフィールを変えたら、すごいことになっちゃった！', reading: 'もう、せんせい！プロフィールをかえたら、すごいことになっちゃった！', meaning: 'Ugh, sensei! I changed my profile and it blew up!', mood: 'embarrassed', show: 'icon' },
+    { who: 'Aoi', say: '落ち着いて。何が起きたの？', reading: '落ち着いて', meaning: 'Calm down. What happened?', mood: 'neutral' },
+    { who: 'narrator', say: 'リンはスマホを見せた。', english: 'Rin showed her phone.' },
+    { quiz: 'What does 変えたら mean?', choices: ['when I changed it', 'when I saw it'], answer: 0, why: '変える: to change.' },
+  ];
+  const jaDraft = {
+    title: 'My Profile Blew Up',
+    places: [{ id: 'classroom', look: 'a classroom with a chalkboard' }],
+    props: [{ id: 'icon', name: 'chat icon', word: 'アイコン', reading: 'あいこん', look: 'a chat icon' }],
+    scenes: [{ place: 'classroom', beats: lines }],
+    takeaways: [{ front: '変える', reading: 'かえる', back: 'to change' }],
+  };
+
+  it('keeps each line as said, its reading and its meaning, and says which language it is in', () => {
+    const story = normalizeStory(jaDraft, cast, jaMeta)!;
+    expect(story.language).toBe('ja');
+    const [rin, aoi, narration] = story.scenes[0].beats;
+    expect(rin).toMatchObject({ say: lines[0].say, reading: lines[0].reading, meaning: lines[0].meaning, show: 'icon' });
+    // A "reading" with kanji in it isn't one.
+    expect(aoi).toMatchObject({ say: '落ち着いて。何が起きたの？', meaning: 'Calm down. What happened?' });
+    expect(aoi.kind === 'line' && aoi.reading).toBeUndefined();
+    expect(narration).toMatchObject({ who: NARRATOR, meaning: 'Rin showed her phone.' });
+    expect(story.props[0]).toMatchObject({ name: 'chat icon', word: 'アイコン', reading: 'あいこん' });
+    expect(story.takeaways[0]).toEqual({ front: '変える', reading: 'かえる', back: 'to change' });
+  });
+
+  it('is written again when the model slipped back into English', () => {
+    const english = { ...jaDraft, scenes: [{ place: 'classroom', beats: [{ who: 'Rin', say: 'Ugh, Miyabi-sensei! My bio update is blowing up' }, { who: 'Aoi', say: 'Calm down.' }, lines[2], lines[3]] }] };
+    expect(normalizeStory(english, cast, jaMeta)).toBeNull();
+  });
+
+  it('has no reading or meaning when the subject is not a language', () => {
+    const story = normalizeStory(draft, cast, { ...meta, language: '' })!;
+    expect(story.language).toBe('');
+    const withExtras = normalizeStory({ ...draft, scenes: [{ place: 'science lab', beats: [{ who: 'Aoi', say: 'Look!', reading: 'x', meaning: 'y' }, ...draft.scenes[0].beats] }] }, cast, meta)!;
+    expect(withExtras.scenes[0].beats[0]).toEqual({ kind: 'line', who: 'aoi_grammar', say: 'Look!', mood: 'neutral' });
+    expect(story.props[0].word).toBeUndefined();
+  });
+
+  it('has a reading only in Japanese and Chinese', () => {
+    const es = normalizeStory({ ...jaDraft, scenes: [{ place: 'classroom', beats: [{ who: 'Rin', say: '¡Hola!', reading: 'ola', meaning: 'Hi!' }, { who: 'Aoi', say: 'Buenos días.', meaning: 'Good morning.' }, lines[3]] }] }, cast, { ...meta, language: 'es' })!;
+    expect(es.scenes[0].beats[0]).toMatchObject({ say: '¡Hola!', meaning: 'Hi!' });
+    expect(es.scenes[0].beats[0].kind === 'line' && es.scenes[0].beats[0].reading).toBeUndefined();
+  });
+
+  it('tells a line in the language from one that is not', () => {
+    expect([inLanguage('こんにちは', 'ja'), inLanguage('Hello', 'ja'), inLanguage('你好', 'zh'), inLanguage('안녕', 'ko'), inLanguage('Hello', 'ko'), inLanguage('Hola', 'es')]).toEqual([true, false, true, true, false, true]);
+  });
+
+  it('knows an old story in English is in the wrong language for a language subject, and only then', () => {
+    expect(wrongLanguage({ kind: 'story' }, 'ja')).toBe(true);
+    expect(wrongLanguage({ kind: 'story', language: '' }, 'ja')).toBe(true);
+    expect(wrongLanguage({ kind: 'story', language: 'ja' }, 'ja')).toBe(false);
+    expect(wrongLanguage({ kind: 'story' }, '')).toBe(false);
+    expect(wrongLanguage({ kind: 'story', language: 'ja' }, '')).toBe(true);
+    // Its subject gone, or a moment: left alone.
+    expect(wrongLanguage({ kind: 'story' }, undefined)).toBe(false);
+    expect(wrongLanguage({ kind: 'moment' }, 'ja')).toBe(false);
+  });
+});
+
+describe('how a story is asked for', () => {
+  const people = [{ id: 'rin', name: 'Rin', personality: 'Loud.', speechStyle: 'Slang.' }];
+  it('for a language, in the language at the level, with a reading and the meaning in English', () => {
+    const prompt = storyPrompt({ subject: { name: 'Japanese', level: 'N5', language: 'ja' }, topic: 'social media', cast: people, mode: 'personal', grounding: null, languageName: 'Japanese' });
+    expect(prompt).toContain('the story is told in Japanese, for a learner at level "N5"');
+    expect(prompt).toContain('hiragana and katakana only');
+    expect(prompt).toContain('"meaning": "in English"');
+    expect(prompt).toContain('"reading": "..."');
+    expect(prompt).not.toContain('Only English');
+  });
+  it('for Spanish, without a reading', () => {
+    const prompt = storyPrompt({ subject: { name: 'Spanish', level: 'A2', language: 'es' }, topic: 'food', cast: people, mode: 'culture', grounding: null, languageName: 'Spanish' });
+    expect(prompt).toContain('told in Spanish');
+    expect(prompt).not.toContain('"reading"');
+  });
+  it('for any other subject, in English', () => {
+    const prompt = storyPrompt({ subject: { name: 'History', level: '', language: '' }, topic: 'the Meiji era', cast: people, mode: 'lesson', grounding: null });
+    expect(prompt).toContain('- Only English.');
+    expect(prompt).not.toContain('"meaning"');
+    expect(prompt).not.toContain('"reading"');
+  });
+  it('to write an old story again: its script, and the same places and props', () => {
+    const old = normalizeStory(draft, cast, meta)!;
+    const prompt = storyPrompt({ subject: { name: 'Japanese', level: 'N5', language: 'ja' }, topic: old.lesson, cast: people, mode: 'culture', grounding: null, languageName: 'Japanese', retell: old });
+    expect(prompt).toContain('WRITE THIS STORY AGAIN in Japanese');
+    expect(prompt).toContain('aoi_grammar: Look at this little blob! [shows "amoeba"]');
+    expect(prompt).toContain('place ids ("science_lab") and prop ids ("amoeba")');
   });
 });

@@ -95,6 +95,31 @@ const CASES: Case[] = [
     },
   },
   {
+    id: 'storyJa',
+    label: 'Story in Japanese (Rin & Yui)',
+    make: () => {
+      const story = {
+        id: 'lab2', kind: 'story', subjectId: 'lab-ja', language: 'ja', title: 'My Profile Blew Up', lesson: 'Talking about social media in simple Japanese.',
+        cast: ['rin_slang', 'yui_kanji'], host: 'rin_slang', createdAt: '2026-12-24', status: 'ready', seen: false,
+        places: [{ id: 'classroom', look: 'a classroom', image: '/characters/aoi_grammar/scene.webp' }],
+        // Not drawn: shown as its name.
+        props: [{ id: 'chat_icon', name: 'chat icon', word: 'アイコン', reading: 'あいこん', real: false, look: '', image: '' }],
+        scenes: [{ place: 'classroom', beats: [
+          { kind: 'line', who: 'rin_slang', say: 'もう、先生！プロフィールを変えたら、すごいことになっちゃった！', reading: 'もう、せんせい！プロフィールをかえたら、すごいことになっちゃった！', meaning: 'Ugh, sensei! I changed my profile and it blew up!', mood: 'embarrassed', show: 'chat_icon' },
+          { kind: 'line', who: 'yui_kanji', say: '落ち着いて。何が起きたの？', reading: 'おちついて。なにがおきたの？', meaning: 'Calm down. What happened?', mood: 'neutral' },
+          { kind: 'quiz', question: 'What does 変えたら mean here?', choices: ['when I changed it', 'when I saw it', 'when I posted it'], answer: 0, why: '変える is "to change"; 〜たら is "when / after".' },
+        ] }],
+        takeaways: [{ front: '変える', reading: 'かえる', back: 'to change' }],
+      };
+      useBoundStore.setState((s) => ({
+        subjects: [{ id: 'lab-ja', name: 'Japanese', description: '', level: 'N5', topics: [], language: 'ja', deckId: 'd', schedule: [], createdAt: '' }],
+        generatedAssets: { ...s.generatedAssets, 'story:lab2': JSON.stringify(story) },
+        playingStory: 'story:lab2',
+      }));
+      return <StoryPlayer />;
+    },
+  },
+  {
     id: 'sprite',
     label: 'Chat sprite: poses and talking',
     make: () => <SpriteLab />,

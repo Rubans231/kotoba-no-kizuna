@@ -9,6 +9,7 @@ import type { Story } from '../../lib/story/story';
 import { resumeGeneration } from '../../lib/generation/queue';
 import { notify } from '../../lib/notify';
 import { madeShare } from '../../lib/story/story';
+import { LANGUAGE_NAMES } from '../../core/types/subject';
 import './story.css';
 
 
@@ -75,7 +76,10 @@ export function StoriesPage() {
     if (generation.running) return 'Waiting its turn...';
     return 'Waiting to go on...';
   };
-  const everyStory = allStories().filter((s) => s.kind === 'story');
+  const known = allStories().filter((s) => s.kind === 'story');
+  // One written again in its language stays out of sight until it is ready and takes the old one's place.
+  const retelling = new Set(known.flatMap((s) => (s.replaces && s.status !== 'ready' ? [s.replaces] : [])));
+  const everyStory = known.filter((s) => !(s.replaces && s.status !== 'ready'));
   const tellers = castable();
   const list = everyStory
     .filter((s) => !teller || hostOf(s) === teller)
@@ -166,6 +170,7 @@ export function StoriesPage() {
                 </small>
                 <small className={hold ? 'stories__hold' : undefined} title={hold ?? undefined}>
                   {ready ? (story.seen ? 'Watched' : 'New') : (hold ?? progressOf(story.title))}
+                  {retelling.has(story.id) && ` · being written again in ${LANGUAGE_NAMES[subjects.find((s) => s.id === story.subjectId)?.language ?? ''] ?? 'its language'}`}
                 </small>
               </div>
             </button>

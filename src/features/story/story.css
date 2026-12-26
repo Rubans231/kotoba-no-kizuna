@@ -35,7 +35,10 @@
 /* A prop as it comes up: framed, floating, with its credit if it is a photo. */
 .story__prop { position: absolute; left: 0; right: 0; top: 11vh; z-index: 4; margin: 0 auto; width: min(34vw, 420px); padding: 10px 10px 6px; border-radius: 14px; background: rgba(12, 10, 24, 0.78); border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6); animation: story-prop-in 0.7s cubic-bezier(0.2, 1.5, 0.4, 1), story-float 4s ease-in-out 0.7s infinite alternate; }
 .story__prop img { display: block; width: 100%; max-height: 34vh; object-fit: contain; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
-.story__prop-name { display: grid; place-items: center; height: 140px; font-size: 28px; font-weight: 700; }
+/* Without a picture: its name only, a small card. */
+.story__prop--word { width: fit-content; min-width: 160px; max-width: min(34vw, 420px); padding: 10px 22px 12px; }
+.story__prop--word figcaption { padding-top: 0; }
+.story__prop-word { font-size: 24px; font-weight: 700; }
 .story__prop figcaption { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 6px; font-weight: 600; }
 .story__prop small { font-weight: 400; font-size: 10px; opacity: 0.7; text-align: center; }
 @keyframes story-prop { from { opacity: 0; transform: translateX(-50%) scale(0.6) rotate(-4deg); } }
@@ -46,6 +49,15 @@
 .story__box { position: absolute; left: 8vw; right: 8vw; bottom: calc(7vh + 18px); z-index: 6; min-height: 110px; padding: 18px 26px; border-radius: 16px; background: linear-gradient(180deg, rgba(16, 12, 32, 0.82), rgba(8, 6, 18, 0.92)); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
 .story__box p { margin: 0; font-size: 21px; line-height: 1.5; }
 .story__box--narrator p { font-style: italic; opacity: 0.9; }
+/* A language story: under the line, how it is read and what it means. */
+.story__aids { margin-top: 6px; animation: story-aids 0.3s ease; }
+.story__box .story__reading { margin: 0; font-size: 15px; line-height: 1.4; color: #d6c8ff; opacity: 0.85; }
+.story__box .story__meaning { margin: 2px 0 0; font-size: 15px; line-height: 1.4; font-style: italic; opacity: 0.7; }
+.story__box--narrator .story__meaning, .story__box--narrator .story__reading { font-style: normal; }
+.story__prop .story__reading { font-size: 13px; font-weight: 400; color: #d6c8ff; }
+.story__prop .story__meaning { font-size: 12px; font-weight: 400; opacity: 0.7; }
+.story__end .story__reading { opacity: 0.75; }
+@keyframes story-aids { from { opacity: 0; } }
 .story__name { position: absolute; top: -16px; left: 22px; padding: 3px 16px; border-radius: 999px; background: var(--accent, #6cc6a0); color: #0b0b14; font-weight: 800; letter-spacing: 0.03em; }
 
 /* A question for the viewer, in the story. */
@@ -66,6 +78,7 @@
 .story__reward { color: var(--gold, #ffd166); font-weight: 700; }
 .story__controls { position: absolute; right: 14px; top: calc(7vh + 10px); z-index: 9; display: flex; gap: 6px; opacity: 0.75; }
 .story__controls:hover { opacity: 1; }
+.story__aid[aria-pressed='false'] { opacity: 0.5; text-decoration: line-through; }
 
 /* A moment: no letterbox title, and it comes in softly over the fading app. */
 .story--moment { animation-delay: 1s; }
