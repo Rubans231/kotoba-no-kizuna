@@ -199,6 +199,12 @@ they have, and what happens around them, the player included.
   they come after you; caught, you spend a while at the police station, fined. Step out in
   front of a car going too fast to stop and you wake up at the hospital, with a bill. The
   hospital, the police station and the train stations are named in the language (`civic.ts`).
+- **Fights and pockets.** R punches whoever is right in front of you: they may be knocked down,
+  and, as who they are, fight back, run and cry for help, or shout; whoever sees it tells you to
+  stop, flees or calls the police, and an officer who sees it comes for you. From behind someone,
+  "Pick the pocket of…" may get you their shards (best while they're busy); they notice later, or
+  catch you at it ("Thief!"). You have health (shown when hurt); knocked out, you wake up at the
+  hospital.
 - **Imagine** (at the top): the language model also proposes, now and then, something that
   happens with someone nearby, in a small language of steps (go somewhere, come up to you and
   say something, ask for something, drop what they hold, give it to you...), checked against

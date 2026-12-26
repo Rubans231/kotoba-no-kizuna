@@ -38,6 +38,12 @@ export type Group =
   | 'pairs'
   | 'child'
   | 'items'
+  | 'ow'
+  | 'fight'
+  | 'help'
+  | 'stopIt'
+  | 'thief'
+  | 'wallet'
   | 'numberYes'
   | 'numberNo'
   | 'nurse'
@@ -220,6 +226,12 @@ const EN: Table = {
   numberNo: ['Sorry, I don’t give my number out.'],
   p_number: ['Could I have your number?'],
   p_part: ['Let’s part here. See you!'],
+  ow: ['Ow! What was that for?!'],
+  fight: ['You want a fight?!'],
+  help: ['Help!'],
+  stopIt: ['Hey! Stop it!'],
+  thief: ['Thief! Stop!'],
+  wallet: ['My wallet’s gone!'],
   doing_home: ['I’m on my way home.'],
   doing_work: ['I’m going to work.'],
   doing_school: ['I’m going to class.'],
@@ -356,6 +368,12 @@ const JA: Table = {
   numberNo: [['すみません、番号はちょっと…', 'すみません、ばんごうはちょっと']],
   p_number: [['電話番号、教えてもらえますか？', 'でんわばんごう、おしえてもらえますか']],
   p_part: [['じゃあ、ここで。またね！', 'じゃあ、ここで。またね']],
+  ow: [['痛っ！何するんですか！', 'いたっ！なにするんですか']],
+  fight: [['やる気か！', 'やるきか']],
+  help: [['助けて！', 'たすけて']],
+  stopIt: [['ちょっと！やめなさい！', 'ちょっと！やめなさい']],
+  thief: [['泥棒！待て！', 'どろぼう！まて']],
+  wallet: [['財布がない！', 'さいふがない']],
   doing_home: [['家に帰るところです。', 'いえにかえるところです']],
   doing_work: [['仕事に行くところです。', 'しごとにいくところです']],
   doing_school: [['授業に行くところです。', 'じゅぎょうにいくところです']],
@@ -492,6 +510,12 @@ const ZH: Table = {
   numberNo: [['不好意思，我不太方便给号码。', 'bù hǎoyìsi, wǒ bú tài fāngbiàn gěi hàomǎ.']],
   p_number: [['能告诉我你的电话号码吗？', 'néng gàosu wǒ nǐ de diànhuà hàomǎ ma?']],
   p_part: [['那我们就在这儿分开吧。再见！', 'nà wǒmen jiù zài zhèr fēnkāi ba. zàijiàn!']],
+  ow: [['哎哟！你干什么？！', 'āiyō! nǐ gàn shénme?!']],
+  fight: [['你想打架吗？！', 'nǐ xiǎng dǎjià ma?!']],
+  help: [['救命啊！', 'jiùmìng a!']],
+  stopIt: [['喂！住手！', 'wèi! zhùshǒu!']],
+  thief: [['小偷！站住！', 'xiǎotōu! zhànzhù!']],
+  wallet: [['我的钱包不见了！', 'wǒ de qiánbāo bú jiàn le!']],
   doing_home: [['我正要回家。', 'wǒ zhèng yào huí jiā.']],
   doing_work: [['我去上班。', 'wǒ qù shàngbān.']],
   doing_school: [['我去上课。', 'wǒ qù shàngkè.']],
@@ -606,6 +630,12 @@ const KO: Table = {
   numberNo: ['죄송하지만, 번호는 좀…'],
   p_number: ['전화번호 알려 주실 수 있어요?'],
   p_part: ['그럼 여기서 헤어져요. 또 봐요!'],
+  ow: ['아야! 뭐 하는 거예요?!'],
+  fight: ['한번 해보자는 거야?!'],
+  help: ['도와주세요!'],
+  stopIt: ['저기요! 그만해요!'],
+  thief: ['도둑이야! 거기 서!'],
+  wallet: ['지갑이 없어졌어!'],
   doing_home: ['집에 가는 길이에요.'],
   doing_work: ['일하러 가는 길이에요.'],
   doing_school: ['수업 들으러 가요.'],
@@ -720,6 +750,12 @@ const ES: Table = {
   numberNo: ['Lo siento, no doy mi número.'],
   p_number: ['¿Me da su número?'],
   p_part: ['Nos despedimos aquí. ¡Hasta luego!'],
+  ow: ['¡Ay! ¿Pero qué hace?'],
+  fight: ['¿Quiere pelea?'],
+  help: ['¡Socorro!'],
+  stopIt: ['¡Oiga! ¡Pare ya!'],
+  thief: ['¡Al ladrón! ¡Pare!'],
+  wallet: ['¡Mi cartera ha desaparecido!'],
   doing_home: ['Voy a casa.'],
   doing_work: ['Voy al trabajo.'],
   doing_school: ['Voy a clase.'],
@@ -834,6 +870,12 @@ const FR: Table = {
   numberNo: ['Désolé, je ne donne pas mon numéro.'],
   p_number: ['Vous me donnez votre numéro ?'],
   p_part: ['On se quitte ici. À bientôt !'],
+  ow: ['Aïe ! Mais qu’est-ce qui vous prend ?!'],
+  fight: ['Vous cherchez la bagarre ?!'],
+  help: ['Au secours !'],
+  stopIt: ['Hé ! Arrêtez ça !'],
+  thief: ['Au voleur ! Arrêtez !'],
+  wallet: ['Mon portefeuille a disparu !'],
   doing_home: ['Je rentre à la maison.'],
   doing_work: ['Je vais au travail.'],
   doing_school: ['Je vais en cours.'],
@@ -948,6 +990,12 @@ const DE: Table = {
   numberNo: ['Tut mir leid, meine Nummer gebe ich nicht raus.'],
   p_number: ['Geben Sie mir Ihre Nummer?'],
   p_part: ['Dann trennen wir uns hier. Bis bald!'],
+  ow: ['Au! Was soll das?!'],
+  fight: ['Wollen Sie Streit?!'],
+  help: ['Hilfe!'],
+  stopIt: ['Hey! Hören Sie auf!'],
+  thief: ['Dieb! Stehen bleiben!'],
+  wallet: ['Mein Geldbeutel ist weg!'],
   doing_home: ['Ich gehe nach Hause.'],
   doing_work: ['Ich gehe zur Arbeit.'],
   doing_school: ['Ich gehe zum Unterricht.'],

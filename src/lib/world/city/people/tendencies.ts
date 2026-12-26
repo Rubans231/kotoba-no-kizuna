@@ -39,7 +39,10 @@ export type Deed =
   | 'warned'
   | 'fined'
   | 'arrested'
-  | 'hurt';
+  | 'hurt'
+  | 'punched'
+  | 'stole'
+  | 'caught';
 
 export interface Tendencies {
   /** Deeds overall, with recent ones counting more (halved every so often). */
@@ -91,6 +94,9 @@ const WEIGHT: Partial<Record<Deed, Partial<Reputation>>> = {
   warned: { mischief: 0.5 },
   fined: { mischief: 1.5 },
   arrested: { mischief: 3 },
+  punched: { mischief: 3 },
+  stole: { mischief: 1 },
+  caught: { mischief: 2 },
 };
 
 /** A count that keeps growing reads as 0 to 1, half at `half`. */

@@ -50,8 +50,10 @@ export type CityAction =
   | { kind: 'note'; text: string; title?: string }
   /** Caught by the police: to the station, with a fine. */
   | { kind: 'arrested'; fine: number }
-  /** Hit by a car: to the hospital. */
-  | { kind: 'hospital' }
+  /** Hit by a car, or knocked out in a fight: to the hospital. */
+  | { kind: 'hospital'; why?: 'car' | 'fight' }
+  /** Shards taken from someone's pocket. */
+  | { kind: 'stole'; amount: number }
   | { kind: 'sit' }
   | { kind: 'stand' }
   /** Something of the map's or the phone's (extras.ts): a station, the cab... */
@@ -74,6 +76,8 @@ export interface CityStatus extends WorldStatus {
   held: { name: string; offers: Offer[] } | null;
   /** A word on what just happened ("Clang.", "No one answers."). */
   flash: string | null;
+  /** The player's health, 0 to 1 (shown when hurt). */
+  health: number;
   /** The district the player is in, by its place in plan.districts. */
   district: number | null;
   /** The way the camera looks, for the map: radians, 0 is south (+z). */
@@ -122,7 +126,9 @@ const TALK_DISTANCE = 3.4;
 const SEAT_DROP = 0.42;
 const BOOST = 1.4;
 const INTRO_S = 4;
-const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't', 'u', 'q', 'f', 'g', 'v', '1', '2', '3', '4']);
+const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't', 'u', 'q', 'f', 'g', 'v', 'r', '1', '2', '3', '4']);
+/** A punch, out and back, s. */
+const PUNCH_S = 0.35;
 /** How often the director may have something happen around the player, s. */
 const DIRECT_EVERY = 6;
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -268,6 +274,12 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       case 'pickUp':
         if (thing) town.pickUp(me, thing);
         break;
+      case 'pickpocket':
+        if (target.kind === 'person') {
+          const got = town.pickpocket(me, target.id);
+          say(got > 0 ? `You slip ${got} shards from their pocket.` : 'Caught!');
+        }
+        break;
       case 'kick':
       case 'shake': {
         if (!thing) break;
@@ -335,6 +347,18 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     }
     return optionsAt(town, me, params.language, params.nameOf);
   };
+  /** A punch at whoever is right in front (or at the air). */
+  let punchAt = -10;
+  const punch = () => {
+    if (now - punchAt < PUNCH_S + 0.15 || seat) return;
+    punchAt = now;
+    const me = mine();
+    const id = town.nearest(me.x, me.z, 1.6);
+    if (id === null) return;
+    const p = town.people[id];
+    const ahead = ((p.x - me.x) * Math.sin(me.facing) + (p.z - me.z) * Math.cos(me.facing)) / Math.max(0.01, Math.hypot(p.x - me.x, p.z - me.z));
+    if (ahead > 0.3) town.punch(me, id);
+  };
   /** What the player does with what they hold. */
   const withHeld = (verb: 'use' | 'drop' | 'throw' | 'give') => {
     const me = mine();
@@ -388,6 +412,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     else if (key === 'q') withHeld('drop');
     else if (key === 'f') withHeld('throw');
     else if (key === 'g') withHeld('give');
+    else if (key === 'r') punch();
     else if (key === 'v') {
       town.wave(mine());
       say('You wave.');
@@ -460,6 +485,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   let since = 0;
   let lastDirect = 0;
   let lastHit = -100;
+  /** The camera shaken (hit), fading. */
+  let shake = 0;
   let lastHappened = -100;
   const directing = random(plan.seed ^ 0x5eed);
   const onRoad: { x: number; z: number }[] = [];
@@ -521,7 +548,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     // Where the camera looks; from the front, back at you.
     const ahead = turnTo(player.rotation.y, view.yaw + Math.PI);
     const look = speed > 0.5 ? 0 : Math.abs(ahead) > 1.9 ? turnTo(player.rotation.y, view.yaw) : ahead;
-    hero.update(t, dt, { speed, turning, airborne, rising, look, sitting: seat !== null });
+    hero.update(t, dt, { speed, turning, airborne, rising, look, sitting: seat !== null, punch: t - punchAt < PUNCH_S ? (t - punchAt) / PUNCH_S : 0 });
 
     // The camera swings in behind you as you go, unless you are looking around.
     if (speed > 1 && forward > 0 && strafe !== 0 && !dragging && t - view.lastDragged > 1.5) view.yaw -= strafe * 0.45 * dt;
@@ -542,6 +569,11 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       aim.lerpVectors(introAim, aim, k);
     }
     camera.position.copy(eye);
+    if (shake > 0) {
+      shake = Math.max(0, shake - dt);
+      camera.position.x += (Math.random() - 0.5) * shake * 0.6;
+      camera.position.y += (Math.random() - 0.5) * shake * 0.6;
+    }
     camera.lookAt(aim);
     const fov = 55 + Math.max(0, Math.min(1, (speed - WALK) / (RUN - WALK))) * 8;
     if (Math.abs(camera.fov - fov) > 0.05) {
@@ -629,7 +661,16 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
         continue;
       }
       if (event.kind === 'arrested' || event.kind === 'hospital') {
-        params.onAction(event.kind === 'arrested' ? { kind: 'arrested', fine: event.fine } : { kind: 'hospital' });
+        params.onAction(event.kind === 'arrested' ? { kind: 'arrested', fine: event.fine } : { kind: 'hospital', why: event.why });
+        continue;
+      }
+      if (event.kind === 'hurt') {
+        say('You’re hit!');
+        shake = 0.25;
+        continue;
+      }
+      if (event.kind === 'stole') {
+        params.onAction({ kind: 'stole', amount: event.amount });
         continue;
       }
       if (event.kind !== 'said') {
@@ -683,6 +724,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
         more: options.slice(1, 5).map((o, k) => ({ key: String(k + 1), label: o.label })),
         held: me.holding !== null ? { name: (() => { const n = thingName(town.things.all[me.holding].kind, params.language); return n.meaning !== n.say ? `${n.say} (${n.meaning})` : n.say; })(), offers: [...heldOptions(town.things.all[me.holding].kind).map((o) => ({ key: o.key, label: o.label })), ...(town.nearest(me.x, me.z, 2.6) !== null ? [{ key: 'G', label: 'Give it to them' }] : [])] } : null,
         flash: flash && now < flash.until ? flash.text : null,
+        health: me.health,
         district: districtAt(),
         place: plan.districts.find((d) => Math.hypot(d.x - player.position.x, d.z - player.position.z) < 34)?.name ?? null,
         loading: false,

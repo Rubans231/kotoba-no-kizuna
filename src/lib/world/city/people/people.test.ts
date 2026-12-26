@@ -229,6 +229,48 @@ describe('people', () => {
     expect(town.heat).toBe(0);
   });
 
+  it('punched, they are hurt; the proud and strong fight back, and hurt the player', () => {
+    const town = makeTown();
+    const id = alone(town, 8);
+    const p = town.people[id];
+    p.persona = { ...p.persona, kind: 'office', age: 30, strength: 22, traits: { ...p.persona.traits, pride: 0.9, trust: 0.7 } };
+    p.goals = [{ do: 'stay', pose: 'stand', until: 1e6 }];
+    const player = newPlayer(p.x + 1, p.z);
+    run(town, player, 0, 0.2);
+    town.punch(player, id);
+    expect(p.health).toBeLessThan(1);
+    expect(p.goals.some((g) => g.do === 'fight')).toBe(true);
+    expect(town.heat).toBeGreaterThan(3);
+    expect(town.tendencies.deeds.punched).toBe(1);
+    run(town, player, 0.2, 10);
+    expect(player.health).toBeLessThan(1);
+  });
+
+  it('a pocket picked from behind, unseen: their shards, and they notice later', () => {
+    const town = makeTown();
+    const id = alone(town, 9);
+    const p = town.people[id];
+    p.persona = { ...p.persona, kind: 'office', traits: { ...p.persona.traits, trust: 1 } };
+    p.wallet = 40;
+    p.phoneUntil = 1e6;
+    p.turn = 0;
+    const player = newPlayer(p.x, p.z - 0.8);
+    let got = 0;
+    for (let k = 0; k < 10 && !got; k++) got = town.pickpocket(player, id);
+    expect(got).toBe(40);
+    expect(p.walletNoticeAt).not.toBeNull();
+  });
+
+  it('caught picking a pocket: "Thief!", and the police want a word', () => {
+    const town = makeTown();
+    const officer = town.people.findIndex((p) => p.persona.kind === 'officer');
+    const player = newPlayer(town.people[officer].x + 1, town.people[officer].z);
+    run(town, player, 0, 0.2);
+    expect(town.pickpocket(player, officer)).toBe(0);
+    expect(town.people[officer].goals.some((g) => g.do === 'arrest')).toBe(true);
+    expect(town.heat).toBeGreaterThan(0);
+  });
+
   it('someone walking with the player stops when told', () => {
     const town = makeTown();
     const id = alone(town, 7);

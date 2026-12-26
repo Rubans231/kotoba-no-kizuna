@@ -53,7 +53,7 @@ export type Need = 'thirst' | 'hunger' | 'rest' | 'social' | 'shop' | 'duty' | '
 const NEEDS: Need[] = ['thirst', 'hunger', 'rest', 'social', 'shop', 'duty', 'home'];
 
 /** How they hold themselves now, for the drawing. */
-export type Pose = 'walk' | 'stand' | 'sit' | 'browse' | 'crouch' | 'waitBus' | 'rest' | 'sweep' | 'talk' | 'drink' | 'look' | 'hidden';
+export type Pose = 'walk' | 'stand' | 'sit' | 'browse' | 'crouch' | 'waitBus' | 'rest' | 'sweep' | 'talk' | 'drink' | 'look' | 'down' | 'punch' | 'hidden';
 
 /** A gesture while they wait. */
 export type Gesture = 'phone' | 'watch' | 'stretch' | 'yawn' | 'lookAround' | 'wave' | null;
@@ -102,7 +102,11 @@ export type Goal =
   /** Go to the player and give them what they hold. */
   | { do: 'present'; until: number }
   /** A police officer after the player. */
-  | { do: 'arrest'; until: number };
+  | { do: 'arrest'; until: number }
+  /** Fighting someone: close in, and hit. */
+  | { do: 'fight'; who: Actor; until: number; nextHit?: number }
+  /** Running away from someone. */
+  | { do: 'flee'; who: Actor; until: number };
 
 export interface Person {
   persona: Persona;
@@ -153,6 +157,14 @@ export interface Person {
   restAt: number;
   /** When the player last talked with them. */
   talkedAt: number;
+  /** 0 to 1; knocked down (lying on the ground) until then. */
+  health: number;
+  downUntil: number;
+  /** Shards in their wallet (a pickpocket's prize); and when they'll notice it's gone. */
+  wallet: number;
+  walletNoticeAt: number | null;
+  /** Hitting out (a punch thrown) until then, for the drawing. */
+  punchUntil: number;
 }
 
 /** Something said, for the scene to show and voice. */
@@ -176,8 +188,12 @@ export type TownEvent =
   | { kind: 'sound'; sound: 'honk' | 'thud' | 'clang' | 'coin' | 'knock' | 'can'; x: number; z: number }
   /** Caught by the police: taken to the station. */
   | { kind: 'arrested'; fine: number }
-  /** Hit by a car: taken to the hospital. */
-  | { kind: 'hospital' };
+  /** Hit by a car (or knocked out): taken to the hospital. */
+  | { kind: 'hospital'; why?: 'car' | 'fight' }
+  /** The player was hit, this hard (0 to 1). */
+  | { kind: 'hurt'; damage: number }
+  /** Shards taken from someone's pocket. */
+  | { kind: 'stole'; amount: number };
 
 export interface Happening {
   what: HappeningKind;
@@ -205,10 +221,12 @@ export interface PlayerState {
   roadSince: number | null;
   /** The district they are in (by plan.districts), for their reputation. */
   district: number | null;
+  /** 0 to 1: hit too often, they're knocked out (and wake up at the hospital). */
+  health: number;
 }
 
 export function newPlayer(x: number, z: number): PlayerState {
-  return { x, z, facing: 0, speed: 0, airborne: false, holding: null, waitingBus: null, roadSince: null, district: null };
+  return { x, z, facing: 0, speed: 0, airborne: false, holding: null, waitingBus: null, roadSince: null, district: null, health: 1 };
 }
 
 export interface StepContext {
@@ -243,7 +261,7 @@ const GROWTH: Partial<Record<Kind, Partial<Record<Need, number>>>> = {
 /** Police officers in the city. */
 const OFFICERS = 6;
 /** How much each thing done by the player makes the police want a word (heat), and how fast it cools, per minute. */
-const HEAT: Partial<Record<HappeningKind, number>> = { hit: 3, took: 1.2, kicked: 0.7, bumped: 0.5, littered: 0.25, inRoad: 0.4, jumpedOn: 0.2 };
+const HEAT: Partial<Record<HappeningKind, number>> = { hit: 3, punched: 4, pickpocketed: 3, took: 1.2, kicked: 0.7, bumped: 0.5, littered: 0.25, inRoad: 0.4, jumpedOn: 0.2 };
 const COOLING = 1;
 /** Heat at which an officer comes. */
 const WANTED = 3;
@@ -373,6 +391,7 @@ export class Town {
       home, work: works.length ? works[Math.floor(this.next() * works.length)] : null, leader: null, follower: null, heldUntil: 0, request: null, waitingUntil: 0,
       phoneUntil: 0, nextLine: 4 + this.next() * 20, chat: Math.floor(this.next() * 6) * 2, crossing: false, mood: (persona.traits.warmth - 0.5) * 0.6,
       missing: [], reactedAt: -10, watched: 0, pace: 0.9 + persona.traits.hurry * 0.3 + (this.next() - 0.5) * 0.15, metAt: -100, restUntil: 0, restAt: 0, talkedAt: -100,
+      health: 1, downUntil: 0, wallet: Math.round((persona.kind === 'office' ? 30 : persona.kind === 'tourist' ? 40 : persona.kind === 'child' ? 2 : 12) * (0.5 + this.next())), walletNoticeAt: null, punchUntil: 0,
     };
     this.people.push(person);
     return person;
@@ -619,7 +638,7 @@ export class Town {
     this.happenings.push(happening);
     if (h.actor === 'player') {
       const deeds: Partial<Record<HappeningKind, Deed>> = {
-        took: 'took', returned: 'returned', gave: 'gave', littered: 'littered', binned: 'binned', cleaned: 'cleaned', bumped: 'bumped', hit: 'hit', kicked: 'kicked', inRoad: 'inRoad', jumpedOn: 'jumped', waved: 'waved', knocked: 'knocked', petted: 'petted', followed: 'followed', wished: 'wished',
+        took: 'took', returned: 'returned', gave: 'gave', littered: 'littered', binned: 'binned', cleaned: 'cleaned', bumped: 'bumped', hit: 'hit', kicked: 'kicked', inRoad: 'inRoad', jumpedOn: 'jumped', waved: 'waved', knocked: 'knocked', petted: 'petted', followed: 'followed', wished: 'wished', punched: 'punched', pickpocketed: 'caught',
       };
       const d = deeds[h.what];
       if (d) this.deed(d, player);
@@ -667,6 +686,12 @@ export class Town {
         break;
       case 'avoid':
         person.goals.push({ do: 'avoid', who, until: this.time + 15 });
+        break;
+      case 'flee':
+        person.goals.push({ do: 'flee', who, until: this.time + 10 });
+        break;
+      case 'arrest':
+        if (person.persona.kind === 'officer' && who === 'player') person.goals.push({ do: 'arrest', until: this.time + 60 });
         break;
       case 'waveBack':
         person.gesture = 'wave';
@@ -1148,9 +1173,89 @@ export class Town {
     return { phrase: line(this.language, 'policeFine', 0), fine, done: false };
   }
 
+  /** Someone hurt (by the player or in a fight): knocked down if it's hard enough, what they hold dropped. */
+  private hurt(id: number, damage: number, by: Actor, player: PlayerState) {
+    const p = this.people[id];
+    p.health = Math.max(0, p.health - damage);
+    if (p.health < 0.4 || this.next() < 0.25) {
+      p.downUntil = this.time + 2.5 + (1 - p.health) * 4;
+      this.drop(id, 0.8);
+      if (p.health <= 0) {
+        // Badly hurt: an ambulance takes them (back later).
+        p.goals = [{ do: 'away', until: this.time + 180 }];
+        this.heat += 2;
+      }
+    }
+    void by;
+    void player;
+  }
+
+  private hurtPlayer(player: PlayerState, damage: number) {
+    player.health = Math.max(0, player.health - damage);
+    this.events.push({ kind: 'hurt', damage });
+    if (player.health <= 0) {
+      // Knocked out: they wake up at the hospital.
+      this.events.push({ kind: 'hospital', why: 'fight' });
+      player.health = 1;
+      for (const p of this.people) p.goals = p.goals.filter((g) => !(g.do === 'fight' && g.who === 'player'));
+    }
+  }
+
+  /** The player punches someone: they're hurt, and they (and whoever sees it) react as who they are. */
+  punch(player: PlayerState, id: number): void {
+    const p = this.people[id];
+    const { pride, trust, warmth } = p.persona.traits;
+    this.hurt(id, 0.22 + this.next() * 0.1, 'player', player);
+    this.events.push({ kind: 'sound', sound: 'thud', x: p.x, z: p.z });
+    this.happen({ what: 'punched', actor: 'player', x: p.x, z: p.z, to: id }, player);
+    this.remember(id, { fondness: -2.5, note: 'the player punched me' });
+    p.heldUntil = 0;
+    p.request = null;
+    if (p.pose === 'hidden' || p.health <= 0) return;
+    const strong = p.persona.kind !== 'child' && p.persona.age < 60 && p.persona.strength > 14;
+    p.goals = p.goals.filter((g) => g.do !== 'fight' && g.do !== 'flee');
+    if (p.persona.kind === 'officer') p.goals.push({ do: 'arrest', until: this.time + 60 });
+    else if (strong && pride > 0.55 && p.health > 0.5) {
+      this.say(p, 'fight', 0, 'reply', {}, player);
+      p.goals.push({ do: 'fight', who: 'player', until: this.time + 25 });
+    } else if (trust < 0.45 || p.persona.kind === 'child' || p.persona.age > 65) {
+      this.say(p, 'help', 0, 'reply', {}, player);
+      p.goals.push({ do: 'flee', who: 'player', until: this.time + 12 });
+    } else {
+      this.say(p, warmth > 0.5 ? 'ow' : 'callPolice', 0, 'reply', {}, player);
+      p.goals.push({ do: 'flee', who: 'player', until: this.time + 6 });
+    }
+  }
+
+  /** The player tries to pick someone's pocket: best from behind, while they're busy. What they got (0 if caught or nothing). */
+  pickpocket(player: PlayerState, id: number): number {
+    const p = this.people[id];
+    const behind = Math.cos(turnTo(p.turn, Math.atan2(player.x - p.x, player.z - p.z))) < -0.2;
+    const busy = this.time < p.phoneUntil || p.pose === 'talk' || p.pose === 'browse' || p.speed > 0.8;
+    const chance = 0.25 + (behind ? 0.35 : 0) + (busy ? 0.2 : 0) - (1 - p.persona.traits.trust) * 0.25 - (p.persona.kind === 'officer' ? 0.6 : 0);
+    this.deed('stole', player);
+    if (this.next() < chance) {
+      const amount = p.wallet;
+      p.wallet = 0;
+      // They'll notice later, or never (an empty pocket).
+      if (amount > 0) p.walletNoticeAt = this.time + 20 + this.next() * 60;
+      if (amount > 0) this.events.push({ kind: 'stole', amount });
+      return amount;
+    }
+    // Caught in the act.
+    this.say(p, 'thief', 0, 'reply', {}, player);
+    this.happen({ what: 'pickpocketed', actor: 'player', x: p.x, z: p.z, to: id }, player);
+    this.remember(id, { fondness: -3, note: 'the player tried to pick my pocket' });
+    const strong = p.persona.kind !== 'child' && p.persona.age < 60 && p.persona.traits.pride > 0.5;
+    if (p.persona.kind === 'officer') p.goals.push({ do: 'arrest', until: this.time + 60 });
+    else if (strong) p.goals.push({ do: 'fight', who: 'player', until: this.time + 20 });
+    else p.goals.push({ do: 'flee', who: 'player', until: this.time + 8 });
+    return 0;
+  }
+
   /** Hit by a car (from the traffic): to the hospital. */
   hitByCar(player: PlayerState): void {
-    this.events.push({ kind: 'hospital' });
+    this.events.push({ kind: 'hospital', why: 'car' });
     this.deed('hurt', player);
     for (const id of this.around(player.x, player.z, SIGHT)) {
       if (this.people[id].persona.traits.warmth > 0.4 && this.next() < 0.5) this.say(this.people[id], 'danger', 0, 'reply', {}, player);
@@ -1231,6 +1336,7 @@ export class Town {
   /** The player among them: bumping into people, in the road, close behind someone, waiting for the bus. */
   private stepPlayer(ctx: StepContext) {
     const { player, dt, time } = ctx;
+    player.health = Math.min(1, player.health + dt * 0.015);
     const closest = this.nearest(player.x, player.z, 0.6);
     // Running into someone (not walking past them) knocks them.
     if (closest !== null && player.speed > 6.5 && time - this.people[closest].reactedAt > 2) {
@@ -1338,6 +1444,21 @@ export class Town {
 
   private stepPerson(id: number, person: Person, ctx: StepContext) {
     const { time, dt, player } = ctx;
+    // Knocked down: on the ground a while, then up, slowly.
+    if (time < person.downUntil) {
+      person.pose = 'down';
+      person.speed = 0;
+      return;
+    }
+    if (person.health < 1) person.health = Math.min(1, person.health + dt * 0.01);
+    // Their wallet gone: noticed now.
+    if (person.walletNoticeAt !== null && time > person.walletNoticeAt) {
+      person.walletNoticeAt = null;
+      this.say(person, 'wallet', 0, 'mutter', {}, player);
+      person.mood = Math.max(-1, person.mood - 0.6);
+      // Reported: the police look out a little more.
+      this.heat += 0.5;
+    }
     if (time < person.heldUntil) {
       person.pose = 'talk';
       person.speed = 0;
@@ -1611,6 +1732,35 @@ export class Town {
       case 'drop':
         this.drop(id, 1);
         return true;
+      case 'fight': {
+        const target = goal.who === 'player' ? player : this.people[goal.who];
+        // Beaten, or it's over: they stop.
+        if (time > goal.until || person.health < 0.35 || dist(person, target) > 18 || (goal.who === 'player' && player.health <= 0)) return true;
+        if (this.steer(id, person, target.x, target.z, this.pace(id) * 2.2, ctx) > 1.1) return false;
+        person.speed = 0;
+        this.faceToward(person, target, dt, 8);
+        goal.nextHit ??= time + 0.6;
+        if (time < goal.nextHit) {
+          person.pose = 'stand';
+          return false;
+        }
+        goal.nextHit = time + 1.1 + this.next() * 0.8;
+        person.punchUntil = time + 0.35;
+        person.pose = 'punch';
+        this.events.push({ kind: 'sound', sound: 'thud', x: target.x, z: target.z });
+        if (goal.who === 'player') {
+          // Not every punch lands.
+          if (this.next() < 0.7) this.hurtPlayer(player, 0.08 + person.persona.strength / 300);
+        } else this.hurt(goal.who, 0.15, id, player);
+        return false;
+      }
+      case 'flee': {
+        const from = goal.who === 'player' ? player : this.people[goal.who];
+        if (time > goal.until || dist(person, from) > 30) return true;
+        const away = Math.atan2(person.x - from.x, person.z - from.z);
+        this.steer(id, person, person.x + Math.sin(away) * 6, person.z + Math.cos(away) * 6, Math.min(5, this.pace(id) * 2.6), ctx);
+        return false;
+      }
       case 'arrest': {
         if (time > goal.until || this.heat <= 0) {
           if (this.officerOn === id) this.officerOn = null;

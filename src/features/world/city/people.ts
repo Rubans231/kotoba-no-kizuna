@@ -177,12 +177,14 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
         const parcel = things.some((th) => th.kind === 'parcel');
         const gesture = p.gesture ?? (t < p.phoneUntil ? 'phone' : null);
         const hunch = look.hunch + (pose === 'rest' ? 0.3 : 0) + (running ? 0.12 : 0) + (moving && town.strain(i) > 1 ? 0.1 : 0);
-        const drop = sitting ? 0.42 * s : crouching ? 0.38 * s : 0;
+        const lying = pose === 'down';
+        const drop = sitting ? 0.42 * s : crouching ? 0.38 * s : lying ? 0.82 * s : 0;
         const ground = groundAt(p.x, p.z) + Math.abs(stride) * 0.03 * (running ? 3 : 1) - drop;
         // A look about: the body turns a little, to and fro.
         const turn = p.turn + (gesture === 'lookAround' ? Math.sin(t * 1.6 + i) * 0.6 : 0);
         // Bent forward at the hips (not tipped over at the feet): the arms go with the shoulders.
-        const lean = hunch + (crouching ? 0.5 : 0);
+        // Knocked down: flat on their back.
+        const lean = lying ? -1.5 : hunch + (crouching ? 0.5 : 0);
         const hip = 0.91 * s;
         const bentBack = hip * Math.sin(lean);
         tops.set(i, placed(matrix, p.x - Math.sin(turn) * bentBack, ground + hip * (1 - Math.cos(lean)), p.z - Math.cos(turn) * bentBack, turn, s, lean));
@@ -191,10 +193,10 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
         caps.set(i, look.cap ? matrix : hidden);
         backpacks.set(i, p.persona.carried === 'backpack' ? matrix : hidden);
         skirts.set(i, look.skirt ? placed(matrix, p.x, ground, p.z, turn, s) : hidden);
-        const legSwing = sitting ? -1.45 : crouching ? -1.1 : stride * (running ? 0.8 : 0.45);
+        const legSwing = sitting || lying ? -1.45 : crouching ? -1.1 : stride * (running ? 0.8 : 0.45);
         for (const [k, mirrored] of [[0, 1], [1, -1]] as const) {
           const [cx, sx] = [Math.cos(turn) * mirrored, -Math.sin(turn) * mirrored];
-          legs.set(i * 2 + k, placed(matrix, p.x + cx * 0.08 * s, ground + 0.91 * s, p.z + sx * 0.08 * s, turn, [s, crouching ? s * 0.75 : s, s], sitting || crouching ? legSwing : legSwing * mirrored));
+          legs.set(i * 2 + k, placed(matrix, p.x + cx * 0.08 * s, ground + 0.91 * s, p.z + sx * 0.08 * s, turn, [s, crouching ? s * 0.75 : s, s], sitting || crouching || lying ? legSwing : legSwing * mirrored));
         }
         // Arms: swinging, or busy.
         const swingArm = -stride * (running ? 0.9 : 0.35);
@@ -206,6 +208,10 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
         if (pose === 'sweep') right = left = sweep;
         if (parcel) right = left = -1.2;
         if (pose === 'drink') [right, rightShort] = [-2.5, true];
+        // A punch: the right arm straight out.
+        if (t < p.punchUntil) right = -1.55;
+        // On the ground: arms along their sides.
+        if (lying) right = left = 1.45;
         if (gesture === 'phone' || gesture === 'yawn') [right, rightShort] = [-2.6, true];
         if (gesture === 'watch') left = -1.5;
         if (gesture === 'stretch') right = left = -3;

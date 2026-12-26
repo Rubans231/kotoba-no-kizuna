@@ -21,6 +21,8 @@ export interface Motion {
   look: number;
   /** Sitting down, on a bench: legs forward, knees bent (the scene lowers the body onto the seat). */
   sitting?: boolean;
+  /** A punch thrown, 0 to 1 (out and back): the right arm drives forward. */
+  punch?: number;
 }
 
 export interface Character {
@@ -115,7 +117,7 @@ export async function loadCharacter(stage: Stage, accent: string): Promise<Chara
 
   return {
     root,
-    update(t, dt, { speed, turning, airborne, rising, look: wanted, sitting = false }) {
+    update(t, dt, { speed, turning, airborne, rising, look: wanted, sitting = false, punch = 0 }) {
       const ease = (rate: number) => 1 - Math.exp(-rate * dt);
       sit += ((sitting ? 1 : 0) - sit) * ease(7);
       walk += (smoothstep(speed, 0.1, 2.2) - walk) * ease(10);
@@ -147,8 +149,9 @@ export async function loadCharacter(stage: Stage, accent: string): Promise<Chara
         pose(`foot${side}`, (step * 0.22 - lift * 0.15) * stride + air * 0.35 - crouch * 0.8, 0, 0);
         const arms = s * (0.035 + walk * 0.06 + air * 0.55 + breath * 0.012);
         // Sitting, the hands rest on the knees.
-        pose(`arm${side}`, step * lerp(0.38, 0.95, run) * stride + (1 - walk) * 0.03 - air * 0.35 - sit * 0.35, 0, arms);
-        pose(`elbow${side}`, -lerp(0.14, lerp(0.3, 1.5, run), walk) - Math.max(0, -step) * 0.25 * stride - air * 0.5 - sit * 0.6, 0, 0);
+        const jab = side === 'R' ? Math.sin(Math.min(1, punch) * Math.PI) : 0;
+        pose(`arm${side}`, (step * lerp(0.38, 0.95, run) * stride + (1 - walk) * 0.03 - air * 0.35 - sit * 0.35) * (1 - jab) - jab * 1.5, 0, arms);
+        pose(`elbow${side}`, (-lerp(0.14, lerp(0.3, 1.5, run), walk) - Math.max(0, -step) * 0.25 * stride - air * 0.5 - sit * 0.6) * (1 - jab), 0, 0);
         pose(`hand${side}`, -0.12, 0, -s * 0.05);
       }
 

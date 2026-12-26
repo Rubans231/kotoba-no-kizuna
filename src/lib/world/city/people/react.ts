@@ -27,7 +27,9 @@ export type HappeningKind =
   | 'knocked'
   | 'petted'
   | 'followed'
-  | 'wished';
+  | 'wished'
+  | 'punched'
+  | 'pickpocketed';
 
 /** What it was to the one who saw it. */
 export type Role = 'owner' | 'victim' | 'witness';
@@ -38,7 +40,7 @@ export interface Reaction {
   /** How their opinion of whoever did it changes (-3 to 3 scale). */
   fondness: number;
   /** What they do about it. */
-  act?: 'approachBack' | 'approachScold' | 'approachChat' | 'watch' | 'avoid' | 'waveBack' | 'fetchToBin' | 'none';
+  act?: 'approachBack' | 'approachScold' | 'approachChat' | 'watch' | 'avoid' | 'flee' | 'arrest' | 'waveBack' | 'fetchToBin' | 'none';
 }
 
 interface Context {
@@ -117,6 +119,16 @@ export function react(persona: Persona, what: HappeningKind, role: Role, ctx: Co
       if (role !== 'victim') return NOTHING;
       if (fond > 1) return { say: { group: 'again', index: 0 }, fondness: 0, act: 'approachChat' };
       return { say: { group: 'followed', index: 0 }, fondness: -0.6, act: trust < 0.5 ? 'avoid' : 'none' };
+    case 'punched':
+    case 'pickpocketed': {
+      // The victim's part is the town's (fight back, flee, shout); here, whoever sees it.
+      if (role !== 'witness') return NOTHING;
+      if (persona.kind === 'officer') return { say: { group: 'policeStop', index: 0 }, fondness: -2, act: 'arrest' };
+      const bold = pride > 0.6 && trust > 0.5 && !child && persona.age < 65;
+      if (bold) return { say: { group: what === 'punched' ? 'stopIt' : 'thief', index: 0 }, fondness: -2, act: 'watch' };
+      if (child || trust < 0.5) return { say: ctx.chance < 0.5 ? { group: 'help', index: 0 } : undefined, fondness: -1.5, act: 'flee' };
+      return { say: ctx.chance < 0.4 ? { group: 'callPolice', index: 0 } : undefined, fondness: -1.5, act: 'avoid' };
+    }
     case 'wished':
       return child || (chatty > 0.6 && ctx.chance < 0.3) ? { say: { group: 'wish', index: 0 }, fondness: 0.2 } : NOTHING;
   }

@@ -13,7 +13,7 @@ import { describe } from './persona';
  * ball kicked, a bag picked up. Pure, but for reading the town.
  */
 
-export type Verb = 'talk' | 'give' | 'carry' | 'pet' | 'pickUp' | 'kick' | 'bin' | 'buy' | 'sit' | 'read' | 'knock' | 'waitBus' | 'wish' | 'shake' | 'look';
+export type Verb = 'talk' | 'give' | 'carry' | 'pet' | 'pickpocket' | 'pickUp' | 'kick' | 'bin' | 'buy' | 'sit' | 'read' | 'knock' | 'waitBus' | 'wish' | 'shake' | 'look';
 
 export type Target = { kind: 'person'; id: number } | { kind: 'thing'; id: number };
 
@@ -30,7 +30,7 @@ const RANGE: Partial<Record<ThingKind, number>> = {
 };
 
 const VERB_WORD: Record<Verb, string> = {
-  talk: 'Talk to', give: 'Give', carry: 'Offer to carry for', pet: 'Pet the dog of', pickUp: 'Pick up', kick: 'Kick', bin: 'Throw away in', buy: 'Buy from', sit: 'Sit on',
+  talk: 'Talk to', give: 'Give', carry: 'Offer to carry for', pet: 'Pet the dog of', pickpocket: 'Pick the pocket of', pickUp: 'Pick up', kick: 'Kick', bin: 'Throw away in', buy: 'Buy from', sit: 'Sit on',
   read: 'Read', knock: 'Knock at', waitBus: 'Wait for the bus at', wish: 'Toss a coin in', shake: 'Shake', look: 'Look at',
 };
 
@@ -68,6 +68,9 @@ export function optionsAt(town: Town, player: PlayerState, language: string, nam
     if (holding) out.push({ verb: 'give', target: first.target, label: `${holding.owner === id ? 'Give back' : 'Give'} the ${named(thingName(holding.kind, language))} to ${who}` });
     if (!holding && town.strain(id) > 0.75 && p.hands.length) add('carry', first.target, who);
     if (p.persona.look.dog) add('pet', first.target, who);
+    // From behind, unseen: their pocket.
+    const behind = Math.cos(Math.atan2(Math.sin(Math.atan2(player.x - p.x, player.z - p.z) - p.turn), Math.cos(Math.atan2(player.x - p.x, player.z - p.z) - p.turn))) < -0.2;
+    if (behind && p.pose !== 'down') add('pickpocket', first.target, who);
     return out;
   }
   const thing: Thing = town.things.all[first.target.id];

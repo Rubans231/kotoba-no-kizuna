@@ -161,6 +161,13 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
         case 'note':
           setDialog({ kind: 'note', title: action.title ?? 'In the city', text: action.text });
           break;
+        case 'stole': {
+          const store = useBoundStore.getState();
+          store.addShards(action.amount);
+          const { profile } = useBoundStore.getState();
+          if (profile) void saveProfile(profile);
+          break;
+        }
         case 'arrested':
         case 'hospital': {
           // Taken there: the police station, or the hospital (and its bill).
@@ -174,7 +181,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           if (where) onTravel({ x: where.x, z: where.z });
           const place = where ? `${where.name.say}${where.name.meaning !== where.name.say ? ` (${where.name.meaning})` : ''}` : '';
           if (action.kind === 'arrested') setDialog({ kind: 'note', title: place || 'The police station', text: `You spent a while at the station, and paid a fine of ${paid} shards.` });
-          else setDialog({ kind: 'said', title: place || 'The hospital', phrase: line(subject.language, 'nurse', 0), text: `A car hit you. You were brought here, and you're fine. The bill: ${paid} shards.` });
+          else setDialog({ kind: 'said', title: place || 'The hospital', phrase: line(subject.language, 'nurse', 0), text: `${action.why === 'fight' ? 'You were knocked out in a fight.' : 'A car hit you.'} You were brought here, and you're fine. The bill: ${paid} shards.` });
           break;
         }
         case 'read':

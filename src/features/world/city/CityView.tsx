@@ -346,6 +346,11 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
         </div>
       )}
       {phone.hud}
+      {status && status.health < 0.98 && (
+        <div className="world-hud city-health" aria-label={`Health ${Math.round(status.health * 100)}%`}>
+          <i style={{ width: `${Math.round(status.health * 100)}%` }} />
+        </div>
+      )}
       {status && !play.dialogOpen && (status.action || status.held || status.flash) && (
         <div className="world-hud world-talk city-prompt">
           {status.flash && <div className="city-prompt__flash">{status.flash}</div>}
@@ -386,7 +391,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
         <kbd>W</kbd>
         <kbd>A</kbd>
         <kbd>S</kbd>
-        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>P</kbd> phone · <kbd>T</kbd> time · <kbd>E</kbd> do · <kbd>1</kbd>–<kbd>4</kbd> more · <kbd>V</kbd> wave
+        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>P</kbd> phone · <kbd>T</kbd> time · <kbd>E</kbd> do · <kbd>1</kbd>–<kbd>4</kbd> more · <kbd>V</kbd> wave · <kbd>R</kbd> punch
       </footer>
       {!status && <div className="world-loading city-loading">Building the city…</div>}
     </div>
