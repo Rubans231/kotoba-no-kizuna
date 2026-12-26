@@ -5,7 +5,10 @@
   right: 16px;
   z-index: 70;
   display: grid;
+  /* One column exactly as wide as the stack: a long path in a card wraps, it never widens the card past the stack's edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  box-sizing: border-box;
   width: 340px;
   max-width: calc(100vw - 32px);
   padding-bottom: 30px;
@@ -35,6 +38,7 @@ html.dragging-card, html.dragging-card * { user-select: none !important; cursor:
 
 .toast {
   position: relative;
+  min-width: 0;
   z-index: calc(20 - var(--depth, 0));
   transition: transform 0.22s ease, opacity 0.22s ease;
 }
@@ -93,7 +97,8 @@ html.dragging-card, html.dragging-card * { user-select: none !important; cursor:
   /* The whole row beside the icon and the close button: never squeezed by the action. */
   flex: 1 1 calc(100% - 70px);
   min-width: 0;
-  overflow-wrap: break-word;
+  /* Paths and other long strings without a space break anywhere. */
+  overflow-wrap: anywhere;
 }
 
 /* The action on a row of its own, under the text, where a long name fits. */
@@ -117,6 +122,11 @@ html.dragging-card, html.dragging-card * { user-select: none !important; cursor:
   color: var(--text-2);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+/* Spread out, there is room to read more of it; all of it is in its tooltip. */
+.toasts--open .toast__text p {
+  -webkit-line-clamp: 12;
 }
 
 .toast__close {

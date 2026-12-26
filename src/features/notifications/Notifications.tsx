@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { CircleCheck, Gift, MessageCircle, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
@@ -47,7 +47,7 @@ function Toast({ notification, depth, held, open, more, onDismiss }: { notificat
       <Icon size={18} aria-hidden />
       <div className="toast__text">
         <strong>{title}</strong>
-        {text && <p>{text}</p>}
+        {text && <p title={text}>{text}</p>}
         {progress !== undefined && (
           <span className="toast__bar">
             <i className="toast__progress" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
@@ -122,13 +122,21 @@ export function Notifications() {
     work.filter((n) => !hidden.includes(n.id)),
     front,
   );
-  // Measured from the last time it was drawn; the window's size changing draws it again.
-  const top = box.current?.firstElementChild as HTMLElement | null | undefined;
-  const size = top ? { width: box.current!.offsetWidth, height: top.offsetHeight + PEEK } : CARD;
+  const [size, setSize] = useState(CARD);
   const place = moving ?? saved;
   const pos = place && clampStack(place, size, view);
   // Not spread out while it moves.
-  const open = (hovered && !moving) || ordered.length === 1;
+  const spread = hovered && !moving;
+  const open = spread || ordered.length === 1;
+  // Measured once it is drawn, and drawn again if it doesn't fit where it is. Not while the
+  // pointer spreads it out: the stack would move away under it.
+  const first = ordered[0];
+  useLayoutEffect(() => {
+    const top = box.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!top || spread) return;
+    const now = { width: box.current!.offsetWidth, height: top.offsetHeight + PEEK };
+    setSize((was) => (was.width === now.width && was.height === now.height ? was : now));
+  }, [spread, open, first, view.width, view.height]);
 
   // The same function from one render to the next: the cards' timers don't start over.
   const workRef = useRef(work);
