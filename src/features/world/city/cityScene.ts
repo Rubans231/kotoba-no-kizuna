@@ -9,6 +9,8 @@ import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
 import { loadCharacter } from './character';
 import { Cutout } from './cutout';
+import { addExtras } from './extras';
+import type { ExtraOption, SceneExtras } from './extras';
 import { addBridges, addBuildings } from './facade';
 import { addLife } from './life';
 import { addTownsfolk } from './people';
@@ -51,7 +53,9 @@ export type CityAction =
   /** Hit by a car: to the hospital. */
   | { kind: 'hospital' }
   | { kind: 'sit' }
-  | { kind: 'stand' };
+  | { kind: 'stand' }
+  /** Something of the map's or the phone's (extras.ts): a station, the cab... */
+  | { kind: 'extra'; id: string };
 
 /** Something the player can do now, with its key. */
 export interface Offer {
@@ -102,6 +106,10 @@ export interface CitySceneParams {
   /** E on what is near (CityStatus.action); talking to a passer-by has already stopped them. */
   onAction: (action: CityAction) => void;
   onKey: (key: 'map' | 'hour') => void;
+  /** What the map and the phone add (extras.ts): nameplates, the cab, a companion out with you. */
+  extras?: SceneExtras;
+  /** Where to start, instead of the spawn (where the player left off): no flight in. */
+  start?: { x: number; z: number; facing: number } | null;
 }
 
 const WALK = 4;
@@ -189,7 +197,12 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const player = hero.root;
   player.position.set(plan.spawn.x, KERB, plan.spawn.z);
   player.rotation.y = Math.PI;
+  if (initial.start) {
+    player.position.set(initial.start.x, groundAt(initial.start.x, initial.start.z), initial.start.z);
+    player.rotation.y = initial.start.facing;
+  }
   scene.add(player);
+  const extras = initial.extras ? addExtras(stage, pieces, materials, initial.extras, solids, initial.language, style.accents[1]) : null;
   const companion = initial.companion?.sprite ? new Cutout(stage, initial.companion.sprite, style.accents[1]) : null;
   const besideYou = () => companion?.root.position.set(player.position.x - 1.4, groundAt(player.position.x, player.position.z), player.position.z + 0.8);
   if (companion) {
@@ -212,7 +225,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   scene.add(beacon);
   let seat: { x: number; z: number; turn: number } | null = null;
   /** What E (and 1, 2...) would do now. */
-  let options: (Option | { verb: 'companion' | 'stand'; label: string })[] = [];
+  let options: (Option | ExtraOption | { verb: 'companion' | 'stand'; label: string })[] = [];
   /** Who came up to the player and waits for an answer. */
   let invited: number | null = null;
   let flash: { text: string; until: number } | null = null;
@@ -222,6 +235,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   /** Does an option: with the town, or told to the game. */
   const perform = (option: (typeof options)[number]) => {
     if (option.verb === 'stand') return standUp();
+    if (option.verb === 'extra') return params.onAction({ kind: 'extra', id: (option as ExtraOption).id });
     if (option.verb === 'companion') {
       if (near) params.onAction({ kind: 'talk', id: near.id, name: near.name });
       return;
@@ -349,10 +363,10 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
 
   // --- Keys and mouse. ---
   const keys = new Set<string>();
-  const view = { yaw: 0, pitch: -0.1, distance: 5.6, wanted: 5.6, lastDragged: -10 };
+  const view = { yaw: initial.start ? initial.start.facing + Math.PI : 0, pitch: -0.1, distance: 5.6, wanted: 5.6, lastDragged: -10 };
   let near: { id: string; name: string } | null = null;
   let jump = false;
-  let intro = 0;
+  let intro = initial.start ? INTRO_S : 0;
   let now = 0;
   const isTyping = (target: EventTarget | null) => {
     const el = target as HTMLElement | null;
@@ -558,7 +572,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       cutout.update(t, dt, camera);
       if (Math.hypot(person.x - player.position.x, person.z - player.position.z) < TALK_DISTANCE) near = { id: person.id, name: person.name };
     }
-    options = whatIsNear();
+    const extra = extras && !seat ? extras.options(player.position.x, player.position.z) : null;
+    options = extra ? [...extra.first, ...whatIsNear(), ...extra.last] : whatIsNear();
     // The quest's beacon: a column of light where to go, breathing.
     const goal = params.target;
     beacon.visible = goal !== null;
@@ -631,6 +646,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       });
     }
     bubbles.update(t, camera, stage.size, head);
+    extras?.update(t, dt, camera, player, params.sound);
     if (params.sound) {
       const { sound } = params;
       town.people.forEach((p, i) => {
@@ -682,7 +698,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
 
   // Development: the lab can stand you somewhere and look somewhere, to check the city without walking it.
   if (import.meta.env.DEV) {
-    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, life, town, skipIntro: () => (intro = INTRO_S) };
+    (window as { __city?: unknown }).__city = { plan, people: initial.people, player, view, life, town, extras: initial.extras, skipIntro: () => (intro = INTRO_S) };
   }
 
   return {
@@ -713,6 +729,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onMenu);
       bubbles.dispose();
+      extras?.dispose();
       atmosphere.dispose();
     },
   };

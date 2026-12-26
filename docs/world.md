@@ -20,7 +20,7 @@ Seven kinds, chosen from the subject (`src/lib/world/city/styles.ts`):
 A language wins; otherwise the words of the subject's name count most, then its description and
 topics. The shop signs are in the language being learned, the big screens show the topics, and
 each topic (up to eight) has a district with a landmark, where one of your companions waits.
-The companion you chat with follows you. Companions are pictures for now.
+Companions are pictures for now; one walks with you only when you ask her to hang out (from the phone).
 
 | Key | |
 |---|---|
@@ -29,7 +29,8 @@ The companion you chat with follows you. Companions are pictures for now.
 | Space | Jump |
 | Drag | Look around, also up at the towers |
 | Wheel | Closer or further |
-| M | The map: click a district to go there |
+| M | The map (see [The map](#the-map)) |
+| P | Your phone (see [The phone](#the-phone)) |
 | T | Sunset, night, day |
 | E | Do what's shown (talk, pick up, buy, sit, knock...); 1 to 4 the other things |
 | U · Q · F · G | With what you hold: use it (drink, eat, read), put it down, throw it, give it to whoever is near |
@@ -54,6 +55,8 @@ shows, **1** to **4** the other things; what you hold shows there too.
 | A bench | Sit down; E or a step stands you up |
 | A door | Knock: whoever lives there, if in, comes to the door |
 | A bus stop | Wait: the bus comes and takes you (and whoever waits) to a district |
+| A train station | Take the train: a ticket (3 shards) to one of the other three stations, after a short wait |
+| Your cab, at the kerb | Get in: it drives you where you asked, and you pay the fare |
 | The fountain | Toss a coin in and make a wish |
 | A tree, a lamp, a parked car, a traffic light | Shake it, kick it, look at it |
 | A shop sign (facing it) | What it says and means; **Add to my deck** makes it a card |
@@ -72,6 +75,67 @@ Spanish, French, German, English otherwise). The "Quest done" notification, outs
 stays in English.
 The rules are `src/lib/world/quests.ts`, what the city says `src/lib/world/city/encounters.ts`
 (both tested), the game's side `src/features/world/city/Play.tsx`.
+
+**Where you left off.** Leaving the World page (and every 15 seconds) keeps where you stand and
+which way you face, per subject and city (`settings.world.positions`, `src/lib/world/city/spot.ts`);
+you start there next time, without the flight in. Another city (New world) starts at the square.
+
+## The map
+
+**M** (or **Map**) opens the map, drawn like a phone's: the wheel zooms about the pointer, a drag
+moves it, **+**, **−** and the target button zoom and go back to you. It shows the buildings
+(the famous ones gold), the parks, the river and its bridges, the railway's loop, and every
+street's name. The streets are named in the language, with the reading and the meaning
+(桜大通り, さくらおおどおり, Cherry Avenue: avenues from north to south, streets from east to
+west), the same for the same city; where you are is written in the corner.
+
+- **Famous places**, named in the language: the tower in the middle (中央タワー), each district's
+  landmark after its topic (敬語の門, The 敬語 Gate), the six tallest towers (さくらタワー,
+  Sakura Tower), the hospital, the police station and the four train stations.
+- **Icons** for bus stops, stations, the hospital, the police, cafés, shops and food (named by
+  their sign), kiosks, parks, vending machines (zoomed in), and your companions in the districts.
+  The further in, the more show, with their names.
+- **Click a place** for its name (in the language, its reading and meaning) and how far it is:
+  **Set as destination** puts the beacon (the column of light) there, with a red pin on the maps;
+  arriving clears it. **Call a cab** sends for one (see the phone). A district can still be gone
+  to at once, from the list or its card.
+- **Search** finds places by name, in English or in the language, and by its reading (katakana
+  or hiragana alike, without tone marks): 病院, びょういん, hospital.
+
+The minimap turns with the view (where you look is up, the N shows north), with what is near,
+the names of the streets round you, and the street you are on under it; an arrow at its edge
+points to the destination when it is further. Near a famous building, its nameplate hangs in
+the street like a sign: the name, its reading, its meaning (the nearest three).
+
+## The phone
+
+**P** (or **Phone**) takes out your phone:
+
+- **Map**: the big map.
+- **Cab**: where to, by name (search) or on the map, or a famous place or district. A yellow taxi
+  with its roof sign pulls up at the kerb of the street you are on, on your side, and honks; **E**
+  gets in. It costs 4 shards and 1 more for every 60 m; **Cancel** if you change your mind.
+- **Contacts**: your companions, and the people of the city who gave you their number (by name
+  once you know it). **Call** rings them: they pick up or not, by how busy they are (at work, late
+  at night) and how much they like you. On the phone they speak the language (もしもし？), and
+  with the language model you can say anything: they answer as who they are (a person by their
+  life, temper and what they remember of you; a companion by her persona), and may agree to come.
+  Their lines can go into your deck.
+- **Hang out** (from a call, or the contacts): whoever says yes comes to you. Someone of the town
+  comes by bus, gets off round the corner and walks up ("お待たせ！"); **E** answers them. They
+  walk with you a while. A companion appears beside you and walks with you until you say goodbye
+  (**Goodbye**, or a number key when she is near). Companions don't otherwise follow you.
+  At the top, **A café** or **The park** sets the nearest as the destination; there, **E** goes in
+  together, for a short chat there. If they lose you (a cab, a train), they go on their way.
+- **Messages**: today's texts from your contacts (コーヒーでも飲まない？, Want to get coffee?), in
+  the language with the reading and meaning; **Sure, let's meet** is a hang-out.
+
+The rules (fares, where the cab stops, who is in the contacts, who picks up, what is said on the
+phone and in texts, the call's prompt) are `src/lib/world/city/phone.ts`; the names and the
+search `src/lib/world/city/names.ts` (both tested). The map is
+`src/features/world/city/CityMap.tsx`, the phone `Phone.tsx`, and what they add to the scene
+(the nameplates, the cab, a companion with you, what E does at a station or the cab)
+`extras.ts`. The train's dialog is in `Play.tsx`.
 
 ## The people
 

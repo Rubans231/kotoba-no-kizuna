@@ -1,0 +1,472 @@
+/* ---------- The map (CityMap.tsx): the ground ---------- */
+.city-map__outside {
+  fill: #121722;
+}
+
+.city-map__road {
+  fill: #3a4150;
+}
+
+.city-map__block {
+  fill: #262c38;
+}
+
+.city-map__park {
+  fill: #2f5a3c;
+}
+
+.city-map__river {
+  fill: #2a6f8c;
+}
+
+.city-map__bridge {
+  fill: #4a5262;
+}
+
+.city-map__building {
+  fill: #8d97aa;
+  stroke: #1a1f29;
+  stroke-width: 0.6;
+}
+
+.city-map__building--famous {
+  fill: #f0c36a;
+}
+
+.city-map__rail {
+  fill: none;
+  stroke: #c9cdd6;
+  stroke-width: 3.2;
+  opacity: 0.75;
+}
+
+.city-map__rail-ties {
+  fill: none;
+  stroke: #262c38;
+  stroke-width: 1.6;
+  stroke-dasharray: 2 4;
+}
+
+.city-map__street {
+  fill: #e8ebf2;
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: #3a4150;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+/* ---------- Icons ---------- */
+.city-pin {
+  cursor: pointer;
+  color: #fff;
+}
+
+.city-pin circle {
+  fill: #5b6478;
+  stroke: #10141c;
+  stroke-width: 1.5;
+}
+
+.city-pin--cafe circle { fill: #9a6a3f; }
+.city-pin--food circle { fill: #e0783a; }
+.city-pin--shop circle { fill: #4f86c9; }
+.city-pin--kiosk circle { fill: #3f8f86; }
+.city-pin--stop circle { fill: #2f9e6c; }
+.city-pin--vending circle { fill: #b8333f; }
+.city-pin--park circle { fill: #4c9a4f; }
+.city-pin--station circle { fill: #2d3a8c; }
+.city-pin--hospital circle { fill: #e04848; }
+.city-pin--police circle { fill: #2a5bd7; }
+.city-pin--centre circle,
+.city-pin--tower circle,
+.city-pin--landmark circle { fill: #d99a2b; }
+
+.city-pin--selected circle {
+  stroke: #ffd84a;
+  stroke-width: 3.5;
+}
+
+.city-pin:hover circle {
+  stroke: #fff;
+}
+
+.city-pin__label,
+.city-map__companion .city-pin__label {
+  fill: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #10141c;
+  stroke-width: 3.5px;
+  pointer-events: none;
+}
+
+.city-map__companion circle {
+  fill: #ff4f9a;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.city-map__companion text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.city-map__you {
+  fill: #fff;
+  stroke: #1b2233;
+  stroke-width: 2;
+}
+
+.city-map__you-halo {
+  fill: rgba(80, 160, 255, 0.28);
+  stroke: rgba(120, 190, 255, 0.8);
+  stroke-width: 1.5;
+}
+
+.city-map__goal--quest rect {
+  fill: #ffc857;
+  stroke: #1b1f2a;
+  stroke-width: 2;
+}
+
+.city-map__goal--destination path {
+  fill: #e8413c;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+
+.city-map__goal-dot {
+  fill: #fff;
+}
+
+.city-map__edge path {
+  fill: #e8413c;
+  stroke: #fff;
+  stroke-width: 1.2;
+}
+
+/* ---------- The big map ---------- */
+.city-bigmap {
+  position: absolute;
+  inset: 64px 16px 40px;
+  z-index: 3;
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(14, 18, 28, 0.94);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+
+.city-bigmap__map {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.city-bigmap__map:active {
+  cursor: grabbing;
+}
+
+.city-bigmap__map > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.city-bigmap__zoom {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.city-bigmap__here {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  max-width: 60%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(14, 18, 28, 0.85);
+  font-size: 12px;
+  color: #cfd5e2;
+}
+
+.city-bigmap__card {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: min(360px, 80%);
+  padding: 12px 36px 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(20, 25, 38, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  cursor: default;
+}
+
+.city-bigmap__kind {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.city-bigmap__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.city-bigmap__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 270px;
+  min-height: 0;
+}
+
+.city-bigmap__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.city-bigmap__search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.city-bigmap__results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.city-bigmap__results strong {
+  margin-top: 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+}
+
+.city-bigmap__list .btn {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.city-bigmap__list i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.city-bigmap__result {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.city-bigmap__result svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* A name: in the language, how it's read, what it means. */
+.city-said {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.city-said__say {
+  font-weight: 600;
+}
+
+.city-said__reading,
+.city-said__meaning {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.city-said--big .city-said__say {
+  font-size: 22px;
+}
+
+.city-said--big .city-said__reading {
+  font-size: 13px;
+}
+
+.city-said--big .city-said__meaning {
+  font-size: 13px;
+}
+
+/* ---------- The minimap ---------- */
+.world-hud.city-minimap {
+  right: 20px;
+  bottom: 84px;
+  width: 176px;
+  height: 176px;
+  overflow: visible;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: #121722;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.city-minimap > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.city-minimap .city-pin {
+  cursor: default;
+}
+
+.city-minimap__north {
+  position: absolute;
+  left: calc(50% - 9px);
+  top: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #e8413c;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+
+.city-minimap__street {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translate(-50%, 100%);
+  width: max-content;
+  max-width: 220px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: rgba(14, 18, 28, 0.85);
+  text-align: center;
+  font-size: 12px;
+}
+
+/* ---------- The nameplates of the famous buildings (extras.ts) ---------- */
+.city-plates {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.city-plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 12px 6px;
+  border: 2px solid #d9a441;
+  border-radius: 6px;
+  background: linear-gradient(#2b2115, #17120b);
+  color: #fbe7bd;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+
+.city-plate__say {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.city-plate__reading,
+.city-plate__meaning {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.city-plate__reading:empty,
+.city-plate__meaning:empty {
+  display: none;
+}
+
+/* ---------- A journey: the train, the cab ---------- */
+.city-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 7, 12, 0.92);
+  color: #fff;
+  font-size: 18px;
+  animation: city-fade-in 0.5s ease;
+}
+
+.city-fade--waiting {
+  background: transparent;
+  align-items: flex-end;
+  padding-bottom: 120px;
+  pointer-events: none;
+  animation: none;
+}
+
+.city-fade--waiting > div {
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(14, 18, 28, 0.85);
+}
+
+@keyframes city-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city-fade {
+    animation: none;
+  }
+}

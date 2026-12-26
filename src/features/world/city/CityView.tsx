@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Gauge, Map as MapIcon, Moon, Shuffle, Sparkles, Sun, Sunset, Volume2, VolumeX, X } from 'lucide-react';
+import { Gauge, Map as MapIcon, Moon, Shuffle, Sparkles, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { changeSettings } from '../../../lib/settings';
 import { signPhrase } from '../../../lib/world/city/encounters';
@@ -21,12 +21,19 @@ import { signWords } from '../../../lib/world/city/styles';
 import { CitySound, useVoicesTitle } from './sound';
 import type { Subject } from '../../../core/types/subject';
 import type { QualityProfile } from '../../../lib/scene3d/quality';
-import { BLOCK, RIVER, SIZE, generateCity } from '../../../lib/world/city/plan';
-import type { CityPlan } from '../../../lib/world/city/plan';
+import { generateCity } from '../../../lib/world/city/plan';
+import { mapPlaces, nameStreets } from '../../../lib/world/city/names';
+import type { MapPlace } from '../../../lib/world/city/names';
+import { keepSpot, keptSpot } from '../../../lib/world/city/spot';
+import { notify } from '../../../lib/notify';
 import { STYLES, styleFor } from '../../../lib/world/city/styles';
 import { Scene3D } from '../../scene3d/Scene3D';
 import type { WorldPerson } from '../worldScene';
-import type { CitySceneParams, CityStatus } from './cityScene';
+import type { CityAction, CitySceneParams, CityStatus } from './cityScene';
+import { BigMap, MiniMap } from './CityMap';
+import type { MapData } from './CityMap';
+import { newExtras } from './extras';
+import { usePhone } from './Phone';
 import { useCityPlay } from './Play';
 import './city.css';
 
@@ -38,36 +45,6 @@ const HOURS: { hour: Hour; label: string; Icon: typeof Sun }[] = [
 ];
 /** How many times denser the stress test is. */
 const STRESS = 2.5;
-
-/** The city from above, without what moves. */
-const Streets = memo(function Streets({ plan }: { plan: CityPlan }) {
-  return (
-    <>
-      {plan.blocks.map((b) => (
-        <rect key={`${b.x},${b.z}`} x={b.x - BLOCK / 2} y={b.z - BLOCK / 2} width={BLOCK} height={BLOCK} rx={4} className={b.park ? 'city-map__park' : 'city-map__block'} />
-      ))}
-      <rect x={-SIZE / 2} y={RIVER.from} width={SIZE} height={RIVER.to - RIVER.from} className="city-map__river" />
-      {plan.districts.map((d) => (
-        <circle key={`${d.x},${d.z}`} cx={d.x} cy={d.z} r={13} fill={d.accent} />
-      ))}
-    </>
-  );
-});
-
-function CityMap({ plan, status, target }: { plan: CityPlan; status: CityStatus | null; target: { x: number; z: number } | null }) {
-  return (
-    <svg viewBox={`${-SIZE / 2} ${-SIZE / 2} ${SIZE} ${SIZE}`} aria-hidden>
-      <Streets plan={plan} />
-      {/* Where the quest leads. */}
-      {target && <rect x={target.x - 11} y={target.z - 11} width={22} height={22} transform={`rotate(45 ${target.x} ${target.z})`} className="city-map__goal" />}
-      {status && (
-        <g transform={`translate(${status.x} ${status.z}) rotate(${(-status.looking * 180) / Math.PI})`}>
-          <path d="M0 22 L12 -12 L0 -5 L-12 -12 Z" className="city-map__you" />
-        </g>
-      )}
-    </svg>
-  );
-}
 
 interface CityViewProps {
   subject: Subject;
@@ -89,7 +66,13 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
   const style = styleFor(subject);
   const [stress, setStress] = useState(false);
   const [hourIndex, setHourIndex] = useState(0);
-  const [mapOpen, setMapOpen] = useState(false);
+  // The big map: to look about, or to choose where the cab goes.
+  const [mapMode, setMapMode] = useState<'browse' | 'cab' | null>(null);
+  const mapOpen = mapMode !== null;
+  /** Where the player chose to go on the map: the beacon points there until they arrive. */
+  const [destination, setDestination] = useState<MapPlace | null>(null);
+  /** On the train or in a cab: the screen goes dark a moment. */
+  const [journeying, setJourneying] = useState<{ label: string; dark: boolean } | null>(null);
   const [travel, setTravel] = useState<CitySceneParams['travel']>(null);
   const [status, setStatus] = useState<CityStatus | null>(null);
 
@@ -112,7 +95,34 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     made.civic = civicPlaces(places, pavements, language);
     return made;
   }, [plan, language, subject.id]);
-  const player = useMemo(() => newPlayer(plan.spawn.x, plan.spawn.z), [town]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Where the player left off in this city, if they did: there again, without the flight in.
+  const start = useMemo(() => {
+    const solids = new CitySolids(plan);
+    const free = (x: number, z: number) => {
+      const moved = solids.move(x, z, 0, 0, 0.35);
+      return Math.hypot(moved.x - x, moved.z - z) < 0.3;
+    };
+    const kept = keptSpot(useBoundStore.getState().settings.world.positions, subject.id, plan.seed, free);
+    return kept ? { x: kept.x, z: kept.z, facing: kept.facing } : null;
+  }, [plan, subject.id]);
+  const player = useMemo(() => {
+    const made = newPlayer(start?.x ?? plan.spawn.x, start?.z ?? plan.spawn.z);
+    made.facing = start?.facing ?? Math.PI;
+    return made;
+  }, [town]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Where they are is kept now and then, and when leaving.
+  useEffect(() => {
+    const keep = () => {
+      const { world } = useBoundStore.getState().settings;
+      const positions = keepSpot(world.positions, subject.id, { seed: plan.seed, x: player.x, z: player.z, facing: player.facing });
+      if (positions !== world.positions) changeSettings({ world: { ...world, positions } });
+    };
+    const every = window.setInterval(keep, 15_000);
+    return () => {
+      window.clearInterval(every);
+      keep();
+    };
+  }, [player, subject.id, plan.seed]);
   // Kept now and then, when something changed (and when leaving).
   useEffect(() => {
     const save = () => {
@@ -150,13 +160,46 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     [plan, others],
   );
   const onKey = useCallback((key: 'map' | 'hour') => {
-    if (key === 'map') setMapOpen((open) => !open);
+    if (key === 'map') setMapMode((mode) => (mode ? null : 'browse'));
     else setHourIndex((i) => (i + 1) % HOURS.length);
   }, []);
   const hour = HOURS[hourIndex];
-  const play = useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel: (to) => setTravel({ ...to }) });
+  // --- The map's names, and what the map and the phone add to the scene. ---
+  const civic = town.civic;
+  const named = useMemo(() => nameStreets(plan.seed, language), [plan.seed, language]);
+  const places = useMemo(() => mapPlaces(plan, town.streets, town.places, civic, language), [plan, town, civic, language]);
+  const mapData = useMemo<MapData>(() => ({ plan, streets: named, places, companions: people.map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z })), language }), [plan, named, places, people, language]);
+  const extras = useMemo(() => newExtras(), [town]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const high: Partial<Record<MapPlace['kind'], number>> = { centre: 8, landmark: 10, tower: 7 };
+    extras.plates = places.filter((p) => p.famous).map((p) => ({ name: p.name, ...(p.kind === 'landmark' ? { x: p.x, z: p.z } : p.door), y: high[p.kind] ?? 4.5 }));
+    extras.spots = civic.filter((c) => c.kind === 'station').map((c) => ({ id: `station:${c.id}`, label: `Take the train (${c.name.say})`, x: c.x, z: c.z, within: 5 }));
+  }, [extras, places, civic]);
+  const stations = useMemo(() => civic.filter((c) => c.kind === 'station'), [civic]);
+  /** Off somewhere after a moment (`to` null: only the moment): a wait (the train coming), then dark, `label` shown. */
+  const journey = useCallback((to: { x: number; z: number } | null, label: string, ms = 2400, wait = 0) => {
+    if (wait) setJourneying({ label: 'The train is coming…', dark: false });
+    window.setTimeout(() => {
+      setJourneying({ label, dark: true });
+      window.setTimeout(() => to && setTravel({ ...to }), ms / 2);
+      window.setTimeout(() => setJourneying(null), ms);
+    }, wait);
+  }, []);
+  const play = useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel: (to) => setTravel({ ...to }), stations, onJourney: (to, label) => journey(to, label, 2600, 1800) });
+  const phone = usePhone({ subject, town, player, sound, extras, places, status, onOpenMap: setMapMode, onJourney: journey, onDestination: setDestination });
+  // Arrived where the map said: the beacon goes.
+  useEffect(() => {
+    if (!destination || !status || Math.hypot(status.x - destination.door.x, status.z - destination.door.z) > 9) return;
+    notify({ id: 'city-arrived', kind: 'message', title: `You’re there: ${destination.name.say}`, text: destination.name.meaning !== destination.name.say ? destination.name.meaning : undefined });
+    setDestination(null);
+  }, [status, destination]);
+  // E on a station, the cab, a café together: the train is the game's, the rest the phone's.
+  const extraAction = useRef<(id: string) => void>(() => {});
+  extraAction.current = (id) => (id.startsWith('station:') ? play.openTrain(id.slice('station:'.length)) : phone.onExtra(id));
+  const playAction = play.onAction;
+  const onAction = useCallback((action: CityAction) => (action.kind === 'extra' ? extraAction.current(action.id) : playAction(action)), [playAction]);
   // The language model may think of what happens next, now and then, when it's free.
-  const busy = play.dialogOpen;
+  const busy = play.dialogOpen || phone.busy;
   const [imagined, setImagined] = useState<string | null>(null);
   useEffect(() => {
     if (!imagined) return;
@@ -200,12 +243,14 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     void invoke('play_ambience', { kind: hour.hour === 'night' ? 'night' : 'street', volume: 0.18 * (volume ?? 1) }).catch(() => {});
   }, [hour.hour, volume]);
   useEffect(() => () => void invoke('stop_ambience').catch(() => {}), []);
-  const targetKey = play.target ? `${Math.round(play.target.x)},${Math.round(play.target.z)}` : '';
-  const target = useMemo(() => play.target, [targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The beacon: where the map says, or else the quest.
+  const beacon = destination?.door ?? play.target;
+  const targetKey = beacon ? `${Math.round(beacon.x)},${Math.round(beacon.z)}` : '';
+  const target = useMemo(() => beacon, [targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const params = useMemo<CitySceneParams>(
-    // No companion walks along by default (hanging out is asked from the phone).
-    () => ({ plan, language: subject.language, topics, companion: null, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, town, player, sound, nameOf: play.nameOf, onTownEvent: play.onTownEvent, onStatus: setStatus, onAction: play.onAction, onKey }),
-    [plan, subject.language, topics, people, hour.hour, travel, target, play.boostUntil, town, player, sound, play.nameOf, play.onTownEvent, play.onAction, onKey],
+    // No companion walks along by default: hanging out, asked from the phone, brings her (extras.ts).
+    () => ({ plan, language: subject.language, topics, companion: null, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, town, player, sound, nameOf: play.nameOf, onTownEvent: play.onTownEvent, onStatus: setStatus, onAction, onKey, extras, start }),
+    [plan, subject.language, topics, people, hour.hour, travel, target, play.boostUntil, town, player, sound, play.nameOf, play.onTownEvent, onAction, onKey, extras, start],
   );
   // The scene is made once: it is made again when what it was made from changes.
   const madeFrom = JSON.stringify([subject.id, subject.name, topics, seed, style, stress, companionKey, companion?.sprite, people.map((p) => [p.id, p.sprite])]);
@@ -254,9 +299,10 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
           >
             <Sparkles size={13} /> Imagine
           </button>
-          <button className="btn btn--small" onClick={() => onKey('map')} title="The map, to go to a district at once (M)">
+          <button className={`btn btn--small ${mapOpen ? 'btn--active' : ''}`} onClick={() => onKey('map')} title="The map: find a place, set where to go, or go to a district at once (M)">
             <MapIcon size={13} /> Map
           </button>
+          {phone.button}
           <button className={`btn btn--small ${stress ? 'btn--active' : ''}`} aria-pressed={stress} onClick={() => setStress((s) => !s)} title="A far busier city, to see how much this computer draws">
             <Gauge size={13} /> Stress test
           </button>
@@ -273,35 +319,25 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
           {status.drawCalls} draws · {(status.triangles / 1e6).toFixed(1)}M triangles
         </div>
       )}
-      {status && !mapOpen && (
-        <div className="world-hud city-minimap" aria-hidden>
-          <CityMap plan={plan} status={status} target={target} />
-        </div>
-      )}
-      {mapOpen && (
-        <div className="city-bigmap" role="dialog" aria-label="Map">
-          <div className="city-bigmap__map">
-            <CityMap plan={plan} status={status} target={target} />
-          </div>
-          <div className="city-bigmap__list">
-            <strong>Go to</strong>
-            {plan.districts.map((district) => (
-              <button
-                key={`${district.x},${district.z}`}
-                className="btn btn--small"
-                onClick={() => {
-                  setTravel({ ...district.arrive });
-                  setMapOpen(false);
-                }}
-              >
-                <i style={{ background: district.accent }} /> {district.name}
-              </button>
-            ))}
-            <button className="btn btn--small btn--ghost" onClick={() => setMapOpen(false)}>
-              <X size={13} /> Close
-            </button>
-          </div>
-        </div>
+      {status && !mapOpen && <MiniMap data={mapData} status={status} quest={play.target} destination={destination} />}
+      {mapMode && (
+        <BigMap
+          data={mapData}
+          status={status}
+          quest={play.target}
+          destination={destination}
+          onDestination={(place) => {
+            setDestination(place);
+            if (place) setMapMode(null);
+          }}
+          onTravel={(to) => setTravel({ ...to })}
+          onCab={(place) => {
+            phone.callCab(place);
+            setMapMode(null);
+          }}
+          picking={mapMode === 'cab'}
+          onClose={() => setMapMode(null)}
+        />
       )}
       {play.tracker}
       {imagined && (
@@ -309,6 +345,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
           <Sparkles size={12} /> {imagined}
         </div>
       )}
+      {phone.hud}
       {status && !play.dialogOpen && (status.action || status.held || status.flash) && (
         <div className="world-hud world-talk city-prompt">
           {status.flash && <div className="city-prompt__flash">{status.flash}</div>}
@@ -338,12 +375,18 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
           )}
         </div>
       )}
-      {play.panel}
+      {phone.together ?? play.panel}
+      {phone.panel}
+      {journeying && (
+        <div className={`city-fade${journeying.dark ? '' : ' city-fade--waiting'}`} aria-live="polite">
+          <div>{journeying.label}</div>
+        </div>
+      )}
       <footer className="world-hud world-hud--bottom">
         <kbd>W</kbd>
         <kbd>A</kbd>
         <kbd>S</kbd>
-        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>T</kbd> time · <kbd>E</kbd> do · <kbd>1</kbd>–<kbd>4</kbd> more · <kbd>V</kbd> wave
+        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>P</kbd> phone · <kbd>T</kbd> time · <kbd>E</kbd> do · <kbd>1</kbd>–<kbd>4</kbd> more · <kbd>V</kbd> wave
       </footer>
       {!status && <div className="world-loading city-loading">Building the city…</div>}
     </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bus, BookmarkPlus, Check, CupSoda, Flag, MessageCircle, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { Bus, BookmarkPlus, Check, CupSoda, Flag, MessageCircle, ShoppingBag, Sparkles, TrainFront, X } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Subject } from '../../../core/types/subject';
 import { saveProfile, upsertCompanion } from '../../../lib/db';
@@ -26,6 +26,7 @@ import { heldOptions } from '../../../lib/world/city/people/verbs';
 import type { CityAction, CityStatus } from './cityScene';
 import type { CitySound } from './sound';
 import { usePersonTalk } from './Talk';
+import { TRAIN_FARE } from '../../../lib/world/city/phone';
 
 /**
  * Playing in the city: what happens when the player uses what is near
@@ -46,6 +47,7 @@ type Dialog =
   | { kind: 'vending' }
   | { kind: 'kiosk' }
   | { kind: 'bus' }
+  | { kind: 'train'; from: string }
   | { kind: 'companion'; id: string; name: string }
   | { kind: 'offer'; quest: Quest }
   | { kind: 'quiz'; to: string; name: string; question: { front: string; choices: string[]; answer: number }; picked: number | null }
@@ -69,9 +71,12 @@ interface PlayOptions {
   sound: CitySound | null;
   /** Off somewhere at once (the bus). */
   onTravel: (to: { x: number; z: number }) => void;
+  /** The train stations (civic.ts), and going from one to another after a wait. */
+  stations?: { id: string; name: Phrase; x: number; z: number }[];
+  onJourney?: (to: { x: number; z: number }, label: string) => void;
 }
 
-export function useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel }: PlayOptions) {
+export function useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel, stations = [], onJourney }: PlayOptions) {
   const world = useBoundStore((s) => s.settings.world);
   const log: QuestLog = world.quests?.[subject.id] ?? NO_QUESTS;
   const quests = useMemo(
@@ -341,6 +346,42 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           <button className="btn btn--small" onClick={close}>Not now</button>,
         );
         break;
+      case 'train': {
+        const from = stations.find((s) => s.id === dialog.from);
+        panel = frame(
+          <>
+            <TrainFront size={14} /> {from ? `${from.name.say}${from.name.reading && from.name.reading !== from.name.say ? ` (${from.name.reading})` : ''}` : 'The station'} · Where to? · {TRAIN_FARE} shards
+          </>,
+          <div className="city-dialog__choices">
+            {stations
+              .filter((s) => s.id !== dialog.from)
+              .map((s) => (
+                <button
+                  key={s.id}
+                  className="btn btn--small"
+                  title={s.name.meaning}
+                  onClick={() => {
+                    if (!useBoundStore.getState().spendShards(TRAIN_FARE)) {
+                      setDialog({ kind: 'note', title: 'Not enough shards', text: `A ticket costs ${TRAIN_FARE} shards. Quests, reviews and helping people earn them.` });
+                      return;
+                    }
+                    const { profile } = useBoundStore.getState();
+                    if (profile) void saveProfile(profile);
+                    close();
+                    const to = { x: s.x, z: s.z };
+                    if (onJourney) onJourney(to, `The train to ${s.name.say}`);
+                    else onTravel(to);
+                  }}
+                >
+                  <span lang={subject.language || undefined}>{s.name.say}</span>
+                  {s.name.reading && s.name.reading !== s.name.say && <span className="muted"> {s.name.reading}</span>} · {s.name.meaning}
+                </button>
+              ))}
+          </div>,
+          <button className="btn btn--small" onClick={close}>Not now</button>,
+        );
+        break;
+      }
       case 'companion': {
         const mine = quests.find((q) => q.giver === dialog.id);
         const step = active && log.active ? active.steps[log.active.step] : null;
@@ -486,5 +527,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
     },
     onTownEvent: talk.onTownEvent,
     nameOf: talk.nameOf,
+    /** At a station: where to? */
+    openTrain: (from: string) => setDialog({ kind: 'train', from }),
   };
 }
