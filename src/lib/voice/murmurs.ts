@@ -14,6 +14,7 @@ import { parseModelJson } from '../modelJson';
 import { resolvePersona } from '../personaResolver';
 import { spokenLines } from './player';
 import { voiceForPersona } from './voices';
+import { inLanguage, mostlyInLanguage } from '../immersion';
 
 /**
  * Her murmurs: the "mhm", "うん" or "I see" of someone listening, in a spoken
@@ -147,8 +148,12 @@ ${MURMUR_KINDS.map((kind) => `- ${kind}: ${WHEN[kind]}`).join('\n')}
 Reply with only JSON: {${MURMUR_KINDS.map((kind) => `"${kind}": [${Array(PER_KIND).fill('""').join(', ')}]`).join(', ')}}`;
 }
 
-/** Her murmurs, cleaned: short, different, at most PER_KIND a kind; null if a kind has none. Pure. */
-export function cleanMurmurs(draft: unknown): Lines | null {
+/**
+ * Her murmurs, cleaned: short, different, at most PER_KIND a kind, in the
+ * language (`language`: for one with a script of its own, those not in it
+ * are dropped); null if a kind has none. Pure.
+ */
+export function cleanMurmurs(draft: unknown, language = 'en'): Lines | null {
   if (!draft || typeof draft !== 'object') return null;
   const lines = {} as Lines;
   for (const kind of MURMUR_KINDS) {
@@ -156,17 +161,22 @@ export function cleanMurmurs(draft: unknown): Lines | null {
     const said = (Array.isArray(given) ? given : [])
       .filter((line): line is string => typeof line === 'string')
       .map((line) => line.replace(/\s+/g, ' ').trim().replace(/^["“「]|["”」]$/g, '').trim())
-      .filter((line) => line && line.length <= 24 && line.split(' ').length <= 4);
+      .filter((line) => line && line.length <= 24 && line.split(' ').length <= 4 && inLanguage(line, language));
     lines[kind] = [...new Set(said)].slice(0, PER_KIND);
     if (lines[kind].length === 0) return null;
   }
   return lines;
 }
 
+/** Whether her murmurs in a language are mostly not in it (a model that slipped into English). Pure. */
+export function murmursOutdated(lines: Lines, language: string): boolean {
+  return !mostlyInLanguage(Object.values(lines).flat(), language);
+}
+
 async function writeMurmurs(persona: CompanionPersona, language: string): Promise<void> {
   await waitForQuiet();
   const reply = await askModel([{ role: 'system', content: murmurPrompt(persona, language) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], 600);
-  const lines = cleanMurmurs(parseModelJson(reply.content ?? ''));
+  const lines = cleanMurmurs(parseModelJson(reply.content ?? ''), language);
   if (!lines) throw new Error('The model wrote too few of her murmurs');
   await recordAsset(linesKey(persona.characterId, language), JSON.stringify({ v: VERSION, lines }));
 }
@@ -205,7 +215,9 @@ export const murmurVoices: Producer = {
     const tasks: GenerationTask[] = [];
     for (const { persona, language } of talkedWith()) {
       const lines = murmursOf(persona.characterId, language);
-      if (!lines) {
+      // Written in English where the language was asked for: written again, and not voiced meanwhile (those voiced are said).
+      const outdated = lines !== null && murmursOutdated(lines, language);
+      if (!lines || outdated) {
         // Her voice waits for her own words.
         if (canWrite()) tasks.push({ key: linesKey(persona.characterId, language), label: `${persona.displayName}'s murmurs (${language})`, run: () => writeMurmurs(persona, language) });
         continue;

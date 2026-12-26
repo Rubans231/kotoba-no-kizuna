@@ -9,6 +9,7 @@ import { useCompanionArt } from '../../lib/useCompanionArt';
 import { HeartButton } from '../favourite/Favourite';
 import { aboutHer, getCurrentActivity } from '../../lib/companionStatus';
 import { diaryOf } from '../../lib/life';
+import { SaidText } from '../shell/SaidText';
 import { RELATIONSHIP_DIMENSIONS } from '../../lib/relationship';
 import type { RelationshipStats } from '../../lib/relationship';
 import type { TeachingArchetype } from '../../core/types/companion';
@@ -152,7 +153,8 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
               <h4>Her diary</h4>
               {days.map((d) => (
                 <p key={d.day} className="csheet__diary">
-                  <small className="muted">{new Date(`${d.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</small> {d.text}
+                  <small className="muted">{new Date(`${d.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</small>{' '}
+                  <SaidText said={{ say: d.text, reading: d.reading, meaning: d.meaning }} language={d.language} as="span" />
                 </p>
               ))}
             </section>

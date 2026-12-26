@@ -85,6 +85,8 @@ These are kept in `settings.collection`.
   meanwhile: a diary of a few lines a day per companion, written in the background (group
   "Their days"), each day following on from the last, with a storyline of her own that moves
   along (`src/lib/life.ts`). After a long time away she greets you first, in her own way.
+  In a language subject she writes her diary in the language, at your level, with its reading
+  and meaning (on her character sheet).
 - **Auto** (the switch in the chat header). You don't have to answer every line: when you're
   quiet, once she has finished speaking and you aren't typing or talking, she goes on by
   herself a few steps; after a question she asks again, more simply, then checks whether you

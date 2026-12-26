@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 const { useBoundStore } = await import('../../store/useBoundStore');
-const { cleanMurmurs, murmur, murmurId, murmurKind, murmurPrompt, murmurVoices, pickLine } = await import('./murmurs');
+const { cleanMurmurs, murmursOutdated, murmur, murmurId, murmurKind, murmurPrompt, murmurVoices, pickLine } = await import('./murmurs');
 
 const at = (info: Partial<Parameters<typeof murmurKind>[0]>) => ({ moment: 'after' as const, spokenMs: 2000, answeringHer: false, sinceLastMs: 60_000, random: 0, ...info });
 
@@ -52,6 +52,15 @@ describe('writing them', () => {
     const lines = cleanMurmurs({ listening: ['うん', 'うん', '「へえ」', 'this is far too long to be a murmur at all'], agreeing: ['そうそう'], interested: ['マジで?'], thinking: ['うーん'] });
     expect(lines?.listening).toEqual(['うん', 'へえ']);
     expect(cleanMurmurs({ listening: ['うん'] })).toBeNull();
+  });
+
+  it('in a language with a script of its own, drops those that slipped into English, and knows a set written in English', () => {
+    const lines = cleanMurmurs({ listening: ['うん', 'mhm'], agreeing: ['そうそう'], interested: ['へえ'], thinking: ['うーん'] }, 'ja');
+    expect(lines?.listening).toEqual(['うん']);
+    expect(cleanMurmurs({ listening: ['mhm'], agreeing: ['yeah'], interested: ['oh?'], thinking: ['hmm'] }, 'ja')).toBeNull();
+    expect(murmursOutdated({ listening: ['mhm'], agreeing: ['yeah'], interested: ['oh?'], thinking: ['うーん'] }, 'ja')).toBe(true);
+    expect(murmursOutdated({ listening: ['うん'], agreeing: ['そうそう'], interested: ['へえ'], thinking: ['うーん'] }, 'ja')).toBe(false);
+    expect(murmursOutdated({ listening: ['mhm'], agreeing: ['yeah'], interested: ['oh?'], thinking: ['hmm'] }, 'en')).toBe(false);
   });
 });
 

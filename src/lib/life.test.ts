@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysToWrite, humanGap, lastTalkedAt, lifeBlock } from './life';
+import { daysToWrite, diaryOutdated, diaryPrompt, humanGap, lastTalkedAt, lifeBlock } from './life';
 import { COMPANIONS } from '../data/companions';
 import type { ChatMessage } from '../core/types/chat';
 
@@ -42,5 +42,26 @@ describe('her life while you are away', () => {
     expect(daysToWrite(['2026-12-22'], today)).toEqual(['2026-12-23', '2026-12-24']);
     expect(daysToWrite(['2026-12-01'], today)).toEqual(['2026-12-22', '2026-12-23', '2026-12-24']);
     expect(daysToWrite(['2026-12-24'], today)).toEqual([]);
+  });
+});
+
+describe('her diary', () => {
+  it('in a language subject, in the language at the level, with its reading and meaning; her storyline in English', () => {
+    const prompt = diaryPrompt(persona, '2026-12-26', [{ day: '2026-12-25', text: 'ケーキを焼いた。', meaning: 'I baked a cake.', language: 'ja', arc: 'She wants to open a bakery.' }], { language: 'ja', level: 'N4' });
+    expect(prompt).toContain('"entry" is in Japanese');
+    expect(prompt).toContain('level "N4"');
+    expect(prompt).toContain('"entry_reading": the whole line in hiragana');
+    expect(prompt).toContain('"arc" is in English');
+    // What she wrote before is given in English.
+    expect(prompt).toContain('2026-12-25: I baked a cake.');
+    const english = diaryPrompt(persona, '2026-12-26', []);
+    expect(english).not.toContain('entry_meaning');
+  });
+
+  it('writes today again when it is in another language than the one learned now', () => {
+    expect(diaryOutdated({}, 'ja')).toBe(true);
+    expect(diaryOutdated({ language: 'ja' }, 'ja')).toBe(false);
+    expect(diaryOutdated({}, '')).toBe(false);
+    expect(diaryOutdated(undefined, 'ja')).toBe(false);
   });
 });
