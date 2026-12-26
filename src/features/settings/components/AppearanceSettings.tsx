@@ -103,12 +103,11 @@ export function AppearanceSettings() {
         <Toggle label="Summon sounds" hint="Sound effects while a summon plays." checked={ui.summonSound} onChange={(summonSound) => changeUi({ summonSound })} />
         <label className="setting">
           <span>
-            Background progress cards
-            <small>The floating cards that show what is being drawn or made. Small: a ring in the corner, a click shows the card.</small>
+            Background work in the notifications
+            <small>What is being drawn or made in the background, with how far it is, among the notifications.</small>
           </span>
-          <select className="field" value={ui.floatingCards} onChange={(e) => changeUi({ floatingCards: e.target.value as 'shown' | 'minimized' | 'hidden' })}>
+          <select className="field" value={ui.floatingCards} onChange={(e) => changeUi({ floatingCards: e.target.value as 'shown' | 'hidden' })}>
             <option value="shown">Shown</option>
-            <option value="minimized">Small</option>
             <option value="hidden">Hidden</option>
           </select>
         </label>

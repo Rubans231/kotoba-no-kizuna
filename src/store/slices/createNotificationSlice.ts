@@ -3,12 +3,16 @@ import type { StateCreator } from 'zustand';
 export interface Notification {
   /** A new one with the same ID replaces the old one. */
   id: string;
-  kind: 'reward' | 'done' | 'message' | 'error';
+  /** `work`: something going on in the background. */
+  kind: 'reward' | 'done' | 'message' | 'error' | 'work';
   title: string;
   text?: string;
-  action?: { label: string; run: () => void };
+  /** `keep`: the card stays after the button is pressed. */
+  action?: { label: string; run: () => void; keep?: boolean };
   /** Work going on: how far it is, 0 to 1. Stays until it is replaced or dismissed. */
   progress?: number;
+  /** Stays until it is dismissed or the work it shows is over. */
+  lasting?: boolean;
 }
 
 export interface NotificationSlice {

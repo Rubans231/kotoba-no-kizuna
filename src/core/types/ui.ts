@@ -43,14 +43,10 @@ export interface UiSettings {
   summonSound: boolean;
   /** 3D scenes for the summons and the farewell; `off` keeps the 2D ones. */
   effects3d: Effects3d;
-  /** Where the player dragged the background generation popup to; null: top right. */
-  barPos: { x: number; y: number } | null;
-  /** The same, for the card that shows what the Studio is drawing. */
-  studioBarPos: { x: number; y: number } | null;
   /** Where the player dragged the notifications to; null: top right. */
   toastPos: { x: number; y: number } | null;
-  /** The background progress cards: shown, shrunk to a pill, or not at all. */
-  floatingCards: 'shown' | 'minimized' | 'hidden';
+  /** The background work (generation, the Studio) among the notifications, or not. */
+  floatingCards: 'shown' | 'hidden';
   sidebar: SidebarMode;
   /** Gone until shown again with the same key. */
   sidebarHidden: boolean;
@@ -73,8 +69,6 @@ export const DEFAULT_UI: UiSettings = {
   lipSyncDelayMs: 80,
   summonSound: true,
   effects3d: 'auto',
-  barPos: null,
-  studioBarPos: null,
   toastPos: null,
   floatingCards: 'shown',
   sidebar: 'auto',
@@ -90,6 +84,8 @@ export function mergeUi(saved: Partial<UiSettings> | undefined): UiSettings {
   return {
     ...DEFAULT_UI,
     ...saved,
+    // Older versions could shrink them to a pill ('minimized'): now they are shown.
+    floatingCards: saved?.floatingCards === 'hidden' ? 'hidden' : 'shown',
     navPlace: { ...saved?.navPlace },
     keybinds: { ...DEFAULT_UI.keybinds, ...saved?.keybinds },
   };

@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
-import { CircleCheck, Gift, MessageCircle, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
+import { CircleCheck, Gift, MessageCircle, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { Notification } from '../../store/slices/createNotificationSlice';
 import { changeUi } from '../../lib/uiSettings';
+import { clampStack, stackOrder } from '../../lib/notificationStack';
+import type { Pos } from '../../lib/notificationStack';
+import { useWork } from '../generation/useWork';
 import '../../panels.css';
 import './notifications.css';
 
-const ICONS = { reward: Gift, done: CircleCheck, message: MessageCircle, error: TriangleAlert };
+const ICONS = { reward: Gift, done: CircleCheck, message: MessageCircle, error: TriangleAlert, work: Sparkles };
 const SHOWN_MS = 6_000;
 /** Longer if there is something to decide or to read. */
 const SHOWN_LONG_MS = 12_000;
@@ -15,26 +18,30 @@ const SHOWN_LONG_MS = 12_000;
 const DRAG_PX = 4;
 /** How many show behind the top one while they are stacked. */
 const BEHIND = 3;
+/** The top card's size before it is measured (notifications.css). */
+const CARD = { width: 340, height: 60 };
+/** Room under the top card for the ones peeking out behind it and the count. */
+const PEEK = 40;
 
-function Toast({ notification, depth, held, open, more }: { notification: Notification; depth: number; held: boolean; open: boolean; more: number }) {
-  const dismiss = useBoundStore((s) => s.dismissNotification);
-  const { id, kind, title, text, action, progress } = notification;
+function Toast({ notification, depth, held, open, more, onDismiss }: { notification: Notification; depth: number; held: boolean; open: boolean; more: number; onDismiss: (id: string) => void }) {
+  const { id, kind, title, text, action, progress, lasting } = notification;
   const Icon = ICONS[kind];
 
   useEffect(() => {
     // Work going on stays in sight until it's done; and nothing goes while the player looks at them.
-    if (held || progress !== undefined) return;
-    const timer = window.setTimeout(() => dismiss(id), action || kind === 'error' ? SHOWN_LONG_MS : SHOWN_MS);
+    if (held || lasting || progress !== undefined) return;
+    const timer = window.setTimeout(() => onDismiss(id), action || kind === 'error' ? SHOWN_LONG_MS : SHOWN_MS);
     return () => window.clearTimeout(timer);
-  }, [held, notification, id, kind, action, dismiss, progress]);
+  }, [held, notification, id, kind, action, onDismiss, progress, lasting]);
 
   const behind = !open && depth > 0;
   if (!open && depth > BEHIND) return null;
+  const percent = progress === undefined ? 0 : Math.round(Math.min(1, Math.max(0, progress)) * 100);
   return (
     <div
       className={`toast toast--${kind} ${behind ? 'toast--behind' : ''}`}
       data-id={id}
-      style={{ '--depth': depth } as React.CSSProperties}
+      style={{ '--depth': depth } as CSSProperties}
       aria-hidden={behind || undefined}
     >
       <Icon size={18} aria-hidden />
@@ -42,9 +49,12 @@ function Toast({ notification, depth, held, open, more }: { notification: Notifi
         <strong>{title}</strong>
         {text && <p>{text}</p>}
         {progress !== undefined && (
-          <i className="toast__progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-            <b style={{ width: `${Math.round(progress * 100)}%` }} />
-          </i>
+          <span className="toast__bar">
+            <i className="toast__progress" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+              <b style={{ width: `${percent}%` }} />
+            </i>
+            <small>{percent}%</small>
+          </span>
         )}
       </div>
       {action && (
@@ -52,14 +62,14 @@ function Toast({ notification, depth, held, open, more }: { notification: Notifi
           className="btn btn--small btn--primary"
           tabIndex={behind ? -1 : undefined}
           onClick={() => {
-            dismiss(id);
+            if (!action.keep) onDismiss(id);
             action.run();
           }}
         >
           {action.label}
         </button>
       )}
-      <button className="toast__close" aria-label="Dismiss" tabIndex={behind ? -1 : undefined} onClick={() => dismiss(id)}>
+      <button className="toast__close" aria-label="Dismiss" tabIndex={behind ? -1 : undefined} onClick={() => onDismiss(id)}>
         <X size={15} />
       </button>
       {!open && depth === 0 && more > 0 && <span className="toast__more">+{more}</span>}
@@ -67,34 +77,82 @@ function Toast({ notification, depth, held, open, more }: { notification: Notifi
   );
 }
 
+/** The window's size, kept up to date. */
+function useViewport() {
+  const [view, setView] = useState({ width: window.innerWidth, height: window.innerHeight });
+  useEffect(() => {
+    const follow = () => setView({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', follow);
+    return () => window.removeEventListener('resize', follow);
+  }, []);
+  return view;
+}
+
 /**
- * What just happened elsewhere, as a stack of cards in a corner: the newest
- * (or the one clicked) on top, the others peeking out behind. Pointing at the
- * stack spreads them out; clicking one puts it on top; dragging moves the
- * stack, which stays where it is left (double-click puts it back).
+ * Every notification, as one stack of cards: what just happened (notify())
+ * and the work going on in the background (useWork). The newest, or the one
+ * clicked, on top, the others peeking out behind. Pointing at the stack
+ * spreads them out; dragging moves it, and it stays where it is left, inside
+ * the window (double-click puts it back top right).
  */
 export function Notifications() {
   const notifications = useBoundStore((s) => s.notifications);
+  const dismissNotification = useBoundStore((s) => s.dismissNotification);
   const saved = useBoundStore((s) => s.settings.ui.toastPos);
-  const [open, setOpen] = useState(false);
+  const work = useWork();
+  const view = useViewport();
+  const [hovered, setHovered] = useState(false);
   const [front, setFront] = useState<string | null>(null);
-  const [moving, setMoving] = useState<{ x: number; y: number } | null>(null);
+  // Work cards the player dismissed: away until that work is over.
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [moving, setMoving] = useState<Pos | null>(null);
+  const latest = useRef<Pos | null>(null);
+  latest.current = moving;
   const press = useRef<{ x: number; y: number; dx: number; dy: number; dragging: boolean; id: string | null } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
-  // On top: the one clicked, else the newest.
-  const ordered = [...notifications].reverse();
-  const picked = ordered.findIndex((n) => n.id === front);
-  if (picked > 0) ordered.unshift(...ordered.splice(picked, 1));
-  const pos = moving ?? saved;
+  const workIds = work.map((n) => n.id).join('\n');
+  useEffect(() => {
+    const now = workIds.split('\n');
+    setHidden((h) => (h.every((id) => now.includes(id)) ? h : h.filter((id) => now.includes(id))));
+  }, [workIds]);
 
-  const clamp = (x: number, y: number) => {
-    const rect = box.current?.getBoundingClientRect();
-    const width = rect?.width ?? 340;
-    return { x: Math.min(Math.max(0, x), window.innerWidth - width), y: Math.min(Math.max(0, y), window.innerHeight - 60) };
+  const ordered = stackOrder(
+    notifications,
+    work.filter((n) => !hidden.includes(n.id)),
+    front,
+  );
+  // Measured from the last time it was drawn; the window's size changing draws it again.
+  const top = box.current?.firstElementChild as HTMLElement | null | undefined;
+  const size = top ? { width: box.current!.offsetWidth, height: top.offsetHeight + PEEK } : CARD;
+  const place = moving ?? saved;
+  const pos = place && clampStack(place, size, view);
+  // Not spread out while it moves.
+  const open = (hovered && !moving) || ordered.length === 1;
+
+  // The same function from one render to the next: the cards' timers don't start over.
+  const workRef = useRef(work);
+  workRef.current = work;
+  const dismiss = useCallback(
+    (id: string) => {
+      if (workRef.current.some((n) => n.id === id)) setHidden((h) => [...h, id]);
+      else dismissNotification(id);
+    },
+    [dismissNotification],
+  );
+  const drop = (keep: boolean) => {
+    const p = press.current;
+    press.current = null;
+    if (!p) return;
+    if (p.dragging) {
+      document.documentElement.classList.remove('dragging-card');
+      if (keep && latest.current) changeUi({ toastPos: latest.current });
+      setMoving(null);
+    } else if (keep && p.id) setFront(p.id);
   };
   const handle = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      // The buttons keep their clicks: a press on one never moves the stack.
       if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const card = (e.target as HTMLElement).closest<HTMLElement>('.toast');
@@ -110,43 +168,32 @@ export function Notifications() {
         // No text selection underneath while the stack moves.
         document.documentElement.classList.add('dragging-card');
       }
-      setMoving(clamp(e.clientX - p.dx, e.clientY - p.dy));
+      setMoving(clampStack({ x: e.clientX - p.dx, y: e.clientY - p.dy }, size, view));
     },
-    onPointerUp: () => {
-      const p = press.current;
-      press.current = null;
-      if (!p) return;
-      if (p.dragging) {
-        document.documentElement.classList.remove('dragging-card');
-        if (moving) changeUi({ toastPos: moving });
-        setMoving(null);
-      } else if (p.id) setFront(p.id);
-    },
-    onPointerCancel: () => {
-      press.current = null;
-      document.documentElement.classList.remove('dragging-card');
-      setMoving(null);
-    },
+    onPointerUp: () => drop(true),
+    onPointerCancel: () => drop(false),
+    // Released outside the window, or the capture taken away: it stops following the pointer.
+    onLostPointerCapture: () => drop(true),
     onDoubleClick: (e: React.MouseEvent) => !(e.target as HTMLElement).closest('button') && changeUi({ toastPos: null }),
   };
 
-  if (notifications.length === 0) return null;
+  if (ordered.length === 0) return null;
   return (
     <div
       ref={box}
-      className={`toasts ${open || notifications.length === 1 ? 'toasts--open' : ''} ${moving ? 'toasts--moving' : ''}`}
-      style={pos ? { left: pos.x, top: pos.y, right: 'auto' } : undefined}
+      className={`toasts ${open ? 'toasts--open' : ''} ${moving ? 'toasts--moving' : ''}`}
+      style={{ ...(pos && { left: pos.x, top: pos.y, right: 'auto' }), '--top': `${pos?.y ?? 16}px` } as CSSProperties}
       role="status"
       aria-live="polite"
       title="Point to see them all; click one to bring it on top; drag to move (double-click puts it back)"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOpen(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setHovered(false)}
       {...handle}
     >
       {ordered.map((n, depth) => (
-        <Toast key={n.id} notification={n} depth={depth} held={open} open={open || notifications.length === 1} more={notifications.length - 1} />
+        <Toast key={n.id} notification={n} depth={depth} held={hovered} open={open} more={ordered.length - 1} onDismiss={dismiss} />
       ))}
     </div>
   );

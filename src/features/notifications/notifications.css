@@ -17,6 +17,17 @@
   cursor: grabbing;
 }
 
+/* Spread out: never taller than the window below it; the rest scrolls. */
+.toasts--open {
+  max-height: calc(100vh - var(--top, 16px) - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* While the stack or a card is dragged: nothing under the pointer is selected or grabbed. */
+html.dragging-card, html.dragging-card * { user-select: none !important; cursor: grabbing !important; }
+
 /* Stacked: all in one place, the top one in front, the others peeking out below it. */
 .toasts:not(.toasts--open) .toast {
   grid-area: 1 / 1;
@@ -130,6 +141,8 @@
   }
 }
 
-/* Work going on: how far it is. */
-.toast__progress { display: block; height: 5px; margin-top: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+/* Work going on: how far it is, as a bar and in numbers. */
+.toast__bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.toast__bar small { flex: none; min-width: 4ch; color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.toast__progress { display: block; flex: 1; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .toast__progress b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #ffb3d9); transition: width 0.6s; }

@@ -24,6 +24,7 @@ Every page can be in the sidebar, under More, on the home page as a widget, seve
 - Sidebar: Ctrl+B expanded/compact, Ctrl+Shift+B hides it, and the same key brings it back. Drag pages in the sidebar to reorder, or between the list and More.
 - Home: "Customize" (or Alt+E): drag widgets, or use the arrow buttons; narrower/wider (1 to 4 columns), taller (page widgets), pin to the sidebar, remove, add. Drag a page from the sidebar onto the home page to add it.
 - Settings > Layout does the same with a table, and "Restore the default layout".
+- Notifications: every kind (rewards, errors, messages, and the work going on in the background with its progress) is in one stack, top right, the newest on top and the others peeking out behind it. Point at it to spread them out; click one to bring it on top. Drag it anywhere: it stays there, inside the window when it gets smaller; double-click puts it back. Settings > Appearance can leave the background work out. Logic: `src/lib/notificationStack.ts` (tested).
 
 Logic: `src/lib/layout.ts` (tested). Pages and their defaults: `src/data/pages.ts`.
 

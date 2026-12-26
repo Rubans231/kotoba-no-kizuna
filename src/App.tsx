@@ -32,7 +32,6 @@ import { WINDOW_DAYS } from './lib/learner/findings';
 import { SetupWizard } from './features/setup/SetupWizard';
 import { Tour } from './features/tour/Tour';
 import { RoomGuard } from './features/collection/RoomGuard';
-import { GenerationBar, StudioBar } from './features/generation/GenerationBar';
 import { tickPomodoro } from './lib/pomodoro';
 import * as studyDb from './lib/studyDb';
 import { defaultRelationshipStats } from './lib/relationship';
@@ -275,8 +274,6 @@ function App() {
       {paletteOpen && <CommandPalette />}
       <Notifications />
       <CheerPopIn />
-      <GenerationBar />
-      <StudioBar />
       <RoomGuard />
       {ready && <MissingArtDialog />}
       {playingStory && <StoryPlayer key={playingStory} />}
