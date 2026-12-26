@@ -6,6 +6,7 @@ import { designApproved } from '../core/types/studio';
 import { resolvePersona } from './personaResolver';
 import { generateChatScene, generateSplash, generateSprite } from './characterArt';
 import { isTrainingActive, waitForTrainingIdle } from './gpuGate';
+import { offerFix } from './recover';
 
 /**
  * Background queue for character art: the chat scene, the layered sprite and
@@ -81,9 +82,12 @@ export function queueMissingArt(characterIds: string | string[], opts: { urgent?
   void runArtQueue();
 }
 
-function dropPending(): void {
+/** Returns whose art was dropped. */
+function dropPending(): string[] {
   const { setArtInFlight } = useBoundStore.getState();
-  for (const job of pending.splice(0)) setArtInFlight(keyOf(job), false);
+  const dropped = pending.splice(0);
+  for (const job of dropped) setArtInFlight(keyOf(job), false);
+  return dropped.map((job) => job.characterId);
 }
 
 async function runJob(job: ArtJob): Promise<void> {
@@ -120,7 +124,9 @@ async function runArtQueue(): Promise<void> {
         log('error', `Art (${job.kind}) for ${job.characterId} failed: ${message}`);
         if (/couldn't (reach comfyui|start)/i.test(message)) {
           log('info', "Art: ComfyUI isn't available - skipping the remaining art jobs this session");
-          dropPending();
+          const dropped = [job.characterId, ...dropPending()];
+          // A problem the app can fix (ComfyUI's missing packages): its button, then all of it again.
+          offerFix(message, "Art: ComfyUI couldn't start", () => queueMissingArt([...new Set(dropped)]));
         }
       } finally {
         setArtInFlight(keyOf(job), false);

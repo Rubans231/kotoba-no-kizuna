@@ -5,10 +5,13 @@ import type { EngineName, EngineSettings, EngineStatus } from '../core/types/eng
 import { isTrainingActive } from './gpuGate';
 import { changeSettings } from './settings';
 
+/** What the backend gets: the engines' settings, and whether it may fix known problems by itself (setting autoFix). */
+const configure = (engines: EngineSettings) => invoke<void>('configure_engines', { config: { ...engines, autoFix: useBoundStore.getState().settings.autoFix } });
+
 /** Tells the backend what it may start, and keeps the store up to date. Call once at startup. */
 export async function followEngines(settings: EngineSettings): Promise<void> {
   await followEvent<EngineStatus[]>('engine-status', (status) => useBoundStore.getState().setEngines(status));
-  await invoke('configure_engines', { config: settings });
+  await configure(settings);
   await refreshEngines();
 }
 
@@ -16,7 +19,12 @@ export async function followEngines(settings: EngineSettings): Promise<void> {
 export function changeEngineSettings(patch: Partial<EngineSettings>): Promise<void> {
   const engines = { ...useBoundStore.getState().settings.engines, ...patch };
   changeSettings({ engines });
-  return invoke('configure_engines', { config: engines });
+  return configure(engines);
+}
+
+/** After autoFix changed. */
+export function reconfigureEngines(): Promise<void> {
+  return configure(useBoundStore.getState().settings.engines);
 }
 
 /** Also finds out about engines that the player started or stopped. */

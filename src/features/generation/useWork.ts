@@ -6,6 +6,7 @@ import type { Notification } from '../../store/slices/createNotificationSlice';
 import { countMissing, pauseGeneration, resumeGeneration } from '../../lib/generation/queue';
 import { EMOTIONS } from '../../lib/emotionSet';
 import { TRAINING_SET_SIZE } from '../../lib/trainingSet';
+import { fixFor, runFix } from '../../lib/recover';
 
 /** While something is made in the background or waits to be: how far it is, with its pause button. */
 function useGeneration(): Notification | null {
@@ -38,7 +39,16 @@ function useGeneration(): Notification | null {
     };
   }
   if (waiting) return { id: 'generation:paused', kind: 'work', title: `Paused: ${left} left to make`, text: error ? `Last try failed: ${error}` : undefined, action: toggle, lasting: true };
-  return { id: `generation:error:${error}`, kind: 'error', title: 'Background generation stopped', text: `Last try failed: ${error}`, lasting: true };
+  // A problem the app can fix (ComfyUI's missing packages): its button, then everything that failed again.
+  const fix = fixFor(error);
+  const repair = fix && {
+    label: fix.action,
+    run: () =>
+      void runFix(fix).then(resumeGeneration, (err: unknown) =>
+        useBoundStore.getState().patchGeneration({ error: `${fix.action} failed: ${err instanceof Error ? err.message : String(err)}` }),
+      ),
+  };
+  return { id: `generation:error:${error}`, kind: 'error', title: 'Background generation stopped', text: `Last try failed: ${error}`, lasting: true, ...(repair && { action: repair }) };
 }
 
 /** What the Studio is drawing, while the player is elsewhere; its button goes to the Studio. */

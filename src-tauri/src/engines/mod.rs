@@ -19,6 +19,7 @@
 pub mod bundled;
 pub mod child_env;
 pub mod install;
+pub mod repair;
 pub mod specs;
 
 use serde::{Deserialize, Serialize};
@@ -119,12 +120,16 @@ pub struct Config {
     /// Tokens of conversation for the language model.
     #[serde(default)]
     pub context: Option<u32>,
+    /// The player lets the app fix known problems by itself (setting autoFix):
+    /// here, ComfyUI's missing Python packages (repair.rs).
+    #[serde(default)]
+    pub auto_fix: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         // Nothing is started before the frontend has passed on the settings.
-        Config { manage: false, idle_minutes: HashMap::new(), models: HashMap::new(), model_folders: vec![], context: None }
+        Config { manage: false, idle_minutes: HashMap::new(), models: HashMap::new(), model_folders: vec![], context: None, auto_fix: false }
     }
 }
 
@@ -356,6 +361,8 @@ impl Manager {
         };
         let limit = Instant::now() + if urgency == Urgency::Now { FOREGROUND_WAIT } else { BACKGROUND_WAIT };
         let mut silent_since: Option<Instant> = None;
+        // ComfyUI's packages, repaired once, outside the lock: it takes a while.
+        let (mut repair_now, mut repaired) = (false, false);
         loop {
             {
                 // Released between attempts: who waits for room must not keep others from starting.
@@ -399,13 +406,35 @@ impl Manager {
                         self.stop(engine).await;
                         match self.make_room(engine, &spec, urgency).await {
                             Room::Wait => {}
-                            room => {
-                                self.start_where_it_fits(engine, &spec, room).await?;
-                                return Ok(lease);
-                            }
+                            room => match self.start_where_it_fits(engine, &spec, room).await {
+                                Err(error) if engine == Engine::Comfy && !repaired => {
+                                    let auto_fix = self.lock().config.auto_fix;
+                                    match comfyui_problem(&spec).map(|d| d.next_step(auto_fix)) {
+                                        Some(repair::Step::Repair) => repair_now = true,
+                                        _ => return Err(error),
+                                    }
+                                }
+                                started => {
+                                    started?;
+                                    return Ok(lease);
+                                }
+                            },
                         }
                     }
                 }
+            }
+            if std::mem::take(&mut repair_now) {
+                repaired = true;
+                self.set_state(engine, State::Starting);
+                let done = tokio::task::spawn_blocking({
+                    let spec = spec.clone();
+                    move || repair_comfyui(&spec)
+                })
+                .await;
+                self.set_state(engine, State::Stopped);
+                // What the nodes still lack doesn't keep ComfyUI from starting: ComfyUI says which failed to load.
+                done.map_err(|e| e.to_string())?.map_err(|e| format!("Couldn't start ComfyUI: its Python packages are out of date, and installing them failed: {e}"))?;
+                continue;
             }
             if Instant::now() > limit {
                 return Err("The graphics card is busy with other work. Try again when it is done.".to_string());
@@ -535,7 +564,8 @@ impl Manager {
             if exited || Instant::now() > limit {
                 self.stop(engine).await;
                 let why = if exited { "stopped while starting" } else { "didn't get ready" };
-                let advice = advice(&spec.program, &spec.log).map(|a| format!("{a} ")).unwrap_or_default();
+                let known = (engine == Engine::Comfy && exited).then(|| comfyui_problem(spec).map(|d| d.explain())).flatten();
+                let advice = known.or_else(|| advice(&spec.program, &spec.log)).map(|a| format!("{a} ")).unwrap_or_default();
                 return Err(format!("Couldn't start {}: it {why}. {advice}{}", spec.program.display(), log_tail(&spec.log)));
             }
             tokio::time::sleep(POLL).await;
@@ -639,6 +669,20 @@ fn open_log(path: &PathBuf) -> Result<(File, File), String> {
 fn ran_out_of_memory(log: &PathBuf) -> bool {
     let text = String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).to_lowercase();
     ["out_of_memory", "out of memory", "outofdevicememory", "failed to allocate"].iter().any(|sign| text.contains(sign))
+}
+
+/// ComfyUI stopped for a missing module: its venv lacks packages its code needs.
+fn comfyui_problem(spec: &Spec) -> Option<repair::Diagnosis> {
+    repair::diagnose(&spec.program, spec.dir.as_deref()?, &spec.log)
+}
+
+/// Installs the Python packages ComfyUI (as `spec` starts it) lacks into its venv
+/// (repair.rs), with the tested versions; its output goes to comfyui-repair.log
+/// beside ComfyUI's. Blocking. Returns what couldn't be installed for the custom nodes.
+pub fn repair_comfyui(spec: &Spec) -> Result<Option<String>, String> {
+    let root = spec.dir.as_deref().ok_or("ComfyUI's folder isn't known.")?;
+    let tested = crate::ai::comfyui::comfyui_base_dir().join("tested-versions.json");
+    repair::repair(&spec.program, root, Some(&tested), &spec.log.with_file_name("comfyui-repair.log"))
 }
 
 /// What to do, for a failure the log alone doesn't explain.
@@ -1097,6 +1141,43 @@ mod tests {
         std::fs::write(&log, "no such model\n").unwrap();
         assert_eq!(advice(python, &log), None);
         let _ = std::fs::remove_file(log);
+    }
+
+    /// A ComfyUI whose main.py imports a package its venv lacks, as after a `git pull`:
+    /// asked first, then repaired by itself with autoFix. Needs uv and its package index:
+    ///   cargo test repairs_a_comfyui_updated_without_its_packages -- --ignored
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "makes a venv with uv and installs a package into it"]
+    async fn repairs_a_comfyui_updated_without_its_packages() {
+        let dir = std::env::temp_dir().join(format!("kotoba-comfy-repair-{}", uuid::Uuid::new_v4()));
+        let root = dir.join("ComfyUI");
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(Command::new("uv").args(["venv", "-q"]).arg(dir.join(".venv")).status().unwrap().success());
+        let server = "import sys, http.server as h; h.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), h.SimpleHTTPRequestHandler).serve_forever()";
+        std::fs::write(root.join("main.py"), format!("import six\n{server}\n")).unwrap();
+        std::fs::write(root.join("requirements.txt"), "six\n").unwrap();
+        let port = free_port();
+        let spec = Spec {
+            program: dir.join(".venv/bin/python"),
+            args: vec!["main.py".into(), port.to_string()],
+            cpu_args: None,
+            dir: Some(root.clone()),
+            env: vec![],
+            memory_mb: 1,
+            log: dir.join("logs/comfyui.log"),
+            layers: None,
+        };
+        let manager = Manager::new(move |_| Ok(spec.clone()), move |_| format!("http://127.0.0.1:{port}/"), || None, || false, |_| {});
+        manager.configure(Config { manage: true, ..Config::default() });
+        let error = manager.acquire(Engine::Comfy, Urgency::Now).await.err().unwrap();
+        assert!(error.contains("ComfyUI was updated but its Python packages weren't: six is missing") && error.contains("for ComfyUI: six"), "{error}");
+
+        manager.configure(Config { manage: true, auto_fix: true, ..Config::default() });
+        drop(manager.acquire(Engine::Comfy, Urgency::Now).await.unwrap());
+        assert_eq!(manager.status().iter().find(|s| s.engine == Engine::Comfy).unwrap().state, State::Running);
+        assert!(std::fs::read_to_string(dir.join("logs/comfyui-repair.log")).unwrap().contains("six"));
+        manager.stop_all();
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread")]

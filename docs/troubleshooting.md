@@ -65,6 +65,27 @@ AppImage's variables; if it still happens, run
 venv was made from has moved or was removed (see `home =` in `<venv>/pyvenv.cfg`): make
 the venv again.
 
+**"ComfyUI was updated but its Python packages weren't: comfy_aimdo is missing"** (in the log:
+`ModuleNotFoundError: No module named '...'`): ComfyUI's code is newer than the packages in its
+venv. The app never updates a ComfyUI it finds (`~/comfy/ComfyUI`, `COMFYUI_ROOT`), nor does
+`setup_comfyui.py` on an existing one; a `git pull`, ComfyUI-Manager's update or `comfy update`
+brings new code, and newer ComfyUI needs new packages (`comfy-aimdo` for one). The message lists
+what is missing. **Repair ComfyUI** (on the message, the Studio's error or the background
+generation's card) installs what ComfyUI's `requirements.txt` and its custom nodes' list that the
+venv doesn't have, into that venv only (the one ComfyUI is started with, `COMFYUI_PYTHON`), with
+uv (the app's or yours) or else the venv's pip. Packages that are there are kept; new ones get the
+tested version from `tested-versions.json` when it fits, else what ComfyUI asks for; PyTorch and
+the graphics card's packages are never changed. With **Fix problems like this by itself** ticked
+(setting `autoFix`), the app does this on its own and starts ComfyUI again, once. What it ran and
+printed is in `logs/comfyui-repair.log` next to `comfyui.log`. By hand:
+
+```bash
+uv pip install --python ~/comfy/.venv/bin/python -r ~/comfy/ComfyUI/requirements.txt
+# or: ~/comfy/.venv/bin/python -m pip install -r ~/comfy/ComfyUI/requirements.txt
+```
+
+If ComfyUI's Python isn't in a venv, the app installs nothing and says the command to run.
+
 **"Couldn't reach ComfyUI"**: let the app start it (**Settings > Engines**), or start it with `comfy launch`, then press **Try again** in the
 Studio or restart the app.
 If it uses another address, set `COMFYUI_BASE_URL`.

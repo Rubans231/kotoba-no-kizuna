@@ -667,6 +667,16 @@ fn cancel_comfyui_install() {
     engines::install::cancel();
 }
 
+/// Installs the Python packages that ComfyUI, as the app starts it, needs and
+/// its venv lacks (ComfyUI updated without them), into that venv only. The
+/// player asked for it (src/lib/recover.ts).
+#[tauri::command]
+async fn repair_comfyui(app: tauri::AppHandle) -> Result<(), String> {
+    let spec = engines::specs::spec(engines::Engine::Comfy, &data_dir(&app)?)?;
+    // What the nodes still lack is said by ComfyUI when they fail to load; ComfyUI itself starts.
+    run_blocking(move || engines::repair_comfyui(&spec).map(drop)).await
+}
+
 /// Asks ComfyUI to give back its graphics memory, if it isn't drawing.
 /// Returns whether it was asked.
 #[tauri::command]
@@ -1235,6 +1245,7 @@ fn main() {
             cancel_download,
             install_comfyui,
             cancel_comfyui_install,
+            repair_comfyui,
             store_sprite,
             store_profile_picture,
             remove_profile_picture,
