@@ -101,15 +101,26 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
   const gait = new Float32Array(n);
   const dogGait = new Float32Array(n);
 
-  /** Where a hand is: swung `swing` about the shoulder, arm `length` long. */
-  const handAt = (x: number, z: number, turn: number, side: 1 | -1, swing: number, size: number, ground: number, length = 0.56) => {
+  /** Where a hand is: swung `swing` about the shoulder, arm `length` long. `lean`: the body bent forward at the hips. */
+  const handAt = (x: number, z: number, turn: number, side: 1 | -1, swing: number, size: number, ground: number, length = 0.56, lean = 0) => {
     const [cx, sx] = [Math.cos(turn) * side, -Math.sin(turn) * side];
     const reach = length * size;
-    return hand.set(x + cx * 0.215 * size - Math.sin(turn) * Math.sin(swing) * reach, ground + 1.33 * size - Math.cos(swing) * reach, z + sx * 0.215 * size - Math.cos(turn) * Math.sin(swing) * reach);
+    const { up, fwd } = shoulder(size, lean);
+    return hand.set(
+      x + cx * 0.215 * size + Math.sin(turn) * fwd - Math.sin(turn) * Math.sin(swing) * reach,
+      ground + up - Math.cos(swing) * reach,
+      z + sx * 0.215 * size + Math.cos(turn) * fwd - Math.cos(turn) * Math.sin(swing) * reach,
+    );
+  };
+  /** The shoulders of someone bent `lean` forward at the hips: how high, how far forward. */
+  const shoulder = (size: number, lean: number) => {
+    const hip = 0.91 * size;
+    const above = 0.42 * size;
+    return { up: hip + Math.cos(lean) * above, fwd: Math.sin(lean) * above };
   };
 
   /** Draws a thing: in a hand, rolled behind, at the chest, or lying where it is. */
-  const drawThing = (thing: Thing, at: 'ground' | { x: number; z: number; turn: number; ground: number; size: number; side: 1 | -1; swing: number; moving: boolean; drinking?: boolean }) => {
+  const drawThing = (thing: Thing, at: 'ground' | { x: number; z: number; turn: number; ground: number; size: number; side: 1 | -1; swing: number; moving: boolean; drinking?: boolean; lean?: number }) => {
     const d = DRAWN[thing.kind];
     const slot = drawn.get(thing.kind);
     if (!d || !slot || slot.used >= slot.most) return;
@@ -134,7 +145,7 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
       slot.many.set(k, placed(matrix, x, ground, z, turn, size));
       return;
     }
-    const h = handAt(x, z, turn, side, swing, size, ground, at.drinking ? 0.31 : 0.56);
+    const h = handAt(x, z, turn, side, swing, size, ground, at.drinking ? 0.31 : 0.56, at.lean ?? 0);
     slot.many.set(k, placed(matrix, h.x, h.y + (at.drinking ? 0.12 : 0), h.z, turn, size));
   };
 
@@ -170,7 +181,12 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
         const ground = groundAt(p.x, p.z) + Math.abs(stride) * 0.03 * (running ? 3 : 1) - drop;
         // A look about: the body turns a little, to and fro.
         const turn = p.turn + (gesture === 'lookAround' ? Math.sin(t * 1.6 + i) * 0.6 : 0);
-        tops.set(i, placed(matrix, p.x, ground, p.z, turn, s, hunch + (crouching ? 0.5 : 0)));
+        // Bent forward at the hips (not tipped over at the feet): the arms go with the shoulders.
+        const lean = hunch + (crouching ? 0.5 : 0);
+        const hip = 0.91 * s;
+        const bentBack = hip * Math.sin(lean);
+        tops.set(i, placed(matrix, p.x - Math.sin(turn) * bentBack, ground + hip * (1 - Math.cos(lean)), p.z - Math.cos(turn) * bentBack, turn, s, lean));
+        const sh = shoulder(s, lean);
         hair.set(i, look.longHair ? matrix : hidden);
         caps.set(i, look.cap ? matrix : hidden);
         backpacks.set(i, p.persona.carried === 'backpack' ? matrix : hidden);
@@ -198,21 +214,21 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
         if (reading) right = left = -1.1;
         for (const [k, mirrored, swing, short] of [[0, 1, left, false], [1, -1, right, rightShort]] as const) {
           const [cx, sx] = [Math.cos(turn) * mirrored, -Math.sin(turn) * mirrored];
-          arms.set(i * 2 + k, placed(matrix, p.x + cx * 0.215 * s, ground + 1.33 * s, p.z + sx * 0.215 * s, turn, short ? [s, s * 0.55, s] : s, swing));
+          arms.set(i * 2 + k, placed(matrix, p.x + cx * 0.215 * s + Math.sin(turn) * sh.fwd, ground + sh.up, p.z + sx * 0.215 * s + Math.cos(turn) * sh.fwd, turn, short ? [s, s * 0.55, s] : s, swing));
         }
         // The phone at the ear.
         if (gesture === 'phone') {
-          const h = handAt(p.x, p.z, turn, -1, -2.6, s, ground, 0.31);
+          const h = handAt(p.x, p.z, turn, -1, -2.6, s, ground, 0.31, lean);
           phones.set(i, placed(matrix, h.x, h.y + 0.1, h.z, turn + Math.PI / 2, 1.1));
         } else phones.set(i, hidden);
         const holding = p.persona.carried;
         const free = (side: 0 | 1) => !things[side];
-        const h = handAt(p.x, p.z, turn, -1, right, s, ground);
+        const h = handAt(p.x, p.z, turn, -1, right, s, ground, 0.56, lean);
         briefcases.set(i, holding === 'briefcase' && free(0) && gesture !== 'phone' ? placed(matrix, h.x, h.y, h.z, turn + Math.PI / 2, s) : hidden);
         canes.set(i, holding === 'cane' && free(0) && gesture !== 'phone' ? placed(matrix, h.x, h.y, h.z, turn, s) : hidden);
         brooms.set(i, holding === 'broom' ? placed(matrix, p.x, ground, p.z, turn, s, pose === 'sweep' ? sweep * 0.3 : 0) : hidden);
         // What they hold: the first in the right hand, the second in the left.
-        things.forEach((thing, k) => drawThing(thing, { x: p.x, z: p.z, turn, ground, size: s, side: k === 0 ? -1 : 1, swing: k === 0 ? right : left, moving, drinking: pose === 'drink' && k === 0 }));
+        things.forEach((thing, k) => drawThing(thing, { x: p.x, z: p.z, turn, ground, size: s, side: k === 0 ? -1 : 1, swing: k === 0 ? right : left, moving, drinking: pose === 'drink' && k === 0, lean }));
         if (look.dog) {
           dogGait[i] += dt * (moving ? 9 : 0);
           const bob = moving ? Math.abs(Math.sin(dogGait[i])) * 0.05 : 0;

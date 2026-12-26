@@ -19,6 +19,7 @@ import { localReputation, record, spend } from './tendencies';
 import type { Deed, Tendencies } from './tendencies';
 import { KINDS, Things, thingName } from './things';
 import type { Actor, Thing, ThingKind } from './things';
+import type { Civic } from '../civic';
 
 /**
  * The people of the city, and what they do with each other, with things and
@@ -75,7 +76,9 @@ export type Request =
   | { kind: 'chat' }
   | { kind: 'scold'; why: HappeningKind }
   | { kind: 'regular' }
-  | { kind: 'say'; phrase: Phrase };
+  | { kind: 'say'; phrase: Phrase }
+  /** A police officer, about what the player did. */
+  | { kind: 'police'; why: HappeningKind | 'kept' };
 
 export type Goal =
   | { do: 'errand'; errand: Errand; arrived?: boolean; until?: number; lostAfter?: number }
@@ -97,7 +100,9 @@ export type Goal =
   /** Let go of what they hold, there. */
   | { do: 'drop' }
   /** Go to the player and give them what they hold. */
-  | { do: 'present'; until: number };
+  | { do: 'present'; until: number }
+  /** A police officer after the player. */
+  | { do: 'arrest'; until: number };
 
 export interface Person {
   persona: Persona;
@@ -146,6 +151,8 @@ export interface Person {
   /** Resting from a heavy load: until then; the next rest. */
   restUntil: number;
   restAt: number;
+  /** When the player last talked with them. */
+  talkedAt: number;
 }
 
 /** Something said, for the scene to show and voice. */
@@ -166,7 +173,11 @@ export type TownEvent =
   | { kind: 'helped'; id: number; what: string }
   /** The bus the player waited for is here. */
   | { kind: 'bus' }
-  | { kind: 'sound'; sound: 'honk' | 'thud' | 'clang' | 'coin' | 'knock' | 'can'; x: number; z: number };
+  | { kind: 'sound'; sound: 'honk' | 'thud' | 'clang' | 'coin' | 'knock' | 'can'; x: number; z: number }
+  /** Caught by the police: taken to the station. */
+  | { kind: 'arrested'; fine: number }
+  /** Hit by a car: taken to the hospital. */
+  | { kind: 'hospital' };
 
 export interface Happening {
   what: HappeningKind;
@@ -212,7 +223,7 @@ type Thrown = Thing & { thrownBy?: Actor };
 type Car = Thing & { leaving?: number; back?: number };
 
 const KIND_SPEED: Record<Kind, number> = {
-  office: 1.45, student: 1.3, elder: 0.85, parent: 1.15, child: 1.15, dogwalker: 1.05, courier: 1.8, tourist: 1.05, traveller: 1.1, shopper: 1.2, jogger: 3.3, friend: 1.2, cleaner: 0.7,
+  officer: 1.35, office: 1.45, student: 1.3, elder: 0.85, parent: 1.15, child: 1.15, dogwalker: 1.05, courier: 1.8, tourist: 1.05, traveller: 1.1, shopper: 1.2, jogger: 3.3, friend: 1.2, cleaner: 0.7,
 };
 const GROWTH: Partial<Record<Kind, Partial<Record<Need, number>>>> = {
   office: { duty: 0.5, thirst: 0.18, hunger: 0.14, home: 0.05 },
@@ -227,7 +238,15 @@ const GROWTH: Partial<Record<Kind, Partial<Record<Need, number>>>> = {
   jogger: { duty: 0.7, thirst: 0.3, rest: 0.15 },
   friend: { social: 0.5, hunger: 0.15, thirst: 0.15 },
   cleaner: { duty: 0.8, rest: 0.12 },
+  officer: { duty: 0.9, thirst: 0.1 },
 };
+/** Police officers in the city. */
+const OFFICERS = 6;
+/** How much each thing done by the player makes the police want a word (heat), and how fast it cools, per minute. */
+const HEAT: Partial<Record<HappeningKind, number>> = { hit: 3, took: 1.2, kicked: 0.7, bumped: 0.5, littered: 0.25, inRoad: 0.4, jumpedOn: 0.2 };
+const COOLING = 1;
+/** Heat at which an officer comes. */
+const WANTED = 3;
 const POPULATION = 210;
 /** Said only this near the player (m). */
 const EARSHOT = 32;
@@ -284,6 +303,11 @@ export class Town {
   private readonly cells = new Map<string, number[]>();
   /** Things the player carries for someone (still theirs). */
   private readonly helping = new Set<number>();
+  /** How much the police want a word with the player; the officer on it. */
+  heat = 0;
+  private officerOn: number | null = null;
+  /** The hospital, the police station, the train stations (civic.ts), set by whoever made the town. */
+  civic: Civic[] = [];
 
   constructor(plan: Pick<CityPlan, 'seed' | 'districts'>, streets: Streets, places: Place[], things: Things, language: string, options: TownOptions = {}) {
     this.streets = streets;
@@ -323,6 +347,14 @@ export class Town {
       if (this.next() < 0.15) person.goals.push({ do: 'inside', until: 5 + this.next() * 60 });
     }
     for (const person of this.people) if (person.leader !== null) this.keepBeside(person, 1);
+    // The police, out on patrol.
+    for (let k = 0; k < Math.max(2, Math.round(OFFICERS * (options.density ?? 1))); k++) {
+      const officer = this.add(makePersona(plan.seed, this.people.length, language, 'officer'), doors[0] ?? places[0]);
+      const at = this.streets.point({ block: Math.floor(this.next() * this.streets.blocks.length), s: this.next() * 1000 });
+      officer.x = at.x;
+      officer.z = at.z;
+      this.plan(officer, 0);
+    }
     // What they have with them.
     this.people.forEach((p, id) => {
       const c = p.persona.carried;
@@ -340,7 +372,7 @@ export class Town {
       needs: Object.fromEntries(NEEDS.map((n) => [n, this.next() * 0.7])) as Record<Need, number>,
       home, work: works.length ? works[Math.floor(this.next() * works.length)] : null, leader: null, follower: null, heldUntil: 0, request: null, waitingUntil: 0,
       phoneUntil: 0, nextLine: 4 + this.next() * 20, chat: Math.floor(this.next() * 6) * 2, crossing: false, mood: (persona.traits.warmth - 0.5) * 0.6,
-      missing: [], reactedAt: -10, watched: 0, pace: 0.9 + persona.traits.hurry * 0.3 + (this.next() - 0.5) * 0.15, metAt: -100, restUntil: 0, restAt: 0,
+      missing: [], reactedAt: -10, watched: 0, pace: 0.9 + persona.traits.hurry * 0.3 + (this.next() - 0.5) * 0.15, metAt: -100, restUntil: 0, restAt: 0, talkedAt: -100,
     };
     this.people.push(person);
     return person;
@@ -515,6 +547,11 @@ export class Town {
         const place = this.nearestOf(r() < 0.5 ? 'bench' : 'vending', person, 6);
         return place && { place, why: 'doing_sweep', pose: 'sweep', stay: 10 + r() * 15, satisfies: 'duty' };
       }
+      case 'officer': {
+        // On patrol: a square, a stop, a kiosk, standing and watching a while.
+        const place = r() < 0.5 ? this.anyOf('square') : this.nearestOf(r() < 0.5 ? 'stop' : 'kiosk', { x: person.x + (r() - 0.5) * 200, z: person.z + (r() - 0.5) * 200 }, 4);
+        return place && { place, why: 'doing_work', pose: 'stand', stay: 15 + r() * 25, satisfies: 'duty' };
+      }
       default:
         return null;
     }
@@ -538,7 +575,12 @@ export class Town {
       const name = this.districts[place.district]?.name ?? '';
       return { say: name, meaning: name };
     }
-    return { say: '', meaning: 'somewhere' };
+    const word: Partial<Record<PlaceKind, Group>> = { park: 'w_park', door: 'w_home', cafe: 'w_cafe', food: 'w_food', shop: 'w_shop' };
+    const thing: Partial<Record<PlaceKind, ThingKind>> = { parking: 'car', vending: 'vending', bench: 'bench', stop: 'shelter', kiosk: 'kiosk' };
+    const w = word[place.kind];
+    if (w) return line(this.language, w, 0);
+    const t = thing[place.kind];
+    return t ? thingName(t, this.language) : { say: '', meaning: 'somewhere' };
   }
 
   /** The place someone is looking for, if they are lost or asking the way. */
@@ -581,6 +623,9 @@ export class Town {
       };
       const d = deeds[h.what];
       if (d) this.deed(d, player);
+      // Only what someone sees counts for the police (and taking what's theirs, only if they mind).
+      const seen = this.around(h.x, h.z, SIGHT).some((id) => this.people[id].pose !== 'hidden');
+      if (seen) this.heat += HEAT[h.what] ?? 0;
     }
     const owner = h.thing !== undefined ? this.things.all[h.thing]?.owner : null;
     for (const id of this.around(h.x, h.z, SIGHT)) {
@@ -667,6 +712,10 @@ export class Town {
     const until = seconds > 0 ? this.time + seconds : 0;
     for (const p of [person, ...(person.leader !== null ? [this.people[person.leader]] : []), ...(person.follower !== null ? [this.people[person.follower]] : [])]) p.heldUntil = until;
     if (seconds <= 0) {
+      person.talkedAt = this.time;
+      person.watched = 0;
+      // Walking off from a police officer who wasn't done: they come after the player.
+      if (person.persona.kind === 'officer' && person.request?.kind === 'police') person.goals.push({ do: 'arrest', until: this.time + 40 });
       person.request = null;
       person.waitingUntil = 0;
     }
@@ -681,8 +730,18 @@ export class Town {
     thing.vx = thing.vy = thing.vz = 0;
     player.holding = thing.id;
     if (KINDS[thing.kind].litter && owner !== 'player') this.happen({ what: 'cleaned', actor: 'player', x: thing.x, z: thing.z, thing: thing.id }, player);
-    else if (typeof owner === 'number') this.happen({ what: 'took', actor: 'player', x: thing.x, z: thing.z, thing: thing.id, to: owner }, player);
-    else if (owner === null) thing.owner = 'player';
+    else if (typeof owner === 'number') {
+      const p = this.people[owner];
+      // They know they dropped it (or it lies at their feet): picking it up for them is helping.
+      const theyKnow = p.missing.some((m) => m.thing === thing.id) || p.goals.some((g) => g.do === 'fetch' && g.thing === thing.id) || dist(p, thing) < 6;
+      if (theyKnow && p.pose !== 'hidden') {
+        p.missing = p.missing.filter((m) => m.thing !== thing.id);
+        p.goals = p.goals.filter((g) => !(g.do === 'fetch' && g.thing === thing.id));
+        this.helping.add(thing.id);
+        // They wait for it, turned to the player.
+        p.goals.push({ do: 'watch', who: 'player', until: this.time + 8 });
+      } else this.happen({ what: 'took', actor: 'player', x: thing.x, z: thing.z, thing: thing.id, to: owner }, player);
+    } else if (owner === null) thing.owner = 'player';
   }
 
   /** Puts down (or throws) what the player holds. */
@@ -780,6 +839,18 @@ export class Town {
     person.request = null;
     this.hold(id, 0);
     return true;
+  }
+
+  /** Stops walking with the player (shown the way no more, the hang-out over): on with their day. */
+  stopFollowing(id: number, player: PlayerState): void {
+    const person = this.people[id];
+    const guided = person.goals.some((g) => g.do === 'follow' && g.who === 'player' && g.to);
+    person.goals = person.goals.filter((g) => !(g.do === 'follow' && g.who === 'player'));
+    if (guided) {
+      this.remember(id, { note: 'the player started to show me the way, then stopped' });
+      this.deed('declined', player, 0.5);
+    }
+    person.routeTo = '';
   }
 
   /** Walks with the player a while. */
@@ -958,7 +1029,8 @@ export class Town {
                 : request.kind === 'chat' ? 'chat'
                   : request.kind === 'regular' ? 'regular'
                     : request.kind === 'scold' ? (request.why === 'littered' ? 'litter' : request.why === 'hit' ? 'hit' : 'bump')
-                      : null;
+                      : request.kind === 'police' ? 'police'
+                        : null;
     if (request.kind === 'say') this.sayPhrase(id, request.phrase);
     else if (group) this.say(person, group, 0, 'reply', slot);
     this.events.push({ kind: 'invite', id });
@@ -1012,9 +1084,107 @@ export class Town {
     }
     this.stepThings(ctx);
     this.stepPlayer(ctx);
+    this.stepPolice(ctx);
     this.carsBack();
     spend(this.tendencies, dt, player.district, this.spot(player));
     while (this.happenings.length && this.time - this.happenings[0].at > 60) this.happenings.shift();
+  }
+
+  /** The police: cooling down, or an officer sent to have a word. */
+  private stepPolice(ctx: StepContext) {
+    const { time, dt, player } = ctx;
+    this.heat = Math.max(0, this.heat - (COOLING / 60) * dt);
+    if (this.heat < WANTED || this.officerOn !== null) return;
+    let best: number | null = null;
+    let bestD = Infinity;
+    this.people.forEach((p, id) => {
+      if (p.persona.kind !== 'officer' || p.pose === 'hidden' || p.request) return;
+      const d = dist(p, player);
+      if (d < bestD) [best, bestD] = [id, d];
+    });
+    if (best === null) return;
+    this.officerOn = best;
+    const last = [...this.happenings].reverse().find((h) => h.actor === 'player' && HEAT[h.what]);
+    // Far off: they come quickly (as if called).
+    if (bestD > 120) {
+      const near = this.streets.point(this.streets.nearest(player.x + 40, player.z + 40));
+      this.people[best].x = near.x;
+      this.people[best].z = near.z;
+    }
+    this.people[best].goals.push({ do: 'approach', who: 'player', request: { kind: 'police', why: last?.what ?? 'kept' }, until: time + 90 });
+  }
+
+  /** Talking to the police: sorry (a warning, the first time), paying the fine, or giving back what isn't theirs. What the officer says, and the fine if any. */
+  police(player: PlayerState, id: number, answer: 'sorry' | 'pay' | 'giveBack'): { phrase: Phrase; fine: number; done: boolean } {
+    const officer = this.people[id];
+    const fine = Math.round(10 + this.heat * 4);
+    const settle = () => {
+      this.heat = 0;
+      this.officerOn = null;
+      officer.request = null;
+    };
+    if (answer === 'giveBack' && player.holding !== null) {
+      const thing = this.things.all[player.holding];
+      if (typeof thing.owner === 'number') {
+        // The officer takes it back to its owner.
+        player.holding = null;
+        this.give(id, thing);
+        officer.goals.push({ do: 'bring', thing: thing.id, to: thing.owner });
+        this.heat = Math.max(0, this.heat - 3);
+        if (this.heat < WANTED) settle();
+        return { phrase: line(this.language, 'policeThanks', 0), fine: 0, done: this.heat < WANTED };
+      }
+    }
+    if (answer === 'sorry' && this.heat < 6 && !this.tendencies.deeds.fined) {
+      settle();
+      this.deed('warned', player);
+      return { phrase: line(this.language, 'policeWarn', 0), fine: 0, done: true };
+    }
+    if (answer === 'pay') {
+      settle();
+      this.deed('fined', player);
+      return { phrase: line(this.language, 'policeThanks', 0), fine, done: true };
+    }
+    return { phrase: line(this.language, 'policeFine', 0), fine, done: false };
+  }
+
+  /** Hit by a car (from the traffic): to the hospital. */
+  hitByCar(player: PlayerState): void {
+    this.events.push({ kind: 'hospital' });
+    this.deed('hurt', player);
+    for (const id of this.around(player.x, player.z, SIGHT)) {
+      if (this.people[id].persona.traits.warmth > 0.4 && this.next() < 0.5) this.say(this.people[id], 'danger', 0, 'reply', {}, player);
+    }
+    player.roadSince = null;
+  }
+
+  /** Asks the player the way to a kind of place (the language model's "ask_way"): the nearest one. */
+  askWay(id: number, kind: PlaceKind, player: PlayerState): boolean {
+    const place = this.nearestOf(kind, this.people[id], 2);
+    if (!place) return false;
+    const person = this.people[id];
+    person.request = { kind: 'way', place };
+    person.waitingUntil = this.time + 60;
+    const errand = person.goals.find((g): g is Extract<Goal, { do: 'errand' }> => g.do === 'errand');
+    if (errand) errand.errand = { ...errand.errand, place };
+    void player;
+    return true;
+  }
+
+  /** What the player is doing for someone now, for the tracker: whom, what, and where to. */
+  tasks(player: PlayerState): { id: number; kind: 'carry' | 'guide' | 'back'; place: Place | null; thing: ThingKind | null }[] {
+    const out: { id: number; kind: 'carry' | 'guide' | 'back'; place: Place | null; thing: ThingKind | null }[] = [];
+    const carried = this.carriedFor(player);
+    if (carried !== null) {
+      const errand = this.people[carried].goals.find((g): g is Extract<Goal, { do: 'errand' }> => g.do === 'errand');
+      out.push({ id: carried, kind: 'carry', place: errand?.errand.place ?? null, thing: this.things.all[player.holding!].kind });
+    }
+    this.people.forEach((p, id) => {
+      const follow = p.goals.find((g): g is Extract<Goal, { do: 'follow' }> => g.do === 'follow' && g.who === 'player' && !!g.to);
+      if (follow?.to) out.push({ id, kind: 'guide', place: follow.to, thing: null });
+      if (p.request?.kind === 'back' && player.holding === p.request.thing) out.push({ id, kind: 'back', place: null, thing: this.things.all[p.request.thing].kind });
+    });
+    return out;
   }
 
   /** The bench, machine, stop or fountain where the player lingers. */
@@ -1061,8 +1231,9 @@ export class Town {
   /** The player among them: bumping into people, in the road, close behind someone, waiting for the bus. */
   private stepPlayer(ctx: StepContext) {
     const { player, dt, time } = ctx;
-    const closest = this.nearest(player.x, player.z, 0.8);
-    if (closest !== null && player.speed > 3.2 && time - this.people[closest].reactedAt > 2) {
+    const closest = this.nearest(player.x, player.z, 0.6);
+    // Running into someone (not walking past them) knocks them.
+    if (closest !== null && player.speed > 6.5 && time - this.people[closest].reactedAt > 2) {
       this.happen({ what: 'bumped', actor: 'player', x: this.people[closest].x, z: this.people[closest].z, to: closest }, player);
       this.drop(closest, 0.35 + Math.min(0.4, this.strain(closest) * 0.3));
     }
@@ -1073,12 +1244,16 @@ export class Town {
         this.events.push({ kind: 'sound', sound: 'honk', x: player.x, z: player.z });
       }
     } else player.roadSince = null;
+    // Time spent around people counts (a face they know), a second at a time.
+    if (Math.floor(time) !== Math.floor(time - dt)) for (const id of this.around(player.x, player.z, 8)) if (this.people[id].persona.kind !== 'officer') this.remember(id, { near: 1 });
     for (const id of this.around(player.x, player.z, 4)) {
       const p = this.people[id];
       const behind = Math.cos(turnTo(p.turn, Math.atan2(player.x - p.x, player.z - p.z))) < -0.3;
-      const close = dist(p, player) < 3.5 && (p.speed > 0.3 ? behind : true);
-      p.watched = close ? p.watched + dt : Math.max(0, p.watched - dt * 2);
-      if (p.watched > 14 && time - p.reactedAt > 20 && p.speed > 0.3 && p.leader === null) {
+      // Tailing: close behind them while they walk, the player walking too; not someone they just talked to.
+      const tailing = dist(p, player) < 3.5 && p.speed > 0.3 && behind && player.speed > 0.5 && time - p.talkedAt > 30;
+      const near = dist(p, player) < 2.5 && time - p.talkedAt > 30;
+      p.watched = tailing || near ? p.watched + dt : Math.max(0, p.watched - dt * 2);
+      if (p.watched > 20 && tailing && time - p.reactedAt > 20 && p.leader === null) {
         p.watched = 0;
         this.happen({ what: 'followed', actor: 'player', x: p.x, z: p.z, to: id }, player);
       }
@@ -1108,7 +1283,7 @@ export class Town {
     this.things.release(thing, person.x, groundAt(person.x, person.z) + 0.9, person.z, { x: Math.sin(a) * 1.2, y: 0.5, z: Math.cos(a) * 1.2 }, this.time);
     const spilled = thing.kind === 'bag' ? this.things.spill(thing, this.time, this.next) : [];
     const attentive = 1 - person.persona.traits.hurry * 0.7;
-    const noticeAt = this.time + (this.next() < attentive ? 0.6 : 15 + this.next() * 40);
+    const noticeAt = this.time + (this.next() < attentive ? 1.5 + this.next() * 1.5 : 15 + this.next() * 40);
     for (const t of [thing, ...spilled]) person.missing.push({ thing: t.id, noticeAt });
   }
 
@@ -1176,6 +1351,11 @@ export class Town {
         person.speed = 0;
         this.faceToward(person, player, dt, 5);
         return;
+      }
+      // Walked off from the police: they come after the player.
+      if (person.request.kind === 'police') {
+        this.say(person, 'policeStop', 0, 'reply', {}, player);
+        person.goals.push({ do: 'arrest', until: time + 40 });
       }
       person.request = null;
       person.waitingUntil = 0;
@@ -1253,7 +1433,8 @@ export class Town {
         person.pose = 'crouch';
         person.speed = 0;
         goal.crouchedAt ??= time;
-        if (time - goal.crouchedAt < 1.1) return false;
+        // One thing at a time, not in a blink.
+        if (time - goal.crouchedAt < 1.8 + (person.persona.age > 60 ? 1.2 : 0) + (person.persona.seed * 0.8)) return false;
         const bag = person.hands.map((t) => this.things.all[t]).find((t) => t.kind === 'bag');
         if (bag && thing.kind !== 'bag' && thing.owner === id) {
           thing.inside = bag.id;
@@ -1430,6 +1611,22 @@ export class Town {
       case 'drop':
         this.drop(id, 1);
         return true;
+      case 'arrest': {
+        if (time > goal.until || this.heat <= 0) {
+          if (this.officerOn === id) this.officerOn = null;
+          return true;
+        }
+        if (this.steer(id, person, player.x, player.z, 5.8, ctx) > REACH) {
+          if (this.next() < dt * 0.3) this.say(person, 'policeStop', 0, 'reply', {}, player);
+          return false;
+        }
+        this.say(person, 'policeArrest', 0, 'reply', {}, player);
+        this.events.push({ kind: 'arrested', fine: Math.round(30 + this.heat * 5) });
+        this.deed('arrested', player);
+        this.heat = 0;
+        this.officerOn = null;
+        return true;
+      }
       case 'present': {
         if (time > goal.until || !person.hands.length) return true;
         if (this.steer(id, person, player.x, player.z, this.pace(id), ctx) > REACH) return false;
@@ -1638,10 +1835,11 @@ export class Town {
       px += ((person.x - other.x) / d) * (SPACE - d) * 2.5;
       pz += ((person.z - other.z) / d) * (SPACE - d) * 2.5;
     }
+    // Round the player, gently: they step aside, they aren't pushed.
     const dp = dist(person, player);
-    if (dp < 1.2 && dp > 1e-3) {
-      px += ((person.x - player.x) / dp) * (1.2 - dp) * 2;
-      pz += ((person.z - player.z) / dp) * (1.2 - dp) * 2;
+    if (dp < 0.9 && dp > 1e-3) {
+      px += ((person.x - player.x) / dp) * (0.9 - dp) * 1.2;
+      pz += ((person.z - player.z) / dp) * (0.9 - dp) * 1.2;
     }
     return [px, pz];
   }

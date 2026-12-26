@@ -158,7 +158,8 @@ describe('people', () => {
     let spilled = false;
     for (let k = 0; k < 30 && !dropped; k++) {
       // Run into them (again, if they kept hold of it).
-      Object.assign(player, { x: person.x + 0.3, z: person.z, speed: 6 });
+      // Running (walking past doesn't knock anyone).
+      Object.assign(player, { x: person.x + 0.3, z: person.z, speed: 9 });
       t = run(town, player, t, 0.2);
       dropped = !person.hands.includes(bag.id);
       spilled = town.things.contents(bag).length < 3;
@@ -179,8 +180,9 @@ describe('people', () => {
     const person = town.people[id];
     person.persona = { ...person.persona, traits: { ...person.persona.traits, trust: 0.8 } };
     person.goals = [{ do: 'stay', pose: 'stand', until: 1000 }];
-    const player = newPlayer(person.x + 2, person.z);
-    const parcel = town.things.add('parcel', person.x + 1.5, person.z, { owner: id });
+    // Left some way off (not at their feet: that would be picking it up for them).
+    const player = newPlayer(person.x + 9, person.z);
+    const parcel = town.things.add('parcel', person.x + 8.5, person.z, { owner: id });
     run(town, player, 0, 0.2);
     town.pickUp(player, parcel);
     run(town, player, 0.2, 6);
@@ -190,6 +192,50 @@ describe('people', () => {
     expect(person.hands).toContain(parcel.id);
     expect(town.memory[id].fondness).toBeGreaterThan(before);
     expect(town.tendencies.deeds.returned).toBe(1);
+  });
+
+  it('picking up what they just dropped is helping: they wait for it, and thank the player', () => {
+    const town = makeTown();
+    const id = alone(town, 5);
+    const person = town.people[id];
+    person.goals = [{ do: 'stay', pose: 'stand', until: 1e6 }];
+    const player = newPlayer(person.x + 1.5, person.z);
+    const apple = town.things.add('food', person.x + 1, person.z, { owner: id });
+    person.missing.push({ thing: apple.id, noticeAt: 0 });
+    run(town, player, 0, 0.2);
+    town.pickUp(player, apple);
+    expect(town.happenings.some((h) => h.what === 'took')).toBe(false);
+    expect(town.handTo(player, id).taken).toBe(true);
+    expect(town.events.some((e) => e.kind === 'helped' && e.id === id)).toBe(true);
+  });
+
+  it('a police officer comes for a player who hits people, and paying the fine settles it', () => {
+    const town = makeTown();
+    const victim = alone(town, 6);
+    const person = town.people[victim];
+    const player = newPlayer(person.x + 2, person.z);
+    run(town, player, 0, 0.2);
+    for (let k = 0; k < 2; k++) town.happen({ what: 'hit', actor: 'player', x: person.x, z: person.z, to: victim }, player);
+    expect(town.heat).toBeGreaterThan(3);
+    let asked = false;
+    for (let t = 0.2; t < 120 && !asked; t += 0.1) {
+      town.step({ time: t, dt: 0.1, player, night: 0, solids });
+      asked = town.people.some((p) => p.persona.kind === 'officer' && p.request?.kind === 'police');
+    }
+    expect(asked).toBe(true);
+    const at = town.people.findIndex((p) => p.request?.kind === 'police');
+    const paid = town.police(player, at, 'pay');
+    expect(paid.fine).toBeGreaterThan(0);
+    expect(town.heat).toBe(0);
+  });
+
+  it('someone walking with the player stops when told', () => {
+    const town = makeTown();
+    const id = alone(town, 7);
+    town.follow(id);
+    expect(town.people[id].goals.some((g) => g.do === 'follow')).toBe(true);
+    town.stopFollowing(id, newPlayer(0, 0));
+    expect(town.people[id].goals.some((g) => g.do === 'follow')).toBe(false);
   });
 
   it('rubbish dropped is picked up and binned by someone tidy', () => {

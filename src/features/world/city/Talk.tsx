@@ -16,9 +16,9 @@ import type { Phrase } from '../../../lib/world/city/encounters';
 import { line, speaksLanguage } from '../../../lib/world/city/people/lines';
 import { describe } from '../../../lib/world/city/people/persona';
 import { placeName } from '../../../lib/world/city/people/places';
-import { STRANGER, choicesFor, helpReply, nameReply, opening, personPrompt, playerLine, readReply } from '../../../lib/world/city/people/talk';
+import { STRANGER, choicesFor, helpReply, nameReply, opening, personPrompt, playerLine, readReply, willGiveNumber } from '../../../lib/world/city/people/talk';
 import type { Choice } from '../../../lib/world/city/people/talk';
-import { thingName } from '../../../lib/world/city/people/things';
+import { KINDS, thingName } from '../../../lib/world/city/people/things';
 import type { PlayerState, Request, Town, TownEvent } from '../../../lib/world/city/people/town';
 import type { CityPlan } from '../../../lib/world/city/plan';
 import type { CitySound } from './sound';
@@ -64,6 +64,9 @@ const CHOICE_LABEL: Record<Choice, string> = {
   giveBack: 'Give it back',
   yours: 'Ask if it’s theirs',
   sorry: 'Say sorry',
+  pay: 'Pay the fine',
+  number: 'Ask for their number',
+  part: 'Part ways here',
   dog: 'Ask to pet the dog',
   hello: 'Say hello',
   doing: 'Ask what they’re doing',
@@ -89,6 +92,8 @@ function wantsOf(town: Town, request: Request | null): string | null {
       return `you saw them do something wrong (${request.why}) and told them so`;
     case 'regular':
       return 'you see them often at this spot';
+    case 'police':
+      return `you are a police officer; someone reported that they ${request.why === 'kept' ? 'ran off with someone’s things' : request.why}`;
     default:
       return 'you felt like a chat';
   }
@@ -255,19 +260,38 @@ export function usePersonTalk({ subject, plan, town, player, sound, onTalked }: 
         done = true;
         break;
       case 'give':
-      case 'giveBack':
       case 'yours': {
         const result = town.handTo(player, id);
         reply = result.phrase;
         done = result.taken;
         break;
       }
-      case 'sorry': {
-        const cross = town.opinion(id, player.district) < -2;
-        reply = line(language, cross ? 'wary' : 'forgive', 0);
-        if (!cross) town.remember(id, { fondness: 0.5, note: 'the player said sorry' });
-        setWronged(false);
-        person.request = null;
+      case 'pay':
+      case 'sorry':
+      case 'giveBack': {
+        if (request?.kind === 'police') {
+          const result = town.police(player, id, choice);
+          if (result.fine > 0 && choice === 'pay') {
+            const store = useBoundStore.getState();
+            // All they have, if it's not enough.
+            store.spendShards(Math.min(result.fine, store.profile?.shards ?? result.fine));
+            const { profile } = useBoundStore.getState();
+            if (profile) void saveProfile(profile);
+            notify({ id: 'fine', kind: 'message', title: 'Fined', text: `−${result.fine} shards` });
+          }
+          reply = result.phrase;
+          done = result.done;
+        } else if (choice === 'giveBack') {
+          const result = town.handTo(player, id);
+          reply = result.phrase;
+          done = result.taken;
+        } else if (choice === 'sorry') {
+          const cross = town.opinion(id, player.district) < -2;
+          reply = line(language, cross ? 'wary' : 'forgive', 0);
+          if (!cross) town.remember(id, { fondness: 0.5, note: 'the player said sorry' });
+          setWronged(false);
+          person.request = null;
+        }
         break;
       }
       case 'dog':
@@ -280,6 +304,20 @@ export function usePersonTalk({ subject, plan, town, player, sound, onTalked }: 
       case 'name':
         reply = nameReply(language, person.persona);
         town.remember(id, { knowName: true });
+        break;
+      case 'number': {
+        const yes = willGiveNumber(person.persona, memory, town.opinion(id, player.district));
+        reply = line(language, yes ? 'numberYes' : 'numberNo', 0);
+        if (yes) {
+          town.remember(id, { number: true, knowName: true, note: 'I gave the player my phone number' });
+          notify({ id: `number-${id}`, kind: 'done', title: 'New contact', text: `${person.persona.name.latin} is in your phone.` });
+        }
+        break;
+      }
+      case 'part':
+        town.stopFollowing(id, player);
+        reply = line(language, 'bye', 0);
+        done = true;
         break;
       case 'bye':
         reply = line(language, 'bye', Math.floor(person.persona.seed * 3));
@@ -344,9 +382,21 @@ export function usePersonTalk({ subject, plan, town, player, sound, onTalked }: 
           town.follow(id);
           closeSoon(3000);
           break;
+        case 'stop_follow':
+          town.stopFollowing(id, player);
+          closeSoon(3000);
+          break;
+        case 'give_number':
+          town.remember(id, { number: true, knowName: true });
+          notify({ id: `number-${id}`, kind: 'done', title: 'New contact', text: `${person.persona.name.latin} is in your phone.` });
+          break;
         case 'go':
           if (reply.place) town.sendTo(id, reply.place);
           closeSoon(3000);
+          break;
+        case 'ask_way':
+          // They'd like to be shown: "Show them the way" is offered.
+          if (reply.place) town.askWay(id, reply.place, player);
           break;
         case 'sit':
           town.sendTo(id, 'bench');
@@ -396,12 +446,13 @@ export function usePersonTalk({ subject, plan, town, player, sound, onTalked }: 
   const holdingThing = player.holding !== null ? town.things.all[player.holding] : null;
   const choices = person
     ? choicesFor(person, memory, {
-        holding: holdingThing ? { kind: holdingThing.kind, theirs: holdingThing.owner === talking, someoneElses: typeof holdingThing.owner === 'number' && holdingThing.owner !== talking } : null,
+        holding: holdingThing ? { kind: holdingThing.kind, theirs: holdingThing.owner === talking, someoneElses: typeof holdingThing.owner === 'number' && holdingThing.owner !== talking, litter: KINDS[holdingThing.kind].litter } : null,
         strain: talking !== null ? town.strain(talking) : 0,
         lookingFor: talking !== null && town.lookingFor(talking) !== null,
         greeted,
         wronged,
         hasDog: !!person.persona.look.dog,
+        following: person.goals.some((g) => g.do === 'follow' && g.who === 'player'),
       })
     : [];
   const title = person ? (memory.knowName ? person.persona.name.latin : describe(person.persona).replace(/^./, (c) => c.toUpperCase())) : '';
@@ -491,5 +542,27 @@ export function usePersonTalk({ subject, plan, town, player, sound, onTalked }: 
     if (g?.do === 'follow' && g.to) target = { x: g.to.x, z: g.to.z };
   }
 
-  return { open, panel, talkingTo: talking, onTownEvent, nameOf, target, close };
+  // What the player is doing for people: in the language, its meaning under it.
+  const tasks = town.tasks(player);
+  const tracker: ReactNode = tasks.length ? (
+    <div className="world-hud city-quest city-tasks" aria-live="polite">
+      {tasks.map((task) => {
+        const said =
+          task.kind === 'guide' && task.place
+            ? line(language, 'task_guide', 0, { place: town.placePhrase(task.place) })
+            : line(language, task.kind === 'back' ? 'task_back' : 'task_carry', 0, { thing: thingName(task.thing ?? 'bag', language) });
+        const who = nameOf(task.id) ?? describe(town.people[task.id].persona);
+        return (
+          <span key={`${task.kind}-${task.id}`} className="city-tasks__task" title={said.reading}>
+            <span lang={language || undefined}>{said.say}</span>
+            <small>
+              {said.meaning} · {who}
+            </small>
+          </span>
+        );
+      })}
+    </div>
+  ) : null;
+
+  return { open, panel, talkingTo: talking, onTownEvent, nameOf, target, close, tracker };
 }

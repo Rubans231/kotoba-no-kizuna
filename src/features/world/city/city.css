@@ -372,3 +372,40 @@
   font-style: italic;
   opacity: 0.9;
 }
+
+/* The quest and what the player is doing for people (Talk.tsx), one under the other. */
+.city-trackers {
+  position: absolute;
+  top: 128px;
+  left: 16px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.city-trackers > .world-hud {
+  position: static;
+}
+
+.city-tasks__task {
+  display: flex;
+  flex-direction: column;
+}
+
+.city-tasks__task small {
+  opacity: 0.7;
+}
+
+/* What the language model set going (Imagine). */
+.city-imagined {
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 22, 32, 0.8);
+  font-size: 12px;
+  font-style: italic;
+}

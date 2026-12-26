@@ -78,7 +78,8 @@ export function findPlaces(plan: CityPlan, streets: Streets, words: string[], la
   for (const prop of plan.props) {
     const front = { x: Math.sin(prop.turn), z: Math.cos(prop.turn) };
     if (prop.piece === 'vending') add('vending', prop.x + front.x * 0.9, prop.z + front.z * 0.9, prop.turn + Math.PI);
-    else if (prop.piece === 'bench') add('bench', prop.x - front.x * 0.12, prop.z - front.z * 0.12, prop.turn + Math.PI);
+    // A bench is sat on facing the way it faces (its back is behind).
+    else if (prop.piece === 'bench') add('bench', prop.x + front.x * 0.05, prop.z + front.z * 0.05, prop.turn);
     else if (prop.piece === 'shelter') add('stop', prop.x + front.x * 0.5, prop.z + front.z * 0.5, prop.turn + Math.PI);
     else if (prop.piece === 'kiosk') add('kiosk', prop.x + front.x * 1.9, prop.z + front.z * 1.9, prop.turn + Math.PI);
   }

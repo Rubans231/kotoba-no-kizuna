@@ -70,8 +70,8 @@ export function carAt(car: Car): { x: number; z: number; turn: number } {
   return car.axis === 'x' ? { x: along, z: car.across, turn: (car.direction * Math.PI) / 2 } : { x: car.across, z: along, turn: car.direction > 0 ? 0 : Math.PI };
 }
 
-/** One tick. `people`: who is not to be run over. */
-export function stepTraffic(lanes: Car[][], time: number, dt: number, people: readonly { x: number; z: number }[]): void {
+/** One tick. `people`: who is not to be run over. `onHit`: the first of them (the player) was, by a car too fast to stop (m/s). */
+export function stepTraffic(lanes: Car[][], time: number, dt: number, people: readonly { x: number; z: number }[], onHit?: (speed: number) => void): void {
   const green = greenFor(time);
   for (const lane of lanes) {
     for (let i = 0; i < lane.length; i++) {
@@ -91,10 +91,13 @@ export function stepTraffic(lanes: Car[][], time: number, dt: number, people: re
           if (toLine >= -0.4 && toLine < 30) room = Math.min(room, toLine);
         }
       }
-      for (const person of people) {
+      for (let k = 0; k < people.length; k++) {
+        const person = people[k];
         const [along, side] = car.axis === 'x' ? [person.x, person.z] : [person.z, person.x];
-        if (Math.abs(side - car.across) > 2.1) continue;
+        if (Math.abs(side - car.across) > 1.6) continue;
         const ahead = along * car.direction - front;
+        // Stepped out right in front of a car going fast: it can't stop.
+        if (k === 0 && onHit && ahead > -1 && ahead < 0.6 && car.speed > 5) onHit(car.speed);
         if (ahead > -car.length * 0.5 && ahead < 30) room = Math.min(room, ahead - 1.5);
       }
       const allowed = room <= 0.05 ? 0 : Math.min(car.cruise, Math.sqrt(2 * BRAKING * room));

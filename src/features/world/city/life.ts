@@ -18,7 +18,7 @@ const WAGONS = 5;
 export interface Life {
   setNight(night: number): void;
   /** `onRoad`: people the cars stop for, beside the player and the companion. */
-  update(t: number, dt: number, player: THREE.Vector3, companion: { x: number; z: number } | null, onRoad: readonly { x: number; z: number }[]): void;
+  update(t: number, dt: number, player: THREE.Vector3, companion: { x: number; z: number } | null, onRoad: readonly { x: number; z: number }[], onHit?: (speed: number) => void): void;
 }
 
 export function addLife(stage: Stage, plan: CityPlan, pieces: Pieces, materials: Materials, shared: Shared, density: number): Life {
@@ -99,11 +99,11 @@ void main() {
     setNight(night) {
       beam.opacity = Math.max(0, night - 0.2) * 0.3;
     },
-    update(t, dt, player, companion, onRoad) {
+    update(t, dt, player, companion, onRoad, onHit) {
       watched.length = 0;
       watched.push(player, ...onRoad);
       if (companion) watched.push(companion);
-      stepTraffic(lanes, t, dt, watched);
+      stepTraffic(lanes, t, dt, watched, onHit);
       let n = 0;
       for (const { many, cars } of fleets) {
         for (let i = 0; i < cars.length; i++) {

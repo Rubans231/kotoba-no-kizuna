@@ -113,10 +113,26 @@ they have, and what happens around them, the player included.
   lost ask you the way; known to give, people ask you for things; sociable, talkers come up
   for a chat; mischievous, people keep their distance and the proud come to tell you off; and
   where you like to linger, a regular turns up and recognises you. Old deeds fade.
+- **Helping is a task.** Agree to show someone the way, carry their things, or give back what you
+  picked up for them, and it shows at the top left, in the language (with its meaning under it),
+  with the beacon showing where. Talk to them again to stop ("Part ways here"): whoever walks
+  with you stops. Picking up what someone just dropped is helping; picking up what isn't yours
+  where its owner can't see is taking it.
+- **Their numbers.** Ask for someone's number (once you know their name), or ask for it in your
+  own words: they give it the more they know and like you, the more you've helped them and the
+  more time you've spent around them. Who gave you their number is in your phone's contacts.
+- **Consequences.** Police officers patrol. What people see you do (hitting someone with
+  something thrown, taking their things, kicking machines, running into people, standing in the
+  road) makes the police want a word; it cools down with time. An officer comes up to you: say
+  sorry (a warning, the first time), pay the fine, or give back what isn't yours. Walk off and
+  they come after you; caught, you spend a while at the police station, fined. Step out in
+  front of a car going too fast to stop and you wake up at the hospital, with a bill. The
+  hospital, the police station and the train stations are named in the language (`civic.ts`).
 - **Imagine** (at the top): the language model also proposes, now and then, something that
   happens with someone nearby, in a small language of steps (go somewhere, come up to you and
   say something, ask for something, drop what they hold, give it to you...), checked against
-  the world before it's done. Off, the rules alone decide.
+  the world before it's done; a line at the top says what it set going. It runs soon after you
+  arrive, then every minute, when the language model is free. Off, the rules alone decide.
 
 The people are `src/lib/world/city/people/` (pure and tested): who they are (`persona.ts`),
 the pavements and crossings (`paths.ts`), where they go (`places.ts`), the city's things

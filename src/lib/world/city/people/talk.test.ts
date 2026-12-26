@@ -3,7 +3,7 @@ import { makePersona } from './persona';
 import { STRANGER, choicesFor, nameReply, opening, personPrompt, readReply, remember } from './talk';
 import type { TalkContext } from './talk';
 
-const nothing: TalkContext = { holding: null, strain: 0, lookingFor: false, greeted: false, wronged: false, hasDog: false };
+const nothing: TalkContext = { holding: null, strain: 0, lookingFor: false, greeted: false, wronged: false, hasDog: false, following: false };
 
 describe('talking to people', () => {
   it('answers what they came to ask first', () => {
@@ -18,7 +18,8 @@ describe('talking to people', () => {
     expect(choicesFor({ request: null }, STRANGER, { ...nothing, strain: 1.3 })[0]).toBe('carry');
     expect(choicesFor({ request: null }, STRANGER, { ...nothing, lookingFor: true }).slice(0, 2)).toEqual(['guide', 'dontKnow']);
     expect(choicesFor({ request: null }, STRANGER, { ...nothing, hasDog: true })).toContain('dog');
-    expect(choicesFor({ request: null }, { ...STRANGER, knowName: true }, { ...nothing, greeted: true })).toEqual(['doing', 'bye']);
+    expect(choicesFor({ request: null }, { ...STRANGER, knowName: true }, { ...nothing, greeted: true })).toEqual(['doing', 'number', 'bye']);
+    expect(choicesFor({ request: null }, { ...STRANGER, knowName: true, number: true }, { ...nothing, greeted: true, following: true })).toEqual(['part', 'doing', 'bye']);
   });
 
   it('opens as they would: busy, wary of a troublemaker, glad to see a friend', () => {

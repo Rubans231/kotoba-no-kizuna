@@ -20,7 +20,8 @@ export type Kind =
   | 'shopper'
   | 'jogger'
   | 'friend'
-  | 'cleaner';
+  | 'cleaner'
+  | 'officer';
 
 /** What they have with them. */
 export type Carried = 'bag' | 'briefcase' | 'backpack' | 'parcel' | 'broom' | 'suitcase' | 'cane' | null;
@@ -106,6 +107,7 @@ export const KINDS: Record<Kind, KindInfo> = {
   jogger: { weight: 4, ages: [18, 55], life: () => 'out for a run', carried: null, traits: { hurry: 0.2, pride: 0.1 } },
   friend: { weight: 8, ages: [17, 35], life: () => 'out with a friend', carried: ['bag', 'backpack', null], traits: { chatty: 0.3, warmth: 0.1 } },
   cleaner: { weight: 3, ages: [30, 68], life: () => 'keeps the streets clean', carried: 'broom', traits: { hurry: -0.2, tidy: 0.5 } },
+  officer: { weight: 0, ages: [24, 55], life: () => 'a police officer on patrol', carried: null, traits: { pride: 0.2, trust: 0.1, tidy: 0.3 } },
 };
 
 /** What each of these wears most. */
@@ -222,13 +224,13 @@ export function makePersona(seed: number, id: number, language: string, kind?: K
   const carried = Array.isArray(info.carried) ? one(info.carried) : info.carried;
   const old = age > 62;
   const look: Look = {
-    coat: kind === 'office' ? one(SUITS) : kind === 'courier' ? '#d9762b' : kind === 'cleaner' ? '#3f8f52' : kind === 'jogger' ? one(['#e0485a', '#3ca7d8', '#f2f2f2']) : one(COATS),
-    trousers: kind === 'jogger' ? '#20242b' : one(TROUSERS),
+    coat: kind === 'office' ? one(SUITS) : kind === 'officer' ? '#1f2d4d' : kind === 'courier' ? '#d9762b' : kind === 'cleaner' ? '#3f8f52' : kind === 'jogger' ? one(['#e0485a', '#3ca7d8', '#f2f2f2']) : one(COATS),
+    trousers: kind === 'jogger' ? '#20242b' : kind === 'officer' ? '#1b2236' : one(TROUSERS),
     hair: old ? one(GREY) : one(HAIR),
     skin: one(SKIN),
     longHair: gender === 'f' && next() < 0.65,
     skirt: gender === 'f' && kind !== 'jogger' && kind !== 'cleaner' && next() < 0.4,
-    cap: kind === 'courier' ? '#d9762b' : kind === 'cleaner' ? '#3f8f52' : (kind === 'tourist' || kind === 'jogger') && next() < 0.5 ? one(CAPS) : null,
+    cap: kind === 'officer' ? '#1f2d4d' : kind === 'courier' ? '#d9762b' : kind === 'cleaner' ? '#3f8f52' : (kind === 'tourist' || kind === 'jogger') && next() < 0.5 ? one(CAPS) : null,
     size: kind === 'child' ? 0.58 + next() * 0.1 : (gender === 'f' ? 0.92 : 0.98) + next() * 0.09 - (old ? 0.04 : 0),
     hunch: old ? 0.08 + next() * 0.1 : 0,
     dog: kind === 'dogwalker' ? one(DOGS) : null,
@@ -275,6 +277,7 @@ export function describe(persona: Persona): string {
     shopper: 'with shopping',
     jogger: 'out running',
     cleaner: 'with a broom',
+    officer: 'in a police uniform',
   };
   const extra = what[kind] ?? (persona.carried === 'cane' ? 'with a cane' : '');
   return extra ? `${who} ${extra}` : who;

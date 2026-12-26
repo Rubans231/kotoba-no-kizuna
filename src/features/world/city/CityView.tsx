@@ -12,6 +12,7 @@ import { cityThings } from '../../../lib/world/city/people/things';
 import { NO_TENDENCIES, fade } from '../../../lib/world/city/people/tendencies';
 import { compilePlan, sceneForModel } from '../../../lib/world/city/people/director';
 import { CitySolids } from '../../../lib/world/city/walk';
+import { civicPlaces } from '../../../lib/world/city/civic';
 import { canWrite } from '../../../lib/barScript';
 import { askModel } from '../../../lib/harness/model';
 import { parseModelJson } from '../../../lib/modelJson';
@@ -107,7 +108,9 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     const memory = kept && kept.seed === plan.seed ? structuredClone(kept.known) : {};
     // Old deeds fade a little each visit.
     const tendencies = fade(structuredClone(world.tendencies?.[subject.id] ?? NO_TENDENCIES), 0.9);
-    return new Town(plan, pavements, places, things, language, { density: plan.density, signPhrase: (word) => signPhrase(word, language), memory, tendencies });
+    const made = new Town(plan, pavements, places, things, language, { density: plan.density, signPhrase: (word) => signPhrase(word, language), memory, tendencies });
+    made.civic = civicPlaces(places, pavements, language);
+    return made;
   }, [plan, language, subject.id]);
   const player = useMemo(() => newPlayer(plan.spawn.x, plan.spawn.z), [town]); // eslint-disable-line react-hooks/exhaustive-deps
   // Kept now and then, when something changed (and when leaving).
@@ -153,11 +156,21 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
   const play = useCityPlay({ subject, plan, people, status, onTalk, town, player, sound, onTravel: (to) => setTravel({ ...to }) });
   // The language model may think of what happens next, now and then, when it's free.
   const busy = play.dialogOpen;
+  const [imagined, setImagined] = useState<string | null>(null);
+  useEffect(() => {
+    if (!imagined) return;
+    const t = window.setTimeout(() => setImagined(null), 7000);
+    return () => window.clearTimeout(t);
+  }, [imagined]);
   useEffect(() => {
     if (!imagine) return;
     let stopped = false;
     const think = async () => {
-      if (stopped || busy || !canWrite() || document.hidden) return;
+      if (stopped || busy || document.hidden) return;
+      if (!canWrite()) {
+        setImagined('Imagine needs the language model: start it in Settings > Engines.');
+        return;
+      }
       const recent = town.happenings.filter((h) => h.actor === 'player').slice(-5).map((h) => h.what);
       const { text, allowed } = sceneForModel(town, player, LANGUAGE_NAMES[language] ?? 'English', recent);
       if (!allowed.length) return;
@@ -165,14 +178,20 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
         const reply = await askModel([{ role: 'system', content: text }, { role: 'user', content: 'What happens next? JSON only.' }], [], 400);
         if (stopped) return;
         const happens = compilePlan(town, parseModelJson(reply.content ?? ''), allowed, town.now);
-        if (happens) town.push(happens.id, happens.goals);
+        if (happens) {
+          town.push(happens.id, happens.goals);
+          setImagined(`Something’s happening nearby: ${happens.why}`);
+        }
       } catch {
         // Nothing happens: the rules go on by themselves.
       }
     };
-    const every = window.setInterval(() => void think(), 90_000);
+    // Soon after arriving, then every minute.
+    const first = window.setTimeout(() => void think(), 20_000);
+    const every = window.setInterval(() => void think(), 60_000);
     return () => {
       stopped = true;
+      window.clearTimeout(first);
       window.clearInterval(every);
     };
   }, [imagine, busy, town, player, language]);
@@ -183,8 +202,9 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
   const targetKey = play.target ? `${Math.round(play.target.x)},${Math.round(play.target.z)}` : '';
   const target = useMemo(() => play.target, [targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const params = useMemo<CitySceneParams>(
-    () => ({ plan, language: subject.language, topics, companion, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, town, player, sound, nameOf: play.nameOf, onTownEvent: play.onTownEvent, onStatus: setStatus, onAction: play.onAction, onKey }),
-    [plan, subject.language, topics, companion, people, hour.hour, travel, target, play.boostUntil, town, player, sound, play.nameOf, play.onTownEvent, play.onAction, onKey],
+    // No companion walks along by default (hanging out is asked from the phone).
+    () => ({ plan, language: subject.language, topics, companion: null, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, town, player, sound, nameOf: play.nameOf, onTownEvent: play.onTownEvent, onStatus: setStatus, onAction: play.onAction, onKey }),
+    [plan, subject.language, topics, people, hour.hour, travel, target, play.boostUntil, town, player, sound, play.nameOf, play.onTownEvent, play.onAction, onKey],
   );
   // The scene is made once: it is made again when what it was made from changes.
   const madeFrom = JSON.stringify([subject.id, subject.name, topics, seed, style, stress, companionKey, companion?.sprite, people.map((p) => [p.id, p.sprite])]);
@@ -283,6 +303,11 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
         </div>
       )}
       {play.tracker}
+      {imagined && (
+        <div className="world-hud city-imagined" role="status">
+          <Sparkles size={12} /> {imagined}
+        </div>
+      )}
       {status && !play.dialogOpen && (status.action || status.held || status.flash) && (
         <div className="world-hud world-talk city-prompt">
           {status.flash && <div className="city-prompt__flash">{status.flash}</div>}

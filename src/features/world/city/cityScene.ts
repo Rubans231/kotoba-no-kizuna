@@ -46,6 +46,10 @@ export type CityAction =
   /** The bus they waited for is here. */
   | { kind: 'bus' }
   | { kind: 'note'; text: string; title?: string }
+  /** Caught by the police: to the station, with a fine. */
+  | { kind: 'arrested'; fine: number }
+  /** Hit by a car: to the hospital. */
+  | { kind: 'hospital' }
   | { kind: 'sit' }
   | { kind: 'stand' };
 
@@ -266,10 +270,9 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       case 'sit':
         if (thing) {
           seat = { x: thing.x, z: thing.z, turn: thing.turn };
-          // A bench's seat faces away from its `turn` (its back is that way): sit facing out.
-          const out = seat.turn + Math.PI;
-          player.position.set(seat.x + Math.sin(out) * 0.12, player.position.y, seat.z + Math.cos(out) * 0.12);
-          player.rotation.y = out;
+          // A bench faces its `turn` (its back is behind): sit on the seat, facing out.
+          player.position.set(seat.x + Math.sin(seat.turn) * 0.05, player.position.y, seat.z + Math.cos(seat.turn) * 0.05);
+          player.rotation.y = seat.turn;
           velocity.set(0, 0);
           params.onAction({ kind: 'sit' });
         }
@@ -302,7 +305,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   };
   const standUp = () => {
     if (!seat) return;
-    player.position.set(seat.x - Math.sin(seat.turn) * 0.9, player.position.y, seat.z - Math.cos(seat.turn) * 0.9);
+    // Up, and a step forward, off the bench.
+    player.position.set(seat.x + Math.sin(seat.turn) * 0.9, player.position.y, seat.z + Math.cos(seat.turn) * 0.9);
     seat = null;
   };
   /** What can be done now: standing up, a companion, whoever waits for an answer, then whatever is faced. */
@@ -441,6 +445,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   let frames = 0;
   let since = 0;
   let lastDirect = 0;
+  let lastHit = -100;
   let lastHappened = -100;
   const directing = random(plan.seed ^ 0x5eed);
   const onRoad: { x: number; z: number }[] = [];
@@ -588,7 +593,12 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     }
     onRoad.length = 0;
     town.onRoad(onRoad);
-    life.update(t, dt, player.position, companion?.root.position ?? null, onRoad);
+    life.update(t, dt, player.position, companion?.root.position ?? null, onRoad, () => {
+      // Hit by a car: once, not every frame of it.
+      if (t - lastHit < 10) return;
+      lastHit = t;
+      town.hitByCar(me);
+    });
     folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, holding: me.holding });
     for (const event of town.events.splice(0)) {
       if (event.kind === 'sound') {
@@ -601,6 +611,10 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       }
       if (event.kind === 'bus') {
         params.onAction({ kind: 'bus' });
+        continue;
+      }
+      if (event.kind === 'arrested' || event.kind === 'hospital') {
+        params.onAction(event.kind === 'arrested' ? { kind: 'arrested', fine: event.fine } : { kind: 'hospital' });
         continue;
       }
       if (event.kind !== 'said') {

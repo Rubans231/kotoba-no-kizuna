@@ -45,7 +45,9 @@ type Dialog =
   | { kind: 'companion'; id: string; name: string }
   | { kind: 'offer'; quest: Quest }
   | { kind: 'quiz'; to: string; name: string; question: { front: string; choices: string[]; answer: number }; picked: number | null }
-  | { kind: 'note'; title: string; text: string };
+  | { kind: 'note'; title: string; text: string }
+  /** Someone's words in the language, then a note. */
+  | { kind: 'said'; title: string; phrase: Phrase; text: string };
 
 interface PlayOptions {
   subject: Subject;
@@ -145,6 +147,22 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
         case 'note':
           setDialog({ kind: 'note', title: action.title ?? 'In the city', text: action.text });
           break;
+        case 'arrested':
+        case 'hospital': {
+          // Taken there: the police station, or the hospital (and its bill).
+          const where = town.civic.find((c) => c.kind === (action.kind === 'arrested' ? 'police' : 'hospital'));
+          const store = useBoundStore.getState();
+          const cost = action.kind === 'arrested' ? action.fine : 15;
+          const paid = Math.min(cost, store.profile?.shards ?? 0);
+          if (paid > 0) store.spendShards(paid);
+          const { profile } = useBoundStore.getState();
+          if (profile) void saveProfile(profile);
+          if (where) onTravel({ x: where.x, z: where.z });
+          const place = where ? `${where.name.say}${where.name.meaning !== where.name.say ? ` (${where.name.meaning})` : ''}` : '';
+          if (action.kind === 'arrested') setDialog({ kind: 'note', title: place || 'The police station', text: `You spent a while at the station, and paid a fine of ${paid} shards.` });
+          else setDialog({ kind: 'said', title: place || 'The hospital', phrase: line(subject.language, 'nurse', 0), text: `A car hit you. You were brought here, and you're fine. The bill: ${paid} shards.` });
+          break;
+        }
         case 'read':
           setDialog({ kind: 'sign', phrase: signPhrase(action.text, subject.language), added: false });
           happened({ kind: 'read' });
@@ -154,7 +172,7 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
           break;
       }
     },
-    [subject.language, happened, talk],
+    [subject.language, happened, talk, town, onTravel],
   );
 
   /** Bought: into the player's hands (if they are free), paid in shards. */
@@ -199,13 +217,21 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
   // Helping someone comes first: their car, or where you are taking them.
   const targetPoint = talk.target ?? (target ? { x: target.x, z: target.z } : null);
 
-  const tracker: ReactNode =
+  const quest: ReactNode =
     active && log.active ? (
       <div className="world-hud city-quest" aria-live="polite">
         <span className="city-quest__title">
           <Flag size={12} /> {active.title}
         </span>
         <span>{objective(active, log.active, plan.districts).text}</span>
+      </div>
+    ) : null;
+  // The quest, and what the player is doing for people, one under the other.
+  const tracker: ReactNode =
+    quest || talk.tracker ? (
+      <div className="city-trackers">
+        {quest}
+        {talk.tracker}
       </div>
     ) : null;
 
@@ -417,6 +443,16 @@ export function useCityPlay({ subject, plan, people, status, onTalk, town, playe
       }
       case 'note':
         panel = frame(dialog.title, <p>{dialog.text}</p>, <button className="btn btn--small" onClick={close}>OK</button>);
+        break;
+      case 'said':
+        panel = frame(
+          dialog.title,
+          <>
+            {said(dialog.phrase)}
+            <p>{dialog.text}</p>
+          </>,
+          <button className="btn btn--small" onClick={close}>OK</button>,
+        );
         break;
     }
   }
