@@ -52,7 +52,7 @@ atlas, paint_cloth = SHEET.atlas, SHEET.paint
 
 
 def hair(m):
-    scalp(m, [(0, 50), (20, 54), (48, 80), (78, 97), (108, 124), (180, 134)])
+    scalp(m, [(0, 57), (20, 61), (48, 87), (78, 97), (108, 124), (180, 134)], lift=0.002)
     part = -26
     crown = lambda turn: on_head(part + (turn - part) * 0.2, 8, 0.006)  # noqa: E731
 

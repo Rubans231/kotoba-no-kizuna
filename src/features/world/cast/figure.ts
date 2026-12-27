@@ -63,9 +63,10 @@ const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
   ['fringe', { stiff: 620, drag: 16, weight: 1.5, air: 3.2, radius: 0.006, limit: 0.3, follow: 0.94 }, 'head'],
   ['back', { stiff: 360, drag: 12, weight: 2.5, air: 3.4, radius: 0.008, limit: 0.42, follow: 0.9 }, 'back'],
   ['side', { stiff: 210, drag: 9, weight: 4, air: 2.6, radius: 0.008, limit: 0.5, follow: 0.88 }, 'back'],
-  ['tail', { stiff: 120, drag: 6.5, weight: 6, air: 2.3, radius: 0.022, limit: 0.62, follow: 0.82 }, 'back'],
+  ['tail', { stiff: 130, drag: 6.5, weight: 6, air: 2.3, radius: 0.05, limit: 0.62, follow: 0.82 }, 'back'],
   ['long', { stiff: 120, drag: 7, weight: 7, air: 2.1, radius: 0.02, limit: 0.5, follow: 0.84 }, 'back'],
   ['cord', { stiff: 110, drag: 6, weight: 8, air: 1.9, radius: 0.006, limit: 0.8, follow: 0.82 }, 'back'],
+  ['knot', { stiff: 420, drag: 9, weight: 6, air: 2.2, radius: 0.012, limit: 0.7, follow: 0.85 }, 'back'],
   ['coat', { stiff: 170, drag: 8, weight: 6, air: 1.7, radius: 0.018, limit: 0.7, follow: 0.86 }, 'legs'],
   ['skirt', { stiff: 170, drag: 13, weight: 11, air: 1.1, radius: 0.012, limit: 0.85, follow: 0.9 }, 'legs'],
 ];

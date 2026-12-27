@@ -4,7 +4,8 @@ A style is a few `comb`s: surfaces from the crown down, between guides that
 say where the hair lies at some places round the head. Towards the ends each
 one parts into locks, and every lock into finer points, so it is smooth over
 the head and light at its edges. Over them, single `lock`s and `wisp`s, tails
-and braids. The ends hang on chains of bones, made where the hair is, which
+and braids. Or it is built of `tress`es: thick locks with an inner side, each
+laid by hand. The ends hang on chains of bones, made where the hair is, which
 the game lets swing.
 """
 
@@ -175,6 +176,99 @@ def lock(m, points, width, thick, outward=None, bones=None, tip=0.0, root=0.5, r
     uv = np.stack(np.broadcast_arrays(SECTION[:, 0] * width + width * 7, t[:, None]), -1)
     follow = (bones or (lambda t: {"head": np.ones_like(t)}))(t)
     m.add("hair", grid, uv, {b: np.asarray(v)[:, None] for b, v in follow.items()}, ink=(ink * (0.3 + 0.7 * (1 - t**2)))[:, None], shade=shade - 0.16 * (SECTION[:, 1] < 0), lining=tip, normals=normal)
+
+
+def over_head(start, end, lift=0.016, arch=0.008, n=7):
+    """The shortest way over the head between two places, (turn, down) each: `lift` off it, `arch` more in the middle, tucked in at its start."""
+
+    def way(turn, down):
+        a, d = math.radians(turn), math.radians(down)
+        return np.array([math.sin(d) * math.sin(a), -math.sin(d) * math.cos(a), math.cos(d)])
+
+    a, b = way(*start), way(*end)
+    angle = math.acos(float(np.clip(a @ b, -1, 1)))
+    t = np.linspace(0, 1, n)[:, None]
+    on = (np.sin((1 - t) * angle) * a + np.sin(t * angle) * b) / max(math.sin(angle), 1e-6)
+    return MIDDLE + on * (SIZE + lift * smoothstep(-0.15, 0.3, t) + arch * np.sin(t * math.pi))
+
+
+def flowing(points, rows):
+    """A curve with its corners rounded off, and how far along it each point is: hair doesn't break where a point was put."""
+    p = curve(points, rows * 3)
+    ease = np.ones(5) / 5
+    for _ in range(6):
+        q = np.stack([np.convolve(np.pad(p[:, k], 2, mode="reflect", reflect_type="odd"), ease, mode="valid") for k in range(3)], 1)
+        p = np.vstack([p[:1], q[1:-1], p[-1:]])
+    # Closer together to its end, where it bends most.
+    long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    at = np.linspace(0, 1, rows)
+    at = 1.30 * at - 0.30 * at**2
+    return np.stack([np.interp(at * long[-1], long, p[:, k]) for k in range(3)], 1), at
+
+
+def tress(m, points, width, thick=0.34, bones=None, tip=0.6, inner=1.0, root=0.5, end=0.0, full=0.42, sharp=1.9, cup=0.30, outward=None, round_to=MIDDLE, lean=0.0, forks=(), rows=20, shade=0.5, ink=0.8, soft=0.45, since=0.0):
+    """A thick lock with two sides: full in the middle, cupped round the head, drawn out to a point.
+
+    `thick`, `cup`: how round its back is and how far its edges turn in, to its width.
+    `full`: where it is widest; `end`: how wide it still is at the end (one that goes into a tie).
+    `tip`: how much its end takes the second colour; `inner`: how much its inner side has.
+    `lean`: how far it turns about itself to its end, radians.
+    `since`: how far down its hair it begins, for what leaves another.
+    `forks`: (from where 0..1, to which side and how far in widths, how wide, how long) of each smaller lock that leaves it.
+    """
+    path, t = flowing(points, rows)
+    v = since + (1 - since) * t
+    along = unit(np.gradient(path, axis=0))
+    out = path - round_to if outward is None else np.broadcast_to(np.asarray(outward, float), path.shape)
+    side = unit(np.cross(along, out))
+    # One direction down the whole lock: it doesn't flip where the path turns sharply.
+    for k in range(1, rows):
+        if side[k] @ side[k - 1] < 0:
+            side[k] = -side[k]
+    out = unit(np.cross(side, along))
+    if lean:
+        turn = lean * smoothstep(0.3, 1, t)[:, None]
+        side, out = side * np.cos(turn) + out * np.sin(turn), out * np.cos(turn) - side * np.sin(turn)
+    grows = root + (1 - root) * smoothstep(0, full, t)
+    falls = end + (1 - end) * np.maximum(1 - np.clip((t - full * 0.6) / (1 - full * 0.6), 0, 1) ** sharp, 0.008)
+    w = width * grows * falls
+    follow = (bones or (lambda t: {"head": np.ones_like(t)}))(t)
+    follow = {b: np.asarray(v)[:, None] for b, v in follow.items()}
+
+    def side_of(q, height, inside):
+        high = height * w[:, None]
+        grid = path[:, None] - side[:, None] * (q * w[:, None])[..., None] + out[:, None] * high[..., None]
+        real = unit(np.cross(np.gradient(grid, axis=0), np.gradient(grid, axis=1)))
+        facing = -out[:, None] if inside else out[:, None]
+        real = np.where((real * facing).sum(-1, keepdims=True) < 0, -real, real)
+        simple = unit(grid - round_to) * (-1 if inside else 1)
+        return grid, unit(real * (1 - soft) + simple * soft)
+
+    q = np.linspace(-1, 1, 8)[None]
+    # Rounder to its middle, with shallow furrows along it.
+    back = thick * (1 - q**2) - cup * q**2 + 0.030 * np.cos(q * math.pi * 3.0) * smoothstep(0.05, 0.4, t)[:, None] * (1 - q**2)
+    grid, normal = side_of(q, back, False)
+    uv = np.stack(np.broadcast_arrays(q * width + width * 7, v[:, None]), -1)
+    dark = 0.20 * np.abs(q) ** 3
+    m.add("hair", grid, uv, follow, ink=(ink * (0.35 + 0.65 * (1 - t**2)))[:, None], shade=shade - dark, lining=tip, normals=normal)
+    q = np.linspace(1, -1, 4)[None]
+    grid, normal = side_of(q, -cup * q**2 - 0.06 * (1 - q**2) * np.ones((rows, 1)), True)
+    # As if it were all end: in the second colour.
+    uv = np.stack(np.broadcast_arrays(q * width + width * 7, 0.88 + 0.12 * t[:, None]), -1)
+    m.add("hair", grid, uv, follow, ink=(ink * (0.35 + 0.65 * (1 - t**2)))[:, None], shade=shade - 0.13, lining=inner * 0.85, normals=normal)
+    for at, aside, wide, long in forks:
+        # Out of its back, and down beside it: where it begins it lies in the other.
+        u = np.linspace(0, 1, 12)
+        where = at + (1 - at) * u * long
+        line = np.stack([np.interp(where, t, path[:, k]) for k in range(3)], 1)
+        away = np.stack([np.interp(where, t, side[:, k]) for k in range(3)], 1)
+        up = np.stack([np.interp(where, t, out[:, k]) for k in range(3)], 1)
+        line = line - away * (aside * width * u**1.5)[:, None] + up * (width * thick * (0.75 - 0.95 * u))[:, None]
+        follows = bones and (lambda u, at=at, long=long: bones(at + (1 - at) * u * long))
+        facing = outward
+        if outward is not None and np.ndim(outward) == 2:
+            facing = np.stack([np.interp(at + (1 - at) * np.linspace(0, 1, 14) * long, t, np.asarray(outward)[:, k]) for k in range(3)], 1)
+        tress(m, line, width * wide, thick * 0.7, follows, tip, inner, root=0.06, full=0.40, sharp=1.7, cup=cup, outward=facing, round_to=round_to, lean=lean, rows=14, shade=shade, ink=ink, soft=soft, since=since + (1 - since) * at)
 
 
 def wisp(m, points, width=0.0026, **how):

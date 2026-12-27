@@ -1,8 +1,9 @@
 """A model's file made smaller: what needs no more than a byte or two is given no more.
 
 Blender writes colours, weights and normals as 32-bit numbers. As the glTF
-format allows (KHR_mesh_quantization, for the normals), colours, weights and
-normals become bytes, and coordinates within 0 and 1 two bytes.
+format allows (KHR_mesh_quantization, for the normals), colours, weights,
+normals and tangents become bytes, and coordinates within 0 and 1 two bytes.
+Only hair keeps its tangents: the game shades it along its strands.
 """
 
 import json
@@ -28,6 +29,10 @@ def _normals(n):
     return np.column_stack([np.round(n * 127).astype(np.int8), np.zeros(len(n), np.int8)]), 5120
 
 
+def _tangents(t):
+    return np.round(np.clip(np.nan_to_num(t), -1, 1) * 127).astype(np.int8), 5120
+
+
 def _colours(c):
     return np.round(np.clip(c, 0, 1) * 255).astype(np.uint8), 5121
 
@@ -36,7 +41,7 @@ def _coordinates(t):
     return (np.round(t * 65535).astype(np.uint16), 5123) if t.min() >= 0 and t.max() <= 1 else (t, 5126)
 
 
-SMALLER = {"WEIGHTS_0": _weights, "NORMAL": _normals, "COLOR_0": _colours, "TEXCOORD_0": _coordinates}
+SMALLER = {"WEIGHTS_0": _weights, "NORMAL": _normals, "TANGENT": _tangents, "COLOR_0": _colours, "TEXCOORD_0": _coordinates}
 
 
 def pack(path):
@@ -50,6 +55,16 @@ def pack(path):
         start = view.get("byteOffset", 0) + a.get("byteOffset", 0)
         return np.frombuffer(blob, TYPES[a["componentType"]], a["count"] * WIDTH[a["type"]], start).reshape(a["count"], -1)
 
+    for mesh in doc["meshes"]:
+        for p in mesh["primitives"]:
+            if doc["materials"][p["material"]]["name"] != "hair":
+                p["attributes"].pop("TANGENT", None)
+    users = [(p["attributes"], name) for mesh in doc["meshes"] for p in mesh["primitives"] for name in p["attributes"]]
+    users += [(p, "indices") for mesh in doc["meshes"] for p in mesh["primitives"]] + [(skin, "inverseBindMatrices") for skin in doc["skins"]]
+    kept = sorted({holder[name] for holder, name in users})
+    doc["accessors"] = [doc["accessors"][i] for i in kept]
+    for holder, name in users:
+        holder[name] = kept.index(holder[name])
     how = {i: SMALLER[name] for mesh in doc["meshes"] for p in mesh["primitives"] for name, i in p["attributes"].items() if name in SMALLER}
     out, views = bytearray(), []
     for i, a in enumerate(doc["accessors"]):

@@ -6,17 +6,18 @@ import * as THREE from 'three';
  * is shaded strand by strand, its shine running across them; cloth has a weave
  * and volume beside its clean shadows; a thin line, in the colour of what it
  * goes round, holds it together. The eyes, brows and mouth are put on the face
- * here, so that they move without a seam: the iris lies behind the lids, and
+ * here, so that they move without a seam: the iris lies behind the lids,
+ * the lashes are modelled and come down with them, and
  * the fringe is a little transparent before them. So are the cheekbones and the
  * jaw: painted by which side the light is on.
  *
- * One shader for the four materials of a model (scripts/blender/world_character.py).
+ * One shader for the five materials of a model (scripts/blender/world_character.py).
  * From its vertex colours: red, the ink's width; green, how soon it falls in
  * shadow; blue, how much of the second colour (a coat's lining, the hair's ends).
  */
 
-export type Part = 'skin' | 'face' | 'hair' | 'cloth';
-export const PARTS: Part[] = ['skin', 'face', 'hair', 'cloth'];
+export type Part = 'skin' | 'face' | 'lash' | 'hair' | 'cloth';
+export const PARTS: Part[] = ['skin', 'face', 'lash', 'hair', 'cloth'];
 
 /** Drawn on the face now; 0 to 1 each. */
 export interface Expression {
@@ -41,6 +42,7 @@ export interface Textures {
 /** Whose they are (src/data/cast.json). */
 export interface Look {
   skin: string;
+  lash: string;
   hair: string;
   /** The hair's second colour, at its ends. */
   ends: string;
@@ -52,13 +54,20 @@ export interface FigureMaterials {
   surface(part: Part): THREE.ShaderMaterial;
   /** The ink line: the same shape, pushed out and turned inside out. */
   ink(part: Part): THREE.ShaderMaterial;
-  /** The eyes and brows once more, faintly, over the hair before them. */
-  through(): THREE.ShaderMaterial;
+  /** The eyes and brows, or the lashes, once more, faintly, over the hair before them. */
+  through(part: 'face' | 'lash'): THREE.ShaderMaterial;
   express(expression: Expression): void;
 }
 
 const VERTEX = /* glsl */ `
 attribute vec4 paint;
+#ifdef PART_LASH
+  uniform float blink;
+#endif
+#ifdef PART_HAIR
+  attribute vec4 tangent;
+  varying vec3 vAlong;
+#endif
 varying vec2 vAt;
 varying vec3 vPaint;
 varying vec3 vNormalV;
@@ -80,6 +89,10 @@ void main() {
   #include <skinnormal_vertex>
   #include <defaultnormal_vertex>
   #include <begin_vertex>
+  #ifdef PART_LASH
+    // Down with the lid, and the lashes from up to down (DOWN and STANDS in scripts/blender/people/head.py).
+    transformed.y -= blink * (uv.x * 0.02 + (uv.y - 0.5) * 0.03 * 1.5);
+  #endif
   #include <skinning_vertex>
   #include <project_vertex>
   vNormalV = normalize(transformedNormal);
@@ -89,6 +102,14 @@ void main() {
     // The way the head is turned, for the eyes.
     vAhead = (skinMatrix * vec4(vAhead, 0.0)).xyz;
     vUpward = (skinMatrix * vec4(vUpward, 0.0)).xyz;
+  #endif
+  #ifdef PART_HAIR
+    // Down the strands: across the tangent, which goes from one to the next.
+    vAlong = cross(normal, tangent.xyz) * tangent.w;
+    #ifdef USE_SKINNING
+      vAlong = (skinMatrix * vec4(vAlong, 0.0)).xyz;
+    #endif
+    vAlong = normalMatrix * vAlong;
   #endif
   vAhead = normalMatrix * vAhead;
   vUpward = normalMatrix * vUpward;
@@ -141,7 +162,7 @@ vec4 drawEyes(vec2 p, vec2 seen) {
   vec4 white = cell(0.0, lid);
   // The iris lies a little behind: it shifts against the lids as you go round.
   vec2 turned = gaze * vec2(0.058, 0.032) - seen * vec2(0.055, 0.035);
-  vec2 i = (e - vec2(0.496 + turned.x * s, 0.540 - turned.y)) / 0.78 + 0.5;
+  vec2 i = (e - vec2(0.496 + turned.x * s, 0.540 - turned.y)) / 0.55 + 0.5;
   vec4 iris = cell(1.0, i);
   vec3 eye = mix(white.rgb, iris.rgb * mix(vec3(1.0), white.rgb, 0.45), iris.a);
   vec4 drawn = vec4(eye, white.a * (1.0 - shut));
@@ -220,8 +241,11 @@ varying vec3 vUpward;
 #ifdef PART_CLOTH
   uniform sampler2D cloth, kinds;
 #endif
-#ifdef PART_HAIR
+#if defined(PART_HAIR) || defined(PART_LASH)
   uniform vec3 tips;
+#endif
+#ifdef PART_HAIR
+  varying vec3 vAlong;
 #endif
 #ifdef PART_FACE
   ${FACE}
@@ -283,9 +307,16 @@ void main() {
     float broad = uneven(vAt.x * 150.0 + vAt.y * 0.6);
     float hairs = mix(0.5, uneven(strand), fine(strand));
     float down = smoothstep(0.0, 1.0, vAt.y);
-    base = mix(tint * mix(0.74, 1.10, smoothstep(0.02, 0.55, down)), tips, saturate(vPaint.b * smoothstep(0.42, 0.98, down + (broad - 0.5) * 0.16)));
+    base = mix(tint * mix(0.74, 1.10, smoothstep(0.02, 0.55, down)), tips, saturate(vPaint.b * smoothstep(0.42, 0.98, down + (broad - 0.5) * 0.09)));
     base *= 0.86 + broad * 0.16 + hairs * 0.14;
     if (inner) base *= 0.52;
+  #endif
+  #ifdef PART_LASH
+    base = mix(tint, tips, vPaint.b);
+    #ifdef THROUGH
+      float shown = THROUGH_EYES * smoothstep(0.45, 0.75, dot(toEye, normalize(vAhead)));
+      if (shown < 0.01) discard;
+    #endif
   #endif
   #ifdef PART_FACE
     // Seen from aside, in the face's own directions.
@@ -393,23 +424,19 @@ void main() {
       colour += vec3(0.10) * smoothstep(0.86, 0.98, dot(normal, halfway)) * full * lit;
     #endif
     #ifdef PART_HAIR
-      // Along the strands, from how the surface lies on the screen.
-      vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
-      vec2 ux = dFdx(vAt), uy = dFdy(vAt);
-      vec3 along = px * uy.x - py * ux.x;
-      along = dot(along, along) > 0.0 ? normalize(along) : up;
+      vec3 along = dot(vAlong, vAlong) > 1e-6 ? normalize(vAlong) : up;
       along = normalize(along - normal * dot(along, normal));
       // The shine lies across them: one band near the crown's turn, that follows the eye, and a wider one in the hair's own colour.
       vec3 lampward = normalize(mix(toLight, normalize(up * 1.25 + toEye), 0.72));
       vec3 between = normalize(lampward + toEye);
-      float jitter = (broad - 0.5) * 0.20 + (hairs - 0.5) * 0.16;
+      float jitter = (broad - 0.5) * 0.10 + (hairs - 0.5) * 0.12;
       float first = dot(normalize(along + normal * (0.06 + jitter)), between);
       float second = dot(normalize(along + normal * (-0.14 + jitter * 1.4)), between);
       float shine = pow(sqrt(max(0.0, 1.0 - first * first)), 170.0);
       float sheen = pow(sqrt(max(0.0, 1.0 - second * second)), 34.0);
       float front = smoothstep(0.05, 0.55, dot(normal, toEye)) * (inner ? 0.0 : 1.0) * mix(0.45, 1.0, lit) * smoothstep(0.40, 0.50, vPaint.g);
-      shine = smoothstep(0.22, 0.80, shine) * (0.55 + hairs * 0.65);
-      colour += (base * 0.9 + vec3(0.16, 0.17, 0.20)) * shine * front * full * 0.62;
+      shine = smoothstep(0.10, 0.95, shine) * (0.35 + hairs * 0.75);
+      colour += (base * 0.9 + vec3(0.16, 0.17, 0.20)) * shine * front * full * 0.40;
       colour += base * sheen * front * full * 0.42;
       // Light through thin ends.
       colour += mix(base, tips, 0.4) * pow(saturate(dot(-toLight, toEye)), 3.0) * smoothstep(0.5, 1.0, vAt.y) * strongest * 0.20;
@@ -443,6 +470,7 @@ void main() {
 const PART_LOOKS: Record<Part, { shadow: [number, number, number]; ink: string; turn: number; edge: number; round: number; rim: number; rimPower: number; tinted: number }> = {
   skin: { shadow: [0.99, 0.77, 0.74], ink: '#93504d', turn: 0.04, edge: 0.16, round: 0.45, rim: 0.62, rimPower: 0.5, tinted: 0.2 },
   face: { shadow: [1.0, 0.82, 0.79], ink: '#93504d', turn: -0.1, edge: 0.1, round: 0.35, rim: 0.8, rimPower: 0.25, tinted: 0.2 },
+  lash: { shadow: [0.8, 0.74, 0.84], ink: '#1a1c36', turn: 0.0, edge: 0.3, round: 1, rim: 0.95, rimPower: 0, tinted: 0.2 },
   hair: { shadow: [0.7, 0.66, 0.84], ink: '#1a1c36', turn: 0.04, edge: 0.14, round: 0.5, rim: 0.62, rimPower: 0.9, tinted: 0.32 },
   cloth: { shadow: [0.74, 0.71, 0.9], ink: '#14152a', turn: 0.05, edge: 0.06, round: 0.42, rim: 0.6, rimPower: 0.9, tinted: 0.38 },
 };
@@ -465,7 +493,7 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
       fragmentShader: FRAGMENT,
       lights: true,
       fog: true,
-      side: ink ? THREE.BackSide : part === 'cloth' || part === 'hair' ? THREE.DoubleSide : THREE.FrontSide,
+      side: ink ? THREE.BackSide : part === 'cloth' || part === 'hair' || part === 'lash' ? THREE.DoubleSide : THREE.FrontSide,
       defines: {
         [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted),
         CLOTH_MM: `vec2(${n(width)}, ${n(height)})`, ...(ink && { INK: '' }), ...(drawing === 'through' && { THROUGH: n(THROUGH_HAIR.skin), THROUGH_EYES: n(THROUGH_HAIR.eyes) }),
@@ -473,11 +501,12 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-        tint: { value: new THREE.Color(part === 'hair' ? look.hair : look.skin) },
+        tint: { value: new THREE.Color(part === 'hair' ? look.hair : part === 'lash' ? look.lash : look.skin) },
         // Of a line it is the colour itself.
         shadowTint: { value: ink ? (part === 'hair' ? inkOf(look.hair) : new THREE.Color(how.ink)) : new THREE.Color(...how.shadow) },
         accent: { value: new THREE.Color(look.accent ?? accent) },
-        tips: { value: new THREE.Color(look.ends) },
+        // A lash is lit in the colour of her hair.
+        tips: { value: part === 'lash' ? new THREE.Color(look.lash).lerp(new THREE.Color(look.hair), 0.75) : new THREE.Color(look.ends) },
         cloth: { value: textures.cloth },
         kinds: { value: textures.kinds },
       },
@@ -488,12 +517,13 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
     }
     // Shared, not copied: one face, whichever material draws it.
     if (part === 'face') Object.assign(material.uniforms, drawn);
+    if (part === 'lash') material.uniforms.blink = drawn.blink;
     return material;
   };
   return {
     surface: (part) => make(part, 'surface'),
     ink: (part) => make(part, 'ink'),
-    through: () => make('face', 'through'),
+    through: (part) => make(part, 'through'),
     express({ blink, smile, open, brows, gazeX, gazeY }) {
       drawn.blink.value = blink;
       drawn.smile.value = smile;

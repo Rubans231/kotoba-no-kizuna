@@ -59,16 +59,17 @@ export async function loadModel(stage: Stage, name: CastName, accent: string): P
     mesh.material = materials.surface(part);
     mesh.castShadow = true;
     mesh.frustumCulled = false;
-    const ink = new THREE.SkinnedMesh(mesh.geometry, materials.ink(part));
-    ink.bind(mesh.skeleton, mesh.bindMatrix);
-    ink.frustumCulled = false;
-    mesh.parent?.add(ink);
-    if (part === 'face') {
-      const through = new THREE.SkinnedMesh(mesh.geometry, materials.through());
-      through.bind(mesh.skeleton, mesh.bindMatrix);
-      through.frustumCulled = false;
-      mesh.parent?.add(through);
-    }
+    const again = (material: THREE.Material) => {
+      const copy = new THREE.SkinnedMesh(mesh.geometry, material);
+      copy.bind(mesh.skeleton, mesh.bindMatrix);
+      copy.frustumCulled = false;
+      mesh.parent?.add(copy);
+      return copy;
+    };
+    // The lashes are lines themselves.
+    if (part !== 'lash') again(materials.ink(part));
+    // The lashes over the eyes.
+    if (part === 'face' || part === 'lash') again(materials.through(part)).renderOrder = part === 'lash' ? 1 : 0;
   }
   const root = new THREE.Group();
   root.add(gltf.scene);

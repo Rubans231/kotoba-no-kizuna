@@ -32,6 +32,7 @@
     ],
     "ends": "#8fa3c4",
     "hair": "#5c6a90",
+    "lash": "#2f2836",
     "skin": "#ffece1"
   },
   "hero": {
@@ -47,17 +48,18 @@
       "coatRa",
       "coatRb",
       "coatRc",
-      "cordL",
-      "cordR",
       "fringeL",
       "fringeM",
       "fringeR",
+      "knotL",
+      "knotR",
       "sideL",
       "sideR",
       "tail"
     ],
     "ends": "#5c9fdd",
     "hair": "#3a4780",
+    "lash": "#1d1a36",
     "skin": "#ffe6da"
   },
   "rin_slang": {
@@ -76,6 +78,7 @@
     ],
     "ends": "#1fa87c",
     "hair": "#f2501c",
+    "lash": "#2b1820",
     "skin": "#ffe8d8"
   },
   "sora_news": {
@@ -91,6 +94,7 @@
     ],
     "ends": "#e9e4e6",
     "hair": "#cfc9cb",
+    "lash": "#33252b",
     "skin": "#ffeadd"
   },
   "yui_kanji": {
@@ -116,6 +120,7 @@
     ],
     "ends": "#17586a",
     "hair": "#0f3d4c",
+    "lash": "#141a26",
     "skin": "#ffefe8"
   }
 }

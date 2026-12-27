@@ -120,7 +120,9 @@ class Part:
         for end, wanted in ((0, caps[0]), (-1, caps[1])):
             if wanted:
                 loop = i[end, :-1].tolist()
-                self.faces.append(loop if (end == 0) != flip else loop[::-1])
+                loop = loop if (end == 0) != flip else loop[::-1]
+                # In triangles: tangents are only made for those and squares.
+                self.faces += [[loop[0], loop[k], loop[k + 1]] for k in range(1, len(loop) - 1)]
 
 
 class Sculpture:

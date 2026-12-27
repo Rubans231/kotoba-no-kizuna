@@ -4,7 +4,7 @@
 
 Each of scripts/blender/people/cast/ writes to public/world/cast/NAME/:
 
-- model.glb: the mesh, skinned, in four materials (skin, face, hair, cloth),
+- model.glb: the mesh, skinned, in five materials (skin, face, lash, hair, cloth),
   with what the shader needs in the vertex colours (people/shapes.py, Part);
 - face.png: the eyes, lids, brows and mouths, put on the face by the game;
 - cloth.png and kinds.png: the clothes' colours, and what is accent, glow, metal.
@@ -89,7 +89,7 @@ def make(name, shape_only):
         save_png(os.path.join(out, "cloth.png"), colours)
         save_png(os.path.join(out, "kinds.png"), kinds)
     sculpture = Sculpture(who.atlas)
-    add_head(sculpture)
+    add_head(sculpture, who.FACE)
     who.hair(sculpture)
     for _, part in sculpture.parts:
         part.points = rig.sized(part.points)
@@ -103,12 +103,12 @@ def make(name, shape_only):
     mesh.parent = armature
     mesh.modifiers.new("Armature", "ARMATURE").object = armature
     bpy.ops.export_scene.gltf(
-        filepath=os.path.join(out, "model.glb"), export_format="GLB", export_yup=True, export_normals=True, export_apply=False,
+        filepath=os.path.join(out, "model.glb"), export_format="GLB", export_yup=True, export_normals=True, export_tangents=True, export_apply=False,
         export_materials="EXPORT", export_colors=True, export_skins=True, export_animations=False,
     )
     pack(os.path.join(out, "model.glb"))
     print(f"MADE {name}: {sum(len(p.vertices) - 2 for p in mesh.data.polygons)} triangles, {len(joints)} bones", flush=True)
-    return {**who.LOOK, "chains": sorted(sculpture.chains)}
+    return {**who.LOOK, "lash": who.FACE.lash, "chains": sorted(sculpture.chains)}
 
 
 def main():
