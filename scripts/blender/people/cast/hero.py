@@ -10,7 +10,7 @@ from ..head import Face
 from ..shapes import around, curve, rings, smoothstep, tube, unit
 
 NAME = "hero"
-FACE = Face(iris=("#262a70", "#3f6fd0", "#86e4f0"), fleck="#ffe2a0", lash="#1d1a36", brow="#3a4378", tilt=0.040, open=0.92)
+FACE = Face(iris=("#262a70", "#3f6fd0", "#86e4f0"), fleck="#ffe2a0", lash="#1d1a36", brow="#3a4378", tilt=0.060, open=0.80)
 #: What the game's shader needs of her (cast.json).
 LOOK = {"hair": "#3a4780", "ends": "#5c9fdd", "skin": "#ffe6da"}
 
@@ -102,19 +102,19 @@ def _sides(m):
         at = lambda *p: np.array(p) * (s, 1, 1)  # noqa: B023, E731
         # Her two sides aren't each other's mirror.
         d = 0.0 if s > 0 else 0.016
-        long = [on_head(PART * 0.4 + 34 * s, 27, 0.010), on_head(62 * s, 52, 0.022), at(0.0930, -0.0580, 1.590), at(0.0940, -0.0640, 1.535), at(0.0770, -0.0800, 1.474 + d), at(0.0760, -0.0960, 1.426 + d), at(0.0980, -0.1080, 1.385 + d), at(0.1180, -0.1040, 1.372 + d)]
+        long = [on_head(PART * 0.4 + 34 * s, 27, 0.010), on_head(62 * s, 54, 0.015), at(0.0900, -0.0560, 1.590), at(0.0915, -0.0620, 1.535), at(0.0800, -0.0760, 1.478 + d), at(0.0780, -0.0940, 1.430 + d), at(0.0980, -0.1080, 1.385 + d), at(0.1180, -0.1040, 1.372 + d)]
         hang(m, f"side{name}", long, 4, 0.36)
         names = [f"side{name}{k}" for k in range(4)]
-        tress(m, long, 0.0175, bones=_along(names, 0.36), tip=0.85, lean=0.5 * s, forks=((0.42, 0.9 * s, 0.50, 0.86), (0.60, -0.8 * s, 0.42, 0.95)), rows=26, sharp=2.1)
-        behind = [on_head(84 * s, 50, 0.016), on_head(88 * s, 72, 0.022), at(0.1060, -0.0060, 1.560), at(0.1060, -0.0140, 1.500), at(0.0980, -0.0360, 1.440 + d), at(0.1130, -0.0560, 1.396), at(0.1360, -0.0580, 1.384)]
-        tress(m, behind, 0.0200, bones=_along(names, 0.38), tip=0.8, lean=0.4 * s, forks=((0.45, -0.9 * s, 0.50, 0.9),), rows=24, sharp=2.1)
-        cheek = [on_head(PART * 0.3 + 44 * s, 36, 0.014), on_head(58 * s, 60, 0.024), at(0.0890, -0.0740, 1.572), at(0.0830, -0.0830, 1.528 + d), at(0.0640, -0.0960, 1.500 + d * 0.6), at(0.0520, -0.1020, 1.4985 + d * 0.6)]
-        tress(m, cheek, 0.0095, bones=_along(names[:2], 0.5), tip=0.45, lean=-0.4 * s, rows=20, sharp=1.8)
+        tress(m, long, 0.0250, bones=_along(names, 0.36), tip=0.85, lean=0.5 * s, forks=((0.42, 0.9 * s, 0.50, 0.86), (0.60, -0.8 * s, 0.42, 0.95)), rows=26, sharp=2.1)
+        behind = [on_head(82 * s, 46, 0.014), on_head(86 * s, 70, 0.016), at(0.1000, -0.0060, 1.560), at(0.1020, -0.0140, 1.500), at(0.0980, -0.0340, 1.440 + d), at(0.1130, -0.0560, 1.396), at(0.1360, -0.0580, 1.384)]
+        tress(m, behind, 0.0290, bones=_along(names, 0.38), tip=0.8, lean=0.4 * s, forks=((0.45, -0.9 * s, 0.50, 0.9),), rows=24, sharp=2.1)
+        cheek = [on_head(PART * 0.3 + 44 * s, 36, 0.014), on_head(58 * s, 60, 0.018), at(0.0880, -0.0740, 1.572), at(0.0830, -0.0830, 1.528 + d), at(0.0640, -0.0960, 1.500 + d * 0.6), at(0.0520, -0.1020, 1.4985 + d * 0.6)]
+        tress(m, cheek, 0.0125, bones=_along(names[:2], 0.5), tip=0.45, lean=-0.4 * s, rows=20, sharp=1.8)
         temple = [on_head(66 * s, 40, 0.010), on_head(72 * s, 62, 0.014), at(0.0910, -0.0300, 1.588), at(0.0890, -0.0340, 1.540), at(0.0800, -0.0460, 1.492), at(0.0820, -0.0560, 1.462)]
         tress(m, temple, 0.0190, bones=_along(names, 0.45), tip=0.8, lean=0.3 * s, rows=18, shade=0.44)
         # Short ones that stick out over the ear.
-        for turn, down, z, flick, w in ((80, 56, 1.528, 0.026, 0.0130), (98, 62, 1.508, 0.034, 0.0140)):
-            tress(m, [on_head(turn * s, down, 0.018), on_head(turn * s, down + 20, 0.030), beside(turn * s, 0.112, 0.124, z + 0.034), beside((turn - 6) * s, 0.114 + flick * 0.5, 0.122, z + 0.006), beside((turn - 14) * s, 0.114 + flick, 0.118, z)], w, bones=_along(names[:2], 0.55), tip=0.5, lean=0.5 * s, rows=16)
+        for turn, down, z, flick, w in ((98, 62, 1.500, 0.030, 0.0190),):
+            tress(m, [on_head(turn * s, down, 0.014), on_head(turn * s, down + 20, 0.021), beside(turn * s, 0.106, 0.122, z + 0.034), beside((turn - 6) * s, 0.108 + flick * 0.5, 0.122, z + 0.006), beside((turn - 14) * s, 0.108 + flick, 0.118, z - 0.004)], w, bones=_along(names[:2], 0.55), tip=0.5, lean=0.5 * s, rows=16)
 
 
 def _fringe(m):
@@ -212,8 +212,8 @@ def _cord(m):
 
 def _clip(m):
     """The bracket 「 that begins what someone says, in gold, in the fringe over her left temple."""
-    corner = np.array([0.0800, -0.1080, 1.6260])
-    for end in ((0.0500, -0.1250, 1.6330), (0.0900, -0.1010, 1.5880)):
+    corner = np.array([0.0780, -0.1090, 1.6180])
+    for end in ((0.0540, -0.1240, 1.6290), (0.0890, -0.1020, 1.5820)):
         path = np.linspace(corner + (0, 0, 0.002), np.array(end), 4)
         m.add("cloth", tube(path, np.full((4, 3), 0.0044), around(4, math.pi / 4, math.pi / 4 + math.tau), front=(1, -1, 0)), ("gold", 0.5, 0.5), "fringeL0", ink=0.6, caps=(True, True))
 

@@ -61,6 +61,12 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
       const bone = hero.root.getObjectByName(name);
       return bone && hero.root.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).toArray();
     },
+    /** Shows or hides what is drawn in a material ('hair'): to see the head under it. */
+    show: (part: string, shown: boolean) =>
+      hero.root.traverse((o) => {
+        const name = ((o as THREE.Mesh).material as THREE.Material | undefined)?.name;
+        if (name?.startsWith(`figure-${part}-`)) o.visible = shown;
+      }),
   };
   let velocity = { x: 0, z: 0 };
   let height = 0;

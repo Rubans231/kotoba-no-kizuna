@@ -11,14 +11,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import rig
 from .paint import Canvas, Ink, bend
 from .shapes import around, bump, smoothstep, through, unit
 
 CENTRE = np.array([0, 0.012, 1.600])
 #: Between the eyes, and how high they are: low on the face, and apart. The game's material knows them too.
-EYE = (0.0350, 1.5510)
+EYE = (0.0395, 1.5510)
 #: As large as an eye's cell of the sheet is on the face: across, down.
-EYE_CELL = (0.0430, 0.0480)
+EYE_CELL = (0.0500, 0.0480)
 
 
 @dataclass(frozen=True)
@@ -39,24 +40,26 @@ class Face:
 # From the crown to the neck: how far down, then the ring there by its front (y, z), its side (half width, y, z) and its back (y, z).
 PROFILE = [
     (0.00, -0.002, 1.7180, 0.004, 0.008, 1.7180, 0.018, 1.7178),
-    (0.06, -0.044, 1.7090, 0.043, 0.011, 1.7080, 0.062, 1.7060),
-    (0.16, -0.074, 1.6850, 0.0675, 0.014, 1.6820, 0.093, 1.6780),
-    (0.28, -0.0885, 1.6500, 0.0785, 0.016, 1.6470, 0.1080, 1.6400),
-    (0.40, -0.0905, 1.6130, 0.0815, 0.018, 1.6110, 0.1085, 1.6000),
-    (0.49, -0.0882, 1.5830, 0.0806, 0.018, 1.5830, 0.1030, 1.5690),
-    (0.56, -0.0845, 1.5590, 0.0790, 0.016, 1.5620, 0.0940, 1.5430),
-    # From the cheekbone nearly straight down to the corner of the jaw, and from there straight to the chin.
-    (0.63, -0.0848, 1.5340, 0.0752, 0.013, 1.5410, 0.0820, 1.5190),
-    (0.70, -0.0856, 1.5110, 0.0686, 0.009, 1.5215, 0.0725, 1.5000),
-    (0.745, -0.0852, 1.4970, 0.0626, 0.005, 1.5075, 0.0680, 1.4885),
-    (0.785, -0.0838, 1.4860, 0.0490, -0.008, 1.4960, 0.0655, 1.4820),
-    (0.820, -0.0812, 1.4775, 0.0330, -0.024, 1.4860, 0.0638, 1.4775),
-    (0.848, -0.0772, 1.4725, 0.0215, -0.038, 1.4795, 0.0625, 1.4740),
-    (0.875, -0.0680, 1.4708, 0.0240, -0.026, 1.4780, 0.0610, 1.4710),
-    (0.915, -0.0440, 1.4725, 0.0325, 0.008, 1.4775, 0.0585, 1.4650),
-    (0.96, -0.0230, 1.4700, 0.0345, 0.020, 1.4690, 0.0565, 1.4560),
-    (1.00, -0.0200, 1.4250, 0.0365, 0.020, 1.4240, 0.0580, 1.4200),
+    (0.06, -0.036, 1.7105, 0.036, 0.011, 1.7080, 0.062, 1.7060),
+    (0.16, -0.063, 1.6900, 0.0600, 0.014, 1.6820, 0.086, 1.6800),
+    (0.28, -0.0825, 1.6560, 0.0745, 0.016, 1.6470, 0.1035, 1.6440),
+    (0.40, -0.0895, 1.6150, 0.0805, 0.018, 1.6110, 0.1085, 1.6000),
+    (0.49, -0.0875, 1.5830, 0.0808, 0.018, 1.5830, 0.1030, 1.5690),
+    (0.56, -0.0830, 1.5590, 0.0792, 0.016, 1.5620, 0.0940, 1.5430),
+    # The cheek, full; from it to the corner of the jaw, and from there straight to the chin.
+    (0.63, -0.0848, 1.5340, 0.0758, 0.014, 1.5420, 0.0820, 1.5190),
+    (0.70, -0.0862, 1.5110, 0.0712, 0.016, 1.5290, 0.0720, 1.5030),
+    (0.745, -0.0860, 1.4970, 0.0662, 0.016, 1.5165, 0.0670, 1.4930),
+    (0.785, -0.0838, 1.4860, 0.0565, 0.003, 1.5035, 0.0640, 1.4900),
+    (0.820, -0.0815, 1.4775, 0.0360, -0.024, 1.4890, 0.0620, 1.4860),
+    (0.848, -0.0772, 1.4718, 0.0165, -0.050, 1.4788, 0.0610, 1.4800),
+    (0.875, -0.0660, 1.4722, 0.0190, -0.034, 1.4810, 0.0600, 1.4760),
+    (0.915, -0.0380, 1.4800, 0.0310, 0.006, 1.4840, 0.0580, 1.4690),
+    (0.96, -0.0160, 1.4760, 0.0335, 0.020, 1.4700, 0.0560, 1.4560),
+    (1.00, -0.0170, 1.4250, 0.0360, 0.020, 1.4240, 0.0570, 1.4200),
 ]
+#: The neck where the jaw is over it: half its width.
+NECK = 0.0335
 
 
 def face_uv(x, z):
@@ -72,53 +75,62 @@ def skull(rows=76, columns=80):
     a = a - 0.46 * np.sin(a)
     front = np.cos(a) >= 0
     s, c = np.sin(a), np.cos(a)
-    # The front is a little flatter than an oval, the cheeks round; the chin, seen from below, small and soft.
-    flat = 0.86 + 0.20 * smoothstep(0.62, 0.84, t)[:, None]
+    # The front is nearly flat across the eyes, so that the far one is still seen from aside; the chin, seen from below, small and soft.
+    flat = 0.86 - 0.34 * (smoothstep(0.30, 0.48, t) * (1 - smoothstep(0.60, 0.76, t)))[:, None] + 0.16 * smoothstep(0.70, 0.84, t)[:, None]
     k = np.where(front, np.abs(c) ** flat, np.abs(c))
+    # Behind the line of the jaw it goes in to the neck at once: that makes the line.
+    under = smoothstep(0.68, 0.75, t)[:, None] * (1 - smoothstep(0.90, 0.94, t)[:, None])
+    w = np.where(front, w, w + (np.minimum(w, NECK) - w) * under * smoothstep(0.02, 0.30, np.abs(c)))
     x = w * s
     y = np.where(front, sy + (fy - sy) * k, sy + (by - sy) * k)
     z = np.where(front, sz + (fz - sz) * k**1.5, sz + (bz - sz) * k)
     ahead = smoothstep(0.1, 0.6, c) * np.ones_like(t)[:, None]
     # A small, straight nose; hollows for the eyes; lips that barely are; the cheekbone, and the flat of the cheek under it.
-    nose = 0.0108 * np.exp(-((x / 0.0056) ** 2)) * np.where(z > 1.5245, bump(z, 1.5245, 0.0110), bump(z, 1.5245, 0.0052))
+    nose = 0.0125 * np.exp(-((x / 0.0058) ** 2)) * np.where(z > 1.5245, bump(z, 1.5245, 0.0120), bump(z, 1.5245, 0.0050))
     bridge = 0.0040 * np.exp(-((x / 0.0066) ** 2)) * bump(z, 1.5440, 0.016)
     hollow = 0.0046 * bump(np.abs(x), EYE[0] + 0.001, 0.018) * bump(z, EYE[1] + 0.001, 0.0130)
-    lips = 0.0018 * bump(x, 0, 0.0085) * bump(z, 1.4985, 0.0045) - 0.0016 * bump(x, 0, 0.012) * bump(z, 1.4890, 0.0035)
-    cheek = 0.0034 * bump(np.abs(x), 0.049, 0.015) * bump(z, 1.5350, 0.0090) - 0.0026 * bump(np.abs(x), 0.046, 0.014) * bump(z, 1.5110, 0.0110)
+    lips = 0.0022 * bump(x, 0, 0.0100) * bump(z, 1.5045, 0.0050) - 0.0020 * bump(x, 0, 0.013) * bump(z, 1.4930, 0.0045)
+    cheek = 0.0062 * bump(np.abs(x), 0.053, 0.017) * bump(z, 1.5280, 0.0130) - 0.0052 * bump(np.abs(x), 0.066, 0.014) * bump(z, 1.5600, 0.0130)
     y = y - ahead * (nose + bridge + lips + cheek - hollow)
-    return np.stack(np.broadcast_arrays(x, y, z), -1), t
+    return np.stack(np.broadcast_arrays(x, y, z), -1), t, np.broadcast_to(np.where(front, 0, under * smoothstep(0.02, 0.25, np.abs(c))), np.broadcast(x, y).shape)
 
 
 def add_head(m, face):
-    points, t = skull()
+    points, t, under = skull()
     x, z = points[..., 0], points[..., 2]
     t = t[:, None] * np.ones(points.shape[1])
     # The light falls on a simpler face than this one: an egg, so that shadows are clean shapes.
     egg = unit((points - CENTRE) / np.array([0.086, 0.108, 0.128]) ** 2)
-    nape = smoothstep(0.84, 0.95, t)
+    nape = np.maximum(smoothstep(0.84, 0.95, t), under)
     down = unit(np.stack([x, (points[..., 1] - 0.02), np.zeros_like(x)], -1))
     normals = unit(egg * (1 - nape[..., None]) + down * nape[..., None])
     neck = smoothstep(0.93, 1.0, t) * 0.5
     # Under the chin, in its shadow.
-    shade = 0.54 - 0.46 * smoothstep(0.850, 0.900, t) * (1 - 0.35 * smoothstep(0.975, 1.0, t))
-    m.add("face", points, face_uv(x, z), {"head": 1 - neck, "neck": neck}, ink=(0.75 - 0.2 * smoothstep(0.8, 0.9, t)) * (1 - bump(x, 0, 0.012) * bump(z, 1.5280, 0.016) * (points[..., 1] < 0)), shade=shade, normals=normals, caps=(True, False))
+    shade = 0.54 - 0.40 * np.maximum(smoothstep(0.850, 0.900, t), under) * (1 - smoothstep(0.960, 0.998, t))
+    m.add("face", points, face_uv(x, z), {"head": 1 - neck, "neck": neck}, ink=0.55 * (1 - np.maximum(under > 0, (t > 0.80) & (t < 0.95))) * (1 - bump(x, 0, 0.022) * bump(z, 1.5280, 0.024) * (points[..., 1] < 0)), shade=shade, normals=normals, caps=(True, False))
     for s in (1, -1):
         add_ear(m, s)
     add_lashes(m, face, points)
 
 
 def add_ear(m, s):
-    """A shell, cupped to the front."""
-    rows, columns = 10, 14
-    a = np.linspace(0, np.pi * 2, columns + 1)
-    rim = np.stack([np.cos(a) * (0.0125 + 0.003 * np.sin(a)), np.sin(a) * 0.0225 + 0.004 * np.cos(a)], -1)
-    points = []
-    for f in np.linspace(0, 1, rows):
-        size = [0.15, 0.7, 1.0, 1.04, 0.95, 0.8, 0.6, 0.45, 0.3, 0.1][int(round(f * (rows - 1)))]
-        out = [0.004, 0.004, 0.0, 0.0035, 0.0075, 0.0075, 0.0045, 0.003, 0.002, 0.002][int(round(f * (rows - 1)))]
-        points.append(np.stack([np.full(columns + 1, 0.0755 + out) + rim[:, 0] * size * 0.34, 0.026 + rim[:, 0] * size, 1.5480 + rim[:, 1] * size], -1))
-    points = np.array(points) * np.array([s, 1, 1])
-    m.add("skin", points, (0, 0), "head", ink=0.5, shade=0.38, flip=s > 0)
+    """From the height of the brow to the nose's: a rim that turns in, a bowl in it, and a lobe; leaning back, standing off a little behind."""
+    a = np.linspace(0, np.pi * 2, 29)
+    up, back = np.cos(a), np.sin(a)
+    # Wider at its top, narrow to the lobe.
+    outline = np.stack([back * (0.0150 + 0.0035 * up) + 0.0020 * up, up * 0.0255 - 0.0010], -1)
+    layers = (  # How large, how far out from the head, how soon in shadow.
+        (0.74, -0.0060, 0.44), (0.96, 0.0040, 0.50), (1.00, 0.0085, 0.54), (0.95, 0.0102, 0.56), (0.86, 0.0092, 0.50), (0.76, 0.0056, 0.34), (0.56, 0.0034, 0.28), (0.34, 0.0036, 0.30), (0.14, 0.0050, 0.36), (0.01, 0.0052, 0.38),
+    )
+    rows, shade = [], []
+    for size, out, dark in layers:
+        p = outline * size + (0.0018, 0.0015) * np.array(1 - size)
+        lean = np.stack([p[:, 0] * 0.97 + p[:, 1] * 0.22, p[:, 1] * 0.97 - p[:, 0] * 0.22], -1)
+        # Behind it stands further off; the lobe lies against the head.
+        off = 0.0790 + out * (0.75 + 0.25 * up) + lean[:, 0] * 0.42
+        rows.append(np.stack([off * s, 0.0230 + lean[:, 0], 1.5430 + lean[:, 1]], -1))
+        shade.append(np.full(len(a), dark))
+    m.add("skin", np.array(rows), (0, 0), "head", ink=0.5, shade=np.array(shade), flip=s < 0)
 
 
 # --- The lashes. ---
@@ -145,11 +157,12 @@ def add_lashes(m, face, skull_points):
     def add(s, line, width, rise, stands, colour, flip):
         """A strip: `line` along it, each point with the lid's fall there; its two edges `width` apart."""
         fall = np.interp(line[:, 0], shut[:, 0], height(shut[:, 1]))
-        down = np.clip((height(line[:, 1]) - fall) / DOWN, 0, 1) if rise else np.zeros(len(line))
+        high = lambda z: rig.sized(np.stack([0 * z, 0 * z, z], -1))[:, 2]  # noqa: E731
+        down = np.clip((high(height(line[:, 1])) - high(fall)) / DOWN, 0, 1) if rise else np.zeros(len(line))
         root = np.array([[s * (EYE[0] + (x - 0.5) * EYE_CELL[0]), 0, height(y)] for x, y in line])
         root[:, 1] = [on_face(p[0], p[2]) for p in root]
         points = root[:, None] + width * (s, 1, 1)
-        uv = np.stack([np.broadcast_to(down[:, None], stands.shape), 0.5 + stands / STANDS], -1)
+        uv = np.stack([np.broadcast_to(down[:, None], stands.shape), 0.5 + stands * rig.HEAD_SIZE / STANDS], -1)
         m.add("lash", points, uv, "head", ink=0.0, shade=0.5, lining=colour, flip=flip)
 
     for s in (1, -1):
@@ -322,7 +335,7 @@ def _lids(c, face):
     c.fill(np.vstack([upper, above_it[::-1]]), rose, 0.50, soft=0.026)
     c.dot(0.905, 0.520, 0.075, rose, 0.060, opacity=0.50, soft=0.05)
     # The upper lashes as one dark shape: thin at the nose, full over the iris and past the outer corner.
-    thick = 0.012 + 0.036 * smoothstep(0.02, 0.42, t) + 0.014 * smoothstep(0.55, 0.95, t)
+    thick = 0.012 + 0.048 * smoothstep(0.02, 0.42, t) + 0.018 * smoothstep(0.55, 0.95, t)
     c.stroke(upper - np.stack([0 * t, thick * 0.40], 1), thick, lash)
     # (The lashes themselves are modelled.)
     # Warm where the light comes through, at both ends and under it.
@@ -351,25 +364,25 @@ def _closed(c, face):
 
 def _brow(c, face):
     """As wide as its cell, from the nose out: fine, thicker at its start."""
-    top = bend([(0.05, 0.530), (0.24, 0.470), (0.50, 0.425), (0.74, 0.430), (0.97, 0.520)], 50)
-    low = bend([(0.97, 0.520), (0.74, 0.458), (0.50, 0.468), (0.24, 0.522), (0.05, 0.566)], 50)
+    top = bend([(0.02, 0.568), (0.24, 0.474), (0.50, 0.418), (0.74, 0.424), (0.98, 0.530)], 50)
+    low = bend([(0.98, 0.530), (0.74, 0.468), (0.50, 0.480), (0.24, 0.530), (0.02, 0.572)], 50)
     c.fill(np.vstack([top, low]), Ink.of(face.brow), soft=0.006)
 
 
 def _mouth_line(c, line, ink):
     t = np.linspace(-1, 1, len(line))
-    c.stroke(line, 0.020 * (1 - 0.7 * np.abs(t) ** 3) + 0.010 * bump(t, 0, 0.28), ink)
+    c.stroke(line, 0.024 * (1 - 0.6 * np.abs(t) ** 3) + 0.008 * bump(t, 0, 0.28), ink)
 
 
 def _calm(c, face):
     lip = Ink.of(face.lip)
-    _mouth_line(c, bend([(0.30, 0.488), (0.40, 0.512), (0.50, 0.504), (0.60, 0.512), (0.70, 0.488)], 40), Ink(tuple(v * 0.62 for v in lip.rgb)))
+    _mouth_line(c, bend([(0.30, 0.488), (0.40, 0.512), (0.50, 0.504), (0.60, 0.512), (0.70, 0.488)], 40), Ink(tuple(v * k for v, k in zip(lip.rgb, (0.62, 0.42, 0.40)))))
     c.fill(bend([(0.40, 0.552), (0.50, 0.546), (0.60, 0.552), (0.50, 0.596)], closed=True), lip, 0.34, soft=0.022)
 
 
 def _smile(c, face):
     lip = Ink.of(face.lip)
-    _mouth_line(c, bend([(0.235, 0.448), (0.31, 0.492), (0.40, 0.526), (0.50, 0.530), (0.60, 0.526), (0.69, 0.492), (0.765, 0.448)], 50), Ink(tuple(v * 0.62 for v in lip.rgb)))
+    _mouth_line(c, bend([(0.235, 0.448), (0.31, 0.492), (0.40, 0.526), (0.50, 0.530), (0.60, 0.526), (0.69, 0.492), (0.765, 0.448)], 50), Ink(tuple(v * k for v, k in zip(lip.rgb, (0.62, 0.42, 0.40)))))
     c.fill(bend([(0.40, 0.574), (0.50, 0.568), (0.60, 0.574), (0.50, 0.612)], closed=True), lip, 0.30, soft=0.022)
 
 

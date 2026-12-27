@@ -11,7 +11,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from .shapes import smoothstep
+from .shapes import smoothstep, through
 
 SIDES = (("L", 1), ("R", -1))
 #: How far from hanging the arms are modelled, and their way down (for the left).
@@ -24,14 +24,21 @@ KNUCKLES = WRIST + ARM * 0.083
 LEG = {"leg": (0.080, 0.004, 0.905), "knee": (0.088, -0.006, 0.480), "foot": (0.092, 0.014, 0.095), "toe": (0.093, -0.085, 0.030)}
 
 
-#: How large the head is to the one modelled, from where the neck meets it, and how much higher: the body is a little over seven heads tall.
-HEAD_SIZE, HEAD_FROM, HEAD_UP = 1.0, np.array([0, 0.018, 1.462]), np.array([0, 0, 0.012])
+#: The head's proportions, in one place: how high what is modelled at each height is. The face is
+#: longer than it is drawn (chin, eyes), and the skull over it lower (brow, hairline, crown).
+HEIGHTS = [(1.400, 1.400), (1.4708, 1.4708), (1.5110, 1.5150), (1.5510, 1.5585), (1.6000, 1.5985), (1.6600, 1.6370), (1.7180, 1.6710), (1.8000, 1.7250)]
+#: How large it is then, from where the neck meets it, and how much higher: the body is a little over seven heads tall.
+HEAD_SIZE, HEAD_FROM, HEAD_UP = 1.17, np.array([0, 0.018, 1.462]), np.array([0, 0, 0.012])
 
 
-def sized(points):
-    p = np.asarray(points, float)
-    # The neck stays as it is, and so does where the tail hangs behind the back.
-    share = smoothstep(1.440, 1.476, p[..., 2:3])
+def sized(points, hangs=True):
+    """What is modelled of the head and its hair, in the head's proportions and size. What `hangs` from it comes back to the body's size little by little."""
+    p = np.array(points, float)
+    z = p[..., 2]
+    inside = (z > HEIGHTS[0][0]) & (z < HEIGHTS[-1][0])
+    p[..., 2] = np.where(inside, through(HEIGHTS, at=np.clip(z, HEIGHTS[0][0], HEIGHTS[-1][0]).ravel())[:, 0].reshape(z.shape), np.where(z > 1.6, z + HEIGHTS[-1][1] - HEIGHTS[-1][0], z))
+    # The neck stays as it is, and so does what hangs down the back.
+    share = smoothstep(1.180 if hangs else 1.440, 1.476, p[..., 2:3])
     return p + ((p - HEAD_FROM) * (HEAD_SIZE - 1) + HEAD_UP) * share
 
 

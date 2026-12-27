@@ -135,8 +135,8 @@ const FACE = /* glsl */ `
 uniform sampler2D features;
 uniform float blink, smile, agape, brows;
 uniform vec2 gaze;
-const float EYE_X = 0.0350, EYE_Y = 1.5510;
-const vec2 EYE_CELL = vec2(0.0430, 0.0480);
+const float EYE_X = 0.0395, EYE_Y = 1.5510;
+const vec2 EYE_CELL = vec2(0.0500, 0.0480);
 vec4 cell(float k, vec2 at) {
   vec2 inside = step(vec2(0.004), at) * step(at, vec2(0.996));
   vec2 sheet = (vec2(mod(k, 4.0), floor(k / 4.0)) + clamp(at, 0.004, 0.996)) * vec2(0.25, 0.5);
@@ -170,9 +170,9 @@ vec4 drawEyes(vec2 p, vec2 seen) {
   drawn = above(drawn, vec4(lashes.rgb, lashes.a * (1.0 - shut)));
   drawn = above(drawn, vec4(closed.rgb, closed.a * shut));
   float frown = max(0.0, -brows);
-  vec2 b = vec2(0.5 + (ax - 0.0370) / 0.0390, 0.5 + (1.5765 + max(0.0, brows) * 0.0050 - frown * 0.0030 + frown * (ax - 0.0370) * 0.26 - blink * 0.0012 - p.y) / 0.0400);
+  vec2 b = vec2(0.5 + (ax - 0.0415) / 0.0430, 0.5 + (1.5785 + max(0.0, brows) * 0.0050 - frown * 0.0030 + frown * (ax - 0.0370) * 0.26 - blink * 0.0012 - p.y) / 0.0400);
   vec4 browed = cell(4.0, b);
-  return above(drawn, vec4(browed.rgb, browed.a * 0.80));
+  return above(drawn, vec4(browed.rgb, browed.a * 0.92));
 }
 /** What of the face stands out to the light (above 0) and what lies back from it: the bones a simple face doesn't have. \`lightward\`: the side the light comes from, -1 to 1. */
 float bones(vec2 p, float lightward) {
@@ -188,7 +188,7 @@ float bones(vec2 p, float lightward) {
   // The side of the jaw, and the chin's own small round before it.
   float jaw = smoothstep(0.0, 0.013, ax * 0.78 - (p.y - 1.4640));
   float chin = exp(-pow(p.x / 0.0120, 2.0) - pow((p.y - 1.4800) / 0.0070, 2.0));
-  return bone * 0.16 - under * mix(0.42, 0.66, away) - jaw * mix(0.10, 0.26, away) + chin * 0.12;
+  return bone * 0.16 - under * mix(0.24, 0.50, away) - jaw * mix(0.10, 0.26, away) + chin * 0.12;
 }
 vec3 drawFace(vec3 skin, vec2 at, vec2 seen, float lightward) {
   vec2 p = onFace(at);
@@ -205,14 +205,16 @@ vec3 drawFace(vec3 skin, vec2 at, vec2 seen, float lightward) {
   float side = lightward < 0.0 ? 1.0 : -1.0;
   float q = p.x * side;
   float wedge = smoothstep(1.5205, 1.5222, p.y) * (1.0 - smoothstep(1.5250, 1.5340, p.y)) * smoothstep(-0.0014, 0.0002, q) * (1.0 - smoothstep(0.0022, 0.0038, q + (p.y - 1.5215) * 0.26));
-  c = mix(c, vec3(0.78, 0.38, 0.34), wedge * 0.72);
+  c = mix(c, vec3(0.62, 0.25, 0.22), wedge * 0.72);
   c = mix(c, vec3(1.0), exp(-pow((q + 0.0012) / 0.0014, 2.0) - pow((p.y - 1.5272) / 0.0026, 2.0)) * 0.42);
   // The mouth, small and low.
-  vec2 m = vec2(0.5 + p.x / 0.0370, 0.5 + (1.4955 - p.y) / 0.0370);
-  float calm = (1.0 - smile) * (1.0 - agape);
+  vec2 m = vec2(0.5 + p.x / 0.0500, 0.5 + (1.5030 - p.y) / 0.0500);
+  // One mouth or the other: two at once are a smear.
+  float smiles = smoothstep(0.35, 0.55, smile);
+  float calm = (1.0 - smiles) * (1.0 - agape);
   vec4 calmed = cell(5.0, m), smiling = cell(6.0, m), opened = cell(7.0, m);
   c = over(c, vec4(calmed.rgb, calmed.a * calm));
-  c = over(c, vec4(smiling.rgb, smiling.a * smile * (1.0 - agape)));
+  c = over(c, vec4(smiling.rgb, smiling.a * smiles * (1.0 - agape)));
   c = over(c, vec4(opened.rgb, opened.a * agape));
   // In the shadow of the fringe.
   c *= mix(vec3(1.0), vec3(0.97, 0.80, 0.80), smoothstep(1.5610, 1.5860, p.y) * 0.62);
@@ -274,6 +276,10 @@ float uneven(float x) {
 /** Detail that goes before it is finer than a pixel. */
 float fine(float x) { return 1.0 - smoothstep(0.25, 0.7, fwidth(x)); }
 void main() {
+  #ifdef INK
+    // No line at all, where it has no width.
+    if (vPaint.r < 0.03) discard;
+  #endif
   #include <logdepthbuf_fragment>
   vec3 normal = normalize(vNormalV);
   bool inner = false;
@@ -417,6 +423,8 @@ void main() {
       colour += base * vec3(0.22, 0.07, 0.05) * pow(across, 3.0) * full * 0.55;
     #endif
     #ifdef PART_FACE
+      // The chin's shadow on the neck, deep and warm, in any light: it draws the jaw.
+      colour *= mix(vec3(1.0), vec3(0.84, 0.65, 0.66), smoothstep(0.46, 0.20, vPaint.g));
       // The bones are seen in full light too, as warm half tones.
       colour *= mix(vec3(1.0), vec3(0.90, 0.66, 0.62), saturate(-carved * 1.15));
     #endif
@@ -475,7 +483,7 @@ const PART_LOOKS: Record<Part, { shadow: [number, number, number]; ink: string; 
   cloth: { shadow: [0.74, 0.71, 0.9], ink: '#14152a', turn: 0.05, edge: 0.06, round: 0.42, rim: 0.6, rimPower: 0.9, tinted: 0.38 },
 };
 /** How much of the skin round the eyes, and of the eyes themselves, shows through the hair before them. */
-const THROUGH_HAIR = { skin: 0.50, eyes: 0.60 };
+const THROUGH_HAIR = { skin: 0.30, eyes: 0.62 };
 
 /** A line in the colour of what it goes round, dark. */
 const inkOf = (colour: string, depth = 0.3) => new THREE.Color(colour).multiplyScalar(depth).lerp(new THREE.Color('#1c1030'), 0.35);
@@ -487,13 +495,15 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
     const how = PART_LOOKS[part];
     const ink = drawing === 'ink';
     const n = (value: number) => value.toFixed(4);
+    // Cloth, hair and lashes are seen from both sides; a face has a fold under the jaw.
+    const bothSides = part !== 'skin' && drawing === 'surface';
     const material = new THREE.ShaderMaterial({
       name: `figure-${part}-${drawing}`,
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       lights: true,
       fog: true,
-      side: ink ? THREE.BackSide : part === 'cloth' || part === 'hair' || part === 'lash' ? THREE.DoubleSide : THREE.FrontSide,
+      side: ink ? THREE.BackSide : bothSides || part === 'lash' ? THREE.DoubleSide : THREE.FrontSide,
       defines: {
         [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted),
         CLOTH_MM: `vec2(${n(width)}, ${n(height)})`, ...(ink && { INK: '' }), ...(drawing === 'through' && { THROUGH: n(THROUGH_HAIR.skin), THROUGH_EYES: n(THROUGH_HAIR.eyes) }),

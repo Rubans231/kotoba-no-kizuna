@@ -73,7 +73,7 @@ const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
 
 /** How each of them stands about. */
 const MANNERS: Partial<Record<string, Manner>> = {
-  hero: { stances: ['easy', 'other', 'hip', 'behind'], acts: ['hair', 'look', 'stretch', 'cuff', 'heels'], smile: 0.35 },
+  hero: { stances: ['easy', 'other', 'hip', 'behind'], acts: ['hair', 'look', 'stretch', 'cuff', 'heels'], smile: 0.3 },
   aoi_grammar: { stances: ['neat', 'easy'], acts: ['hair', 'look', 'heels'], smile: 0.45 },
   rin_slang: { stances: ['both', 'hip', 'other', 'behind'], acts: ['stretch', 'look', 'cuff', 'heels'], smile: 1 },
   yui_kanji: { stances: ['hip', 'easy', 'other'], acts: ['look', 'cuff', 'hair'], smile: 0.4 },

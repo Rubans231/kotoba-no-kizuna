@@ -336,7 +336,8 @@ blender -b --factory-startup --python scripts/blender/world_character.py -- rin_
 This writes `public/world/cast/NAME/` (the mesh and its three textures) and their colours to
 `src/data/cast.json`. `--shape-only` leaves the textures as they are. In `scripts/blender/people/`:
 the head and face, hair, clothes (`garments.py`) and bones they share, and `cast/NAME.py` for what is
-theirs. Another companion is another file there, by her character ID.
+theirs. The head's proportions are in one place, `HEIGHTS` and `HEAD_SIZE` in `rig.py`: face and hair
+follow. `heroLab.show('hair', false)` in the animation lab takes the hair off, to see the head. Another companion is another file there, by her character ID.
 
 Hair is made in one of two ways (`hair.py`): combed as one mass that parts into locks (`comb`, the
 companions), or laid lock by lock (`tress`, the main character): each thick, with an inner side in

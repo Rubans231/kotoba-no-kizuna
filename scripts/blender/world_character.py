@@ -91,8 +91,8 @@ def make(name, shape_only):
     sculpture = Sculpture(who.atlas)
     add_head(sculpture, who.FACE)
     who.hair(sculpture)
-    for _, part in sculpture.parts:
-        part.points = rig.sized(part.points)
+    for material, part in sculpture.parts:
+        part.points = rig.sized(part.points, hangs=material in ("hair", "cloth"))
     who.dress(sculpture)
     mesh, used = build(sculpture)
     joints = rig.bones(sculpture.chains)
