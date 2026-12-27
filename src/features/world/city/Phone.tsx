@@ -1,3 +1,4 @@
+import { LearnText } from '../../words/LearnText';
 import { genderNote } from '../../../lib/gender';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -496,7 +497,7 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
         {c.log.map((entry, k) => (
           <div key={k} className={`city-talk__line city-talk__line--${entry.from === 'you' ? 'you' : 'them'}`}>
             <p className="city-dialog__say" lang={entry.from === 'them' ? language || undefined : undefined}>
-              {entry.phrase.say}
+              <LearnText text={entry.phrase.say} language={entry.from === 'them' ? language : undefined} />
             </p>
             {entry.phrase.reading && entry.phrase.reading !== entry.phrase.say && <p className="city-dialog__reading">{entry.phrase.reading}</p>}
             {entry.phrase.meaning && entry.phrase.meaning !== entry.phrase.say && <p className="muted">{entry.phrase.meaning}</p>}

@@ -28,18 +28,20 @@ const KIND_NAMES: Record<Word['kind'], string> = {
 };
 
 interface PassageCardProps {
-  message: ChatMessage;
+  message: Pick<ChatMessage, 'id' | 'text'>;
   passage: Passage;
   subject: Subject | undefined;
   persona: CompanionPersona | null;
   /** Ask for the explanation at once, instead of offering it. */
   explainNow: boolean;
-  onQuote: (start: number, end: number) => void;
+  /** Where one can't ask about it, there is no button for it. */
+  onQuote?: (start: number, end: number) => void;
 }
 
 /** What a word or passage means, what was explained about it, and what to do with it. */
 export function PassageCard({ message, passage, subject, persona, explainNow, onQuote }: PassageCardProps) {
   const { start, end, word } = passage;
+  const language = subject?.language || 'ja';
   const annotations = useBoundStore((s) => s.annotations);
   const [entry, setEntry] = useState<DictionaryEntry | null | undefined>(undefined);
   const [explaining, setExplaining] = useState<'passage' | 'sentence' | null>(null);
@@ -49,14 +51,14 @@ export function PassageCard({ message, passage, subject, persona, explainNow, on
   useEffect(() => {
     if (!word) return;
     let current = true;
-    lookUpWord(word).then(
+    lookUpWord(word, language).then(
       (found) => current && setEntry(found),
       () => current && setEntry(null),
     );
     return () => {
       current = false;
     };
-  }, [word]);
+  }, [word, language]);
 
   const text = message.text.slice(start, end);
   const sentence = sentenceAt(message.text, start);
@@ -114,7 +116,7 @@ export function PassageCard({ message, passage, subject, persona, explainNow, on
   return (
     <>
       <div className="passage-card__head">
-        <strong lang={word ? 'ja' : undefined}>{word ? word.base : text.length > 60 ? `${text.slice(0, 60)}...` : text}</strong>
+        <strong lang={word ? language : undefined}>{word ? word.base : text.length > 60 ? `${text.slice(0, 60)}...` : text}</strong>
         {word && entry && entry.reading !== word.base && <span lang="ja">{entry.reading}</span>}
         {word && <small>{entry?.wordClass || KIND_NAMES[word.kind]}</small>}
       </div>
@@ -130,7 +132,7 @@ export function PassageCard({ message, passage, subject, persona, explainNow, on
           ))}
         </ol>
       )}
-      {word && entry === null && !own && <p className="muted">Not in the dictionary. The model can explain it.</p>}
+      {word && entry === null && !own && <p className="muted">{language === 'ja' ? 'Not in the dictionary. The model can explain it.' : 'The model can explain it here.'}</p>}
 
       {here.map((annotation) => (
         <div key={annotation.id} className="passage-card__explanation">
@@ -167,9 +169,11 @@ export function PassageCard({ message, passage, subject, persona, explainNow, on
             <TextQuote size={14} /> Explain the sentence
           </button>
         )}
-        <button className="btn btn--small" onClick={() => onQuote(start, end)}>
-          <QuoteIcon size={14} /> Ask about it
-        </button>
+        {onQuote && (
+          <button className="btn btn--small" onClick={() => onQuote(start, end)}>
+            <QuoteIcon size={14} /> Ask about it
+          </button>
+        )}
       </div>
     </>
   );

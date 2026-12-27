@@ -1,0 +1,8 @@
+/* A line in the language being learned, wherever it is said: its words as in the chat (chat.css). */
+.learn-text { user-select: text; }
+.learn-text .word { margin-right: 0.14em; border-radius: 3px; cursor: help; }
+.learn-text .word:hover { background: rgba(255, 255, 255, 0.14); }
+.learn-text rt { font-size: 0.5em; opacity: 0.85; user-select: none; }
+
+/* Over the stories and the city's dialogs too (React puts it in the body). */
+.passage-card--over, .selection-menu--over { z-index: 400 !important; }

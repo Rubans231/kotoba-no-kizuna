@@ -1,3 +1,4 @@
+import { LearnText } from '../words/LearnText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Hand, Languages, NotebookPen, Play, Presentation, Send, Trash2, Volume2 } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
@@ -108,12 +109,14 @@ function PastLectures() {
 }
 
 /** What was said, with its English underneath when the player wants it. */
-export function Said({ text }: { text: string }) {
+export function Said({ text, language }: { text: string; language?: string }) {
   const [shown] = useEnglishShown();
   const { main, english } = splitTranslation(text);
   return (
     <>
-      <p>{main}</p>
+      <p>
+        <LearnText text={main} language={language} />
+      </p>
       {english && shown && <p className="lecture__english" aria-label="English">{english}</p>}
     </>
   );
@@ -123,6 +126,7 @@ function Bubble({ turn, lecture }: { turn: LectureTurn; lecture: Lecture }) {
   const t = useT();
   const speaking = useBoundStore((s) => s.speaking?.id === turn.id);
   const persona = usePersona(lecture.characterId);
+  const language = useBoundStore((s) => s.subjects.find((x) => x.id === lecture.subjectId)?.language);
   const mine = turn.who === 'student';
   return (
     <div className={`lecture__turn lecture__turn--${turn.who} lecture__turn--${turn.kind}`}>
@@ -139,7 +143,7 @@ function Bubble({ turn, lecture }: { turn: LectureTurn; lecture: Lecture }) {
             <button className={`lecture__speak ${speaking ? 'lecture__speak--on' : ''}`} aria-label={t('lecture.read')} onClick={() => toggleSpeech(turn.id, () => speakText(turn.id, splitTranslation(turn.text).main, lecture.characterId, lecture.subjectId))}><Volume2 size={14} /></button>
           )}
         </header>
-        <Said text={turn.text} />
+        <Said text={turn.text} language={language} />
         {turn.kind === 'homework' && <button className="btn btn--small" onClick={() => useBoundStore.getState().setActiveTab('homework')}>{t('lecture.openHomework')}</button>}
       </div>
     </div>

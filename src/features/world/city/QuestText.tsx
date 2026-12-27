@@ -1,3 +1,4 @@
+import { LearnText } from '../../words/LearnText';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Said } from '../../../lib/immersion';
 
@@ -21,7 +22,7 @@ export function QuestText({ said, language, under = false }: { said: Said; langu
   }
   return (
     <span className="quest-text" title={hover}>
-      <span lang={language || undefined}>{said.say}</span>
+      <LearnText text={said.say} language={language} />
       {aids.reading && reading && (
         <small className="quest-text__reading" lang={language || undefined}>
           {reading}

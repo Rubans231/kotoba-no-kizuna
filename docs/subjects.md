@@ -51,7 +51,7 @@ The bond with a companion is shared by all subjects. Defined in `src/data/teachi
 | Select text | Explain it, quote it, or add it to the deck |
 | Explained text | Is underlined with dots; hover to read it again |
 | Globe | Look it up on the internet before answering. Only when the internet is allowed |
-| Words (Japanese) | Colours words by kind. Hover for the meaning from the dictionary |
+| Words | Sets the words apart. In Japanese, coloured by kind, with the meaning from the dictionary on hover |
 | Furigana (Japanese) | Readings over kanji |
 
 **Words** and **Furigana** are off at first. **Settings → Chat** removes the switches.

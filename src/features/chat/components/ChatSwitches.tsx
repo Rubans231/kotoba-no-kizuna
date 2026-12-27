@@ -16,7 +16,7 @@ export function ChatSwitches({ subject }: { subject: Subject }) {
     <div className="reading-switches">
       <div className="row">
         <VoiceSwitch />
-        {reading && view.wordsSwitch && (
+        {subject.language && view.wordsSwitch && (
           <button
             className="switch"
             aria-pressed={view.words}

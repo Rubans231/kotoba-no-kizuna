@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { BookmarkPlus, FastForward, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { changeSettings } from '../../lib/settings';
@@ -8,7 +8,7 @@ import type { Expression } from '../../core/types/expression';
 import { mediaSrc } from '../../lib/artUrl';
 import { useCompanionArt } from '../../lib/useCompanionArt';
 import { resolvePersona } from '../../lib/personaResolver';
-import { NARRATOR, READ_ALOUD, stageOf } from '../../lib/story/story';
+import { NARRATOR, READ_ALOUD, inLanguage, stageOf } from '../../lib/story/story';
 import type { Slot } from '../../lib/story/story';
 import type { Story } from '../../lib/story/story';
 import { saveStory } from '../../lib/story/producer';
@@ -18,6 +18,8 @@ import { playSfx } from '../../lib/summon/sfx';
 import { effectsFor, giveResonance } from '../../lib/talentActions';
 import { RESONANCE } from '../../lib/talents';
 import { stopSpeaking } from '../../lib/voice/player';
+import { LearnText } from '../words/LearnText';
+import { WordSwitches } from '../words/WordSwitches';
 import { CharacterSprite } from '../chat/components/CharacterSprite';
 import './story.css';
 
@@ -58,7 +60,7 @@ const TYPE_MS = 22;
  * stops when the line is out. `done` tells the player whether a click
  * finishes the line or goes on. Remount it (key) for each line.
  */
-function TypedLine({ text, whole, done, after }: { text: string; whole: boolean; done: RefObject<boolean>; after?: ReactNode }) {
+function TypedLine({ text, language, whole, done, after, onLook }: { text: string; language: string; whole: boolean; done: RefObject<boolean>; after?: ReactNode; onLook: (looking: boolean) => void }) {
   const [typed, setTyped] = useState(0);
   useEffect(() => {
     if (whole) return;
@@ -78,7 +80,8 @@ function TypedLine({ text, whole, done, after }: { text: string; whole: boolean;
   }, [done, shown, text]);
   return (
     <>
-      <p>{text.slice(0, shown)}</p>
+      {/* Once it is out, its words can be looked at. */}
+      <p>{shown >= text.length ? <LearnText text={text} language={language} onLook={onLook} /> : text.slice(0, shown)}</p>
       {shown >= text.length && after}
     </>
   );
@@ -191,13 +194,21 @@ export function StoryPlayer() {
       ? (setSpeaking({ id: VOICE_ID, state: 'playing' }), invoke<void>('play_voice_file', { path: beat.audio, volume: settings.voice.volume, speed: settings.voice.speed ?? 1 }).catch(() => {}).finally(() => live && setSpeaking(null)))
       : new Promise((resolve) => window.setTimeout(resolve, 1200 + beat.say.length * 45));
     void ends.then(() => {
-      if (live && autoRef.current) window.setTimeout(() => live && autoRef.current && nextRef.current(), 650);
+      // Not while a word is being looked at: when it no longer is.
+      const goOn = () => {
+        if (!live || !autoRef.current) return;
+        if (looking.current) window.setTimeout(goOn, 400);
+        else nextRef.current();
+      };
+      if (live && autoRef.current) window.setTimeout(goOn, 650);
     });
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, ended]);
+  const looking = useRef(false);
+  const look = useCallback((now: boolean) => void (looking.current = now), []);
   const autoRef = useRef(auto);
   autoRef.current = auto;
   const nextRef = useRef(next);
@@ -300,13 +311,13 @@ export function StoryPlayer() {
       {!ended && beat?.kind === 'line' && (
         <div className={`story__box ${speaker === NARRATOR ? 'story__box--narrator' : ''}`}>
           {speakerName && <div className="story__name">{speakerName}</div>}
-          <TypedLine key={`${at.scene}-${at.beat}`} text={beat.say} whole={whole} done={typedOut} after={lineAids} />
+          <TypedLine key={`${at.scene}-${at.beat}`} text={beat.say} language={language} onLook={look} whole={whole} done={typedOut} after={lineAids} />
         </div>
       )}
       {!ended && beat?.kind === 'quiz' && (
         <div className="story__quiz" onClick={(e) => e.stopPropagation()}>
           <p className="story__question" lang={language || undefined}>
-            {beat.question}
+            <LearnText text={beat.question} language={language} />
           </p>
           {aidsFor(beat.questionReading, beat.questionMeaning)}
           <div className="story__choices">
@@ -324,7 +335,7 @@ export function StoryPlayer() {
           {answer !== null && (
             <p className="story__why">
               {answer === beat.answer ? 'Right! ' : 'Not quite. '}
-              <span lang={language || undefined}>{beat.why}</span>
+              <LearnText text={beat.why} language={language} />
               <button className="btn btn--small" onClick={next} style={{ marginLeft: 10 }}>
                 Go on
               </button>
@@ -336,9 +347,17 @@ export function StoryPlayer() {
 
       {ended && !moment && (
         <div className="story__end" onClick={(e) => e.stopPropagation()}>
-          <h2 lang={language || undefined}>{story.title}</h2>
+          <h2>
+            <LearnText text={story.title} language={language} />
+          </h2>
           {aidsFor(story.titleReading, story.titleMeaning)}
-          {story.lesson && <p className="story__lesson">{story.lesson}</p>}
+          {story.lesson && (
+            <p className="story__lesson">
+              {/* Before lessons were in the language too, they were in English. */}
+              <LearnText text={story.lesson} language={inLanguage(story.lesson, language) ? language : undefined} />
+            </p>
+          )}
+          {aidsFor(story.lessonReading, story.lessonMeaning)}
           {story.takeaways.length > 0 && (
             <ul>
               {story.takeaways.map((t) => (
@@ -392,6 +411,7 @@ export function StoryPlayer() {
             />
           </span>
         )}
+        {language && <WordSwitches language={language} className="btn btn--small story__aid" />}
         {language && reads && (
           <button className="btn btn--small story__aid" onClick={() => toggleAid('reading')} aria-pressed={aids.reading} title="How each line is read">
             {READING_LABEL[language] ?? 'Reading'}

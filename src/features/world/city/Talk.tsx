@@ -1,3 +1,4 @@
+import { LearnText } from '../../words/LearnText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BookmarkPlus, Check, Send, Volume2, X } from 'lucide-react';
@@ -487,7 +488,7 @@ export function usePersonTalk({ subject, plan, town, player, sound, onTalked }: 
           {log.map((entry, k) => (
             <div key={k} className={`city-talk__line city-talk__line--${entry.from}`}>
               <p className="city-dialog__say" lang={entry.from === 'them' || speaksLanguage(language) ? language || undefined : undefined}>
-                {entry.phrase.say}
+                <LearnText text={entry.phrase.say} language={entry.from === 'them' || speaksLanguage(language) ? language : undefined} />
               </p>
               {entry.phrase.reading && entry.phrase.reading !== entry.phrase.say && <p className="city-dialog__reading">{entry.phrase.reading}</p>}
               {entry.phrase.meaning && entry.phrase.meaning !== entry.phrase.say && <p className="muted">{entry.phrase.meaning}</p>}

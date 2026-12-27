@@ -69,6 +69,7 @@ function NewAssignment({ onDone }: { onDone: (first: string) => void }) {
 }
 
 function Detail({ a }: { a: Assignment }) {
+  const language = useBoundStore((s) => s.subjects.find((x) => x.id === a.subjectId)?.language);
   const subjects = useBoundStore((s) => s.subjects);
   const lecture = useBoundStore((s) => s.lectures.find((l) => l.id === a.lectureId));
   const proceduralCharacters = useBoundStore((s) => s.proceduralCharacters);
@@ -106,7 +107,7 @@ function Detail({ a }: { a: Assignment }) {
           {lecture && <> · from <button className="lecture__link" onClick={() => { useBoundStore.getState().setOpenLectureId(lecture.id); useBoundStore.getState().setActiveTab('lecture'); }}>{lecture.title}</button></>}
         </small>
       </header>
-      <div className="lecture__instructions"><Said text={a.instructions} /></div>
+      <div className="lecture__instructions"><Said text={a.instructions} language={language} /></div>
 
       <label className="lecture__answer">Your answer
         <textarea rows={9} value={draft} disabled={!editable || busy} placeholder="Write your answer here..." onChange={(e) => setDraft(e.target.value)} />
@@ -116,7 +117,7 @@ function Detail({ a }: { a: Assignment }) {
       {a.status === 'graded' && (
         <section className="lecture__grade" aria-label="Grade">
           <div className={`lecture__score ${(a.score ?? 0) >= 70 ? 'lecture__score--good' : (a.score ?? 0) >= 50 ? 'lecture__score--ok' : 'lecture__score--low'}`}>{a.score}<small>/100</small></div>
-          <div><Said text={a.feedback ?? ''} /></div>
+          <div><Said text={a.feedback ?? ''} language={language} /></div>
         </section>
       )}
 

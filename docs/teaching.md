@@ -11,7 +11,7 @@ prompts and the checks on what comes back are in `src/lib/immersion.ts` (tested)
 
 | Where | How it is shown |
 |---|---|
-| Chat replies | All in the language; the translation button and furigana as before. A reply that slipped into English (for a language with its own script) is asked for again once |
+| Chat replies | All in the language; the translation button and furigana as before. A reply that slipped into English is asked for again once |
 | The headmaster | In the active subject's language, with the English as the message's translation; reminded once if he slips into English |
 | Stories and moments | Every line, the title and the quizzes in the language, the reading and meaning under them ([Stories](stories.md)) |
 | Lectures and homework | In the language, the English after its marker line ([Lectures](lectures.md)) |
@@ -23,7 +23,11 @@ prompts and the checks on what comes back are in `src/lib/immersion.ts` (tested)
 | The city | People, signs, and the companions' quests with their menus, buttons and what to do next, in the language ([World](world.md)) |
 
 Under the lines, the reading and the meaning follow the stories' **かな / EN** buttons
-(`settings.storyText`) everywhere (`src/features/shell/SaidText.tsx`).
+(`settings.storyText`) everywhere (`src/features/shell/SaidText.tsx`). The chat's tools are on all of them, and in the
+stories, lectures, homework and the city's conversations (`src/features/words/LearnText.tsx`):
+**Words** sets the words apart (for Japanese coloured by kind, with the dictionary; in other
+languages the model explains them), **Furigana** shows the readings over kanji, and anything
+selected can be explained.
 
 What was written ahead in English (cheers, bar lines, murmurs, moments, today's diary) records
 the language it is in and is written again in the background when it doesn't match the

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Annotation } from '../../../core/types/chat';
-import { splitWords } from '../../../lib/dictionary';
+import { segmentWords, splitWords } from '../../../lib/dictionary';
 import { furigana } from '../../../lib/text/japanese';
 import type { Word } from '../../../lib/text/japanese';
 
@@ -8,6 +8,8 @@ import type { Word } from '../../../lib/text/japanese';
 export interface ReadingAids {
   words: boolean;
   furigana: boolean;
+  /** Of the words; Japanese unless said otherwise. */
+  language?: string;
 }
 
 /** Something under the pointer. */
@@ -25,19 +27,19 @@ interface Piece {
 }
 
 /** The words of a text, or null while they aren't needed or ready. */
-function useWords(text: string, enabled: boolean): Word[] | null {
+function useWords(text: string, enabled: boolean, language: string): Word[] | null {
   const [result, setResult] = useState<{ text: string; words: Word[] } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    splitWords(text).then(
+    (language === 'ja' ? splitWords(text) : Promise.resolve(segmentWords(text, language))).then(
       (words) => current && setResult({ text, words }),
       () => undefined, // The plain text is still there.
     );
     return () => {
       current = false;
     };
-  }, [text, enabled]);
+  }, [text, enabled, language]);
   return enabled && result?.text === text ? result.words : null;
 }
 
@@ -66,7 +68,7 @@ interface MessageTextProps {
  * to the original, without the furigana.
  */
 export function MessageText({ text, aids, annotations = [], onHover, onLeave, onPick }: MessageTextProps) {
-  const words = useWords(text, aids.words || aids.furigana);
+  const words = useWords(text, aids.words || aids.furigana, aids.language ?? 'ja');
   return (
     <>
       {toPieces(text, words, annotations).map(({ start, text: part, word }) => {
