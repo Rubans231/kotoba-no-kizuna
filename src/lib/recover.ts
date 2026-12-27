@@ -43,13 +43,28 @@ export function fixFor(error: string | null | undefined): Fix | null {
   return null;
 }
 
-const running = new Map<string, Promise<void>>();
+/** Whether what needs ComfyUI (or what this fix brings) would fail the same way again: no use trying the rest. */
+export const failsForAll = (error: string) => /couldn't (reach comfyui|start)|comfyui isn't/i.test(error) || fixFor(error) !== null;
 
-/** Runs a fix once at a time, however many places ask for it. */
+const running = new Map<string, Promise<void>>();
+/** What failed for want of each fix, by its id: tried again once it has run, whoever ran it. */
+const waiting = new Map<string, Set<() => void>>();
+/** Run by themselves already, this session: if the problem comes back, the player is asked. */
+const ranAlone = new Set<string>();
+
+/** Runs a fix once at a time, however many places ask for it; then whatever waited for it. */
 export function runFix(fix: Fix): Promise<void> {
   let run = running.get(fix.id);
   if (!run) {
-    run = fix.run().finally(() => running.delete(fix.id));
+    run = fix
+      .run()
+      .then(() => {
+        const retries = waiting.get(fix.id);
+        waiting.delete(fix.id);
+        useBoundStore.getState().dismissNotification(`fix:${fix.id}`);
+        retries?.forEach((retry) => retry());
+      })
+      .finally(() => running.delete(fix.id));
     running.set(fix.id, run);
   }
   return run;
@@ -63,17 +78,22 @@ export const setAutoFix = (autoFix: boolean) => {
 };
 
 /**
- * For an error shown only in the log (background work): a notification with
- * the fix's button, which then calls `retry`; with autoFix on, the fix runs
- * at once. Returns whether there was a fix.
+ * For an error of background work: a notification with the fix's button. Once
+ * the fix has run, there or anywhere else (the Studio's button), `retry` is
+ * called. With autoFix on it runs at once, but only once a session. Returns
+ * whether there was a fix.
  */
 export function offerFix(error: string, title: string, retry: () => void): boolean {
   const fix = fixFor(error);
   if (!fix) return false;
+  waiting.set(fix.id, (waiting.get(fix.id) ?? new Set()).add(retry));
   const id = `fix:${fix.id}`;
+  const action = { label: fix.action, run: () => go() };
   const go = () =>
-    runFix(fix).then(retry, (err: unknown) => notify({ id, kind: 'error', title: `${fix.action} failed`, text: err instanceof Error ? err.message : String(err) }));
-  if (autoFixOn()) void go();
-  else notify({ id, kind: 'error', title, text: error,action: { label: fix.action, run: () => void go() }, lasting: true });
+    void runFix(fix).catch((err: unknown) => notify({ id, kind: 'error', title: `${fix.action} failed`, text: err instanceof Error ? err.message : String(err), action, lasting: true }));
+  if (autoFixOn() && !ranAlone.has(fix.id)) {
+    ranAlone.add(fix.id);
+    go();
+  } else if (!running.has(fix.id)) notify({ id, kind: 'error', title, text: error, action, lasting: true });
   return true;
 }

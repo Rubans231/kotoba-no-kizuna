@@ -1,9 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = { settings: { generationPaused: false }, generation: {} as Record<string, unknown> };
+type Notified = { id: string; title: string; action?: { label: string; run: () => void } };
+const notified = new Map<string, Notified>();
+const log: string[] = [];
+const repaired = vi.fn(async (_command: string) => {});
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (command: string) => repaired(command) }));
+vi.mock('../engines', () => ({ reconfigureEngines: async () => {} }));
+const state = { settings: { generationPaused: false, autoFix: false, notifications: true }, generation: {} as Record<string, unknown> };
 vi.mock('../../store/useBoundStore', () => ({
   useBoundStore: {
-    getState: () => ({ ...state, patchGeneration: (p: object) => Object.assign(state.generation, p) }),
+    getState: () => ({
+      ...state,
+      patchGeneration: (p: object) => Object.assign(state.generation, p),
+      addLog: (_: string, message: string) => log.push(message),
+      addNotification: (n: Notified) => notified.set(n.id, n),
+      dismissNotification: (id: string) => notified.delete(id),
+    }),
   },
 }));
 vi.mock('../settings', () => ({
@@ -129,5 +141,66 @@ describe('generation queue', () => {
     await settle();
     await settle();
     expect(order).toEqual(['s1', 'w1', 's2', 's3']);
+  });
+
+  describe("when ComfyUI can't start for want of its packages", () => {
+    const BROKEN = "Couldn't start /home/me/comfy/.venv/bin/python: it stopped while starting. ComfyUI was updated but its Python packages weren't: comfy_aimdo is missing.";
+    let broken = true;
+    let tries = 0;
+    /** Three pictures that need ComfyUI, and after them something that doesn't. */
+    const pictures = (prefix: string) => producer([`${prefix}1`, `${prefix}2`, `${prefix}3`], () => {
+      tries++;
+      if (broken) throw new Error(BROKEN);
+    });
+
+    beforeEach(() => {
+      broken = true;
+      tries = 0;
+      notified.clear();
+      log.length = 0;
+      state.settings.autoFix = false;
+      repaired.mockReset().mockImplementation(async () => void (broken = false));
+    });
+
+    it('says so, with the repair, and does it all once repaired', async () => {
+      const drawn = pictures('p');
+      const written = producer(['diary']);
+      addProducer(drawn);
+      addProducer(written);
+      requestGeneration();
+      await settle();
+      // Not tried three times, and not forgotten because the diary went well.
+      expect(tries).toBe(1);
+      expect([...written.made]).toEqual(['diary']);
+      expect(state.generation.error).toContain('p1: ');
+      expect(log.some((line) => line.includes('p1 failed'))).toBe(true);
+      const offer = notified.get('fix:comfyui-packages');
+      expect(offer?.action?.label).toBe('Repair ComfyUI');
+      offer?.action?.run();
+      await settle();
+      await settle();
+      expect(repaired).toHaveBeenCalledWith('repair_comfyui');
+      expect([...drawn.made]).toEqual(['p1', 'p2', 'p3']);
+      expect(String(state.generation.error)).not.toContain('ComfyUI');
+      expect(notified.size).toBe(0);
+    });
+
+    it('repairs it by itself when that is allowed, once', async () => {
+      state.settings.autoFix = true;
+      repaired.mockImplementation(async () => {});
+      addProducer(pictures('q'));
+      requestGeneration();
+      for (let i = 0; i < 6; i++) await settle();
+      // It didn't help: the player is asked, instead of trying for ever.
+      expect(repaired).toHaveBeenCalledTimes(1);
+      expect(notified.get('fix:comfyui-packages')?.action?.label).toBe('Repair ComfyUI');
+      // Repaired from elsewhere (the Studio): this goes on too.
+      const { fixFor, runFix } = await import('../recover');
+      broken = false;
+      await runFix(fixFor(BROKEN)!);
+      await settle();
+      await settle();
+      expect(tries).toBe(5);
+    });
   });
 });

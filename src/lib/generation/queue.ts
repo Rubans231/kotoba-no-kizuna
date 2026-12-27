@@ -1,5 +1,6 @@
 import { useBoundStore } from '../../store/useBoundStore';
 import { changeSettings } from '../settings';
+import { failsForAll, offerFix } from '../recover';
 
 /**
  * Makes what the app is missing, one thing at a time, in the background: shop
@@ -75,6 +76,7 @@ export function requestGeneration(): void {
 
 async function run(): Promise<void> {
   running = true;
+  if (failed.size === 0) patch({ error: null });
   try {
     do {
       askedAgain = false;
@@ -85,7 +87,8 @@ async function run(): Promise<void> {
           if (producer.group === urgent) urgent = null;
           continue;
         }
-        patch({ running: true, group: producer.group, done: 0, total: tasks.length, error: null });
+        // An error stays until it is tried again: the next group doing well doesn't make it good.
+        patch({ running: true, group: producer.group, done: 0, total: tasks.length });
         for (const [done, task] of tasks.entries()) {
           if (paused()) return;
           // The player asked for something else: it goes next, and this group after it.
@@ -97,10 +100,14 @@ async function run(): Promise<void> {
           try {
             await task.run();
           } catch (err) {
+            const message = errorText(err);
             failed.add(task.key);
-            patch({ error: `${task.label}: ${errorText(err)}` });
+            patch({ error: `${task.label}: ${message}` });
+            useBoundStore.getState().addLog('error', `${producer.group}: ${task.label} failed: ${message}`);
+            // A problem the app can fix (ComfyUI's missing packages): its button, then all of it again.
+            offerFix(message, 'Background generation stopped', retryFailed);
             // The rest of this group would fail the same way.
-            if (/couldn't (reach|start) comfyui|comfyui isn't/i.test(errorText(err))) {
+            if (failsForAll(message)) {
               for (const rest of tasks.slice(done + 1)) failed.add(rest.key);
               break;
             }
@@ -122,7 +129,10 @@ async function run(): Promise<void> {
  */
 export function hurry(group: string, retryPrefix?: string): void {
   urgent = group;
-  if (retryPrefix) for (const key of [...failed]) if (key.startsWith(retryPrefix)) failed.delete(key);
+  if (retryPrefix) {
+    for (const key of [...failed]) if (key.startsWith(retryPrefix)) failed.delete(key);
+    patch({ error: null });
+  }
   requestGeneration();
 }
 
@@ -134,9 +144,14 @@ export function pauseGeneration(): void {
   changeSettings({ generationPaused: true });
 }
 
-export function resumeGeneration(): void {
+/** Everything that failed, once more (unless the player paused it: then when they go on). */
+function retryFailed(): void {
   failed.clear();
-  changeSettings({ generationPaused: false });
   patch({ error: null });
   requestGeneration();
+}
+
+export function resumeGeneration(): void {
+  changeSettings({ generationPaused: false });
+  retryFailed();
 }

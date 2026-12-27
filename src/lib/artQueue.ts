@@ -6,7 +6,7 @@ import { designApproved } from '../core/types/studio';
 import { resolvePersona } from './personaResolver';
 import { generateChatScene, generateSplash, generateSprite } from './characterArt';
 import { isTrainingActive, waitForTrainingIdle } from './gpuGate';
-import { offerFix } from './recover';
+import { failsForAll, offerFix } from './recover';
 
 /**
  * Background queue for character art: the chat scene, the layered sprite and
@@ -122,7 +122,7 @@ async function runArtQueue(): Promise<void> {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log('error', `Art (${job.kind}) for ${job.characterId} failed: ${message}`);
-        if (/couldn't (reach comfyui|start)/i.test(message)) {
+        if (failsForAll(message)) {
           log('info', "Art: ComfyUI isn't available - skipping the remaining art jobs this session");
           const dropped = [job.characterId, ...dropPending()];
           // A problem the app can fix (ComfyUI's missing packages): its button, then all of it again.

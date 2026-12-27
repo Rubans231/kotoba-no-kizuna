@@ -6,7 +6,7 @@ import type { Notification } from '../../store/slices/createNotificationSlice';
 import { countMissing, pauseGeneration, resumeGeneration } from '../../lib/generation/queue';
 import { EMOTIONS } from '../../lib/emotionSet';
 import { TRAINING_SET_SIZE } from '../../lib/trainingSet';
-import { fixFor, runFix } from '../../lib/recover';
+import { fixFor } from '../../lib/recover';
 
 /** While something is made in the background or waits to be: how far it is, with its pause button. */
 function useGeneration(): Notification | null {
@@ -39,16 +39,9 @@ function useGeneration(): Notification | null {
     };
   }
   if (waiting) return { id: 'generation:paused', kind: 'work', title: `Paused: ${left} left to make`, text: error ? `Last try failed: ${error}` : undefined, action: toggle, lasting: true };
-  // A problem the app can fix (ComfyUI's missing packages): its button, then everything that failed again.
-  const fix = fixFor(error);
-  const repair = fix && {
-    label: fix.action,
-    run: () =>
-      void runFix(fix).then(resumeGeneration, (err: unknown) =>
-        useBoundStore.getState().patchGeneration({ error: `${fix.action} failed: ${err instanceof Error ? err.message : String(err)}` }),
-      ),
-  };
-  return { id: `generation:error:${error}`, kind: 'error', title: 'Background generation stopped', text: `Last try failed: ${error}`, lasting: true, ...(repair && { action: repair }) };
+  // A problem the app can fix has its own notification, with the button (lib/recover.ts).
+  if (fixFor(error)) return null;
+  return { id: `generation:error:${error}`, kind: 'error', title: 'Background generation stopped', text: `Last try failed: ${error}`, lasting: true };
 }
 
 /** What the Studio is drawing, while the player is elsewhere; its button goes to the Studio. */
@@ -88,11 +81,11 @@ function useStudio(): Notification | null {
 /**
  * The work going on in the background, as cards for the notifications:
  * background generation and what the Studio draws. None when Settings >
- * Appearance has them hidden.
+ * Appearance has them hidden, but for what went wrong.
  */
 export function useWork(): Notification[] {
   const generation = useGeneration();
   const studio = useStudio();
   const shown = useBoundStore((s) => s.settings.ui.floatingCards) !== 'hidden';
-  return shown ? [generation, studio].filter((n): n is Notification => n !== null) : [];
+  return [generation, studio].filter((n): n is Notification => n !== null && (shown || n.kind === 'error'));
 }

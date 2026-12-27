@@ -70,13 +70,14 @@ the venv again.
 venv. The app never updates a ComfyUI it finds (`~/comfy/ComfyUI`, `COMFYUI_ROOT`), nor does
 `setup_comfyui.py` on an existing one; a `git pull`, ComfyUI-Manager's update or `comfy update`
 brings new code, and newer ComfyUI needs new packages (`comfy-aimdo` for one). The message lists
-what is missing. **Repair ComfyUI** (on the message, the Studio's error or the background
-generation's card) installs what ComfyUI's `requirements.txt` and its custom nodes' list that the
+what is missing. **Repair ComfyUI** (on the notification, which comes as soon as background
+generation or a character's art fails for it, or on the Studio's error) installs what ComfyUI's `requirements.txt` and its custom nodes' list that the
 venv doesn't have, into that venv only (the one ComfyUI is started with, `COMFYUI_PYTHON`), with
 uv (the app's or yours) or else the venv's pip. Packages that are there are kept; new ones get the
 tested version from `tested-versions.json` when it fits, else what ComfyUI asks for; PyTorch and
 the graphics card's packages are never changed. With **Fix problems like this by itself** ticked
-(setting `autoFix`), the app does this on its own and starts ComfyUI again, once. What it ran and
+(setting `autoFix`), the app does this on its own and starts ComfyUI again, once. Whatever had failed for want of it is
+made then, wherever the repair was started. What it ran and
 printed is in `logs/comfyui-repair.log` next to `comfyui.log`. By hand:
 
 ```bash
