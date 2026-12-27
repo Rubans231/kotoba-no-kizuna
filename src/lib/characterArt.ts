@@ -146,6 +146,14 @@ function identityOf(persona: CompanionPersona): ArtIdentity {
   return resolveArtIdentity(persona, studioStates[persona.characterId], settings.loraEnabled);
 }
 
+/** What a picture of her is drawn after: her approved images, else the sprite she already has, so that it is the same person. */
+function likeness(persona: CompanionPersona, identity: ArtIdentity) {
+  const sprite = useBoundStore.getState().characterArt[persona.characterId]?.spriteImagePath;
+  const references = identity.referenceImagePaths.length ? identity.referenceImagePaths : sprite ? [sprite] : [];
+  const kind = identity.lora || references.length === 0 ? ('t2i_base' as const) : referenceWorkflow(references);
+  return { references, kind };
+}
+
 /** The scene behind her in chat. No character, so no identity source - generated once. */
 export async function generateChatScene(persona: CompanionPersona): Promise<void> {
   log('info', `${persona.displayName}: painting chat scene...`);
@@ -200,9 +208,7 @@ export async function generateSprite(persona: CompanionPersona): Promise<void> {
  */
 export async function generateBarPose(persona: CompanionPersona, pose: string): Promise<string> {
   const identity = identityOf(persona);
-  const sprite = useBoundStore.getState().characterArt[persona.characterId]?.spriteImagePath;
-  const references = identity.referenceImagePaths.length ? identity.referenceImagePaths : sprite ? [sprite] : [];
-  const kind = identity.lora || references.length === 0 ? 't2i_base' : referenceWorkflow(references);
+  const { references, kind } = likeness(persona, identity);
   const MAX_ATTEMPTS = 3;
   for (let attempt = 1; ; attempt++) {
     try {
@@ -230,15 +236,16 @@ export async function generateBarPose(persona: CompanionPersona, pose: string): 
 /** The gacha reveal art. */
 export async function generateSplash(persona: CompanionPersona): Promise<void> {
   const identity = identityOf(persona);
+  const { references, kind } = likeness(persona, identity);
   log('info', `${persona.displayName}: painting splash art (${identity.source})...`);
   const path = await renderImage({
     characterId: persona.characterId,
     purpose: 'splash',
     background: true,
-    kind: identity.kind,
+    kind,
     prompt: buildSplashPrompt(persona, identity),
     negative: SPLASH_NEGATIVE,
-    references: identity.referenceImagePaths,
+    references,
     lora: identity.lora,
     size: SPLASH_SIZE,
   });

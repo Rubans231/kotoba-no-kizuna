@@ -5,6 +5,7 @@ import { COMPANIONS } from '../../data/companions';
 import { resolvePersona } from '../personaResolver';
 import { fileName } from '../storage';
 import { asset, recordAsset } from './assets';
+import { pooledPersonas } from './companionPool';
 import type { Producer } from './queue';
 
 /**
@@ -33,6 +34,9 @@ export function reelCharacters(): string[] {
   return [...new Set([...Object.keys(COMPANIONS).filter(hasBuiltInArt), ...owned])];
 }
 
+/** And those who may be won next: the reel stops on them the moment they are. */
+const cutCharacters = () => [...new Set([...reelCharacters(), ...pooledPersonas().map((p) => p.characterId)])];
+
 async function cut(characterId: string, splash: string): Promise<void> {
   // Shipped art is a WebP in the app; it is stored as a file first.
   const path = splash.startsWith('/characters/')
@@ -45,10 +49,10 @@ export const splashCutouts: Producer = {
   group: SPLASH_CUTOUTS,
   available: () => true,
   missing: () =>
-    reelCharacters().flatMap((characterId) => {
+    cutCharacters().flatMap((characterId) => {
       const splash = splashOf(characterId);
       if (!splash || asset(splashCutKey(characterId, splash))) return [];
-      const name = resolvePersona(characterId, useBoundStore.getState().proceduralCharacters)?.displayName ?? characterId;
+      const name = (resolvePersona(characterId, useBoundStore.getState().proceduralCharacters) ?? pooledPersonas().find((p) => p.characterId === characterId))?.displayName ?? characterId;
       return [{ key: splashCutKey(characterId, splash), label: `${name}'s silhouette`, run: () => cut(characterId, splash) }];
     }),
 };

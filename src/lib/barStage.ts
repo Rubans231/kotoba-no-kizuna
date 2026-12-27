@@ -4,7 +4,8 @@ import { notify } from './notify';
 import type { CompanionPersona } from '../core/types/companion';
 import { artSrc } from './artUrl';
 import { builtInArt } from '../data/companionArt';
-import { generateSprite } from './characterArt';
+import { generateSplash, generateSprite } from './characterArt';
+import { splashCutout } from './generation/splashCutouts';
 import { canDraw } from './generation/assets';
 import type { GenerationTask, Producer } from './generation/queue';
 import { hurry, requestGeneration } from './generation/queue';
@@ -13,7 +14,7 @@ import { POSE_LEVELS, allSlots, barLine, barPose, canVoice, canWrite, poseTasks,
 /**
  * Getting the bar ready for a pull: who sits across it is known the moment
  * the player sits down, and the duel only starts once everything of hers
- * is made (her picture, her drinking poses, her lines, every line voiced)
+ * is made (her picture, her splash art for if she is won, her drinking poses, her lines, every line voiced)
  * and loaded, so that it plays without a gap. Her things go before all
  * other background work; the staging screen shows what is left and about
  * how long it takes. What can't be made at all (no ComfyUI, no voice) is
@@ -27,8 +28,8 @@ let seat: CompanionPersona | null = null;
 let preparing = false;
 
 /** Seconds each kind of thing takes here, learned as they are made; first guesses until then. */
-const took: Record<Part, number> = { picture: 45, poses: 45, lines: 60, voice: 4 };
-type Part = 'picture' | 'poses' | 'lines' | 'voice';
+const took: Record<Part, number> = { picture: 45, splash: 60, poses: 45, lines: 60, voice: 4 };
+type Part = 'picture' | 'splash' | 'poses' | 'lines' | 'voice';
 
 function timed(part: Part, run: () => Promise<void>): () => Promise<void> {
   return async () => {
@@ -55,6 +56,8 @@ export interface StageStep {
   total: number;
 }
 
+const hasSplash = (id: string) => Boolean(builtInArt(id)?.splash || useBoundStore.getState().characterArt[id]?.splashImagePath);
+
 /** What is ready of hers and what isn't, and about how many seconds are left. Pure, given the store. */
 export function stageOf(persona: CompanionPersona | null): { steps: StageStep[]; ready: boolean; secondsLeft: number } {
   if (!persona) return { steps: [], ready: true, secondsLeft: 0 };
@@ -64,6 +67,8 @@ export function stageOf(persona: CompanionPersona | null): { steps: StageStep[];
   const hasSprite = shipped || Boolean(useBoundStore.getState().characterArt[id]?.spriteImagePath);
   const steps: StageStep[] = [];
   if (canDraw() || hasSprite) steps.push({ part: 'picture', label: 'Her picture', done: hasSprite ? 1 : 0, total: 1 });
+  // Won, she takes the screen with it: it can't be drawn then.
+  if (canDraw() && !shipped) steps.push({ part: 'splash', label: 'Splash art, for when you win', done: hasSplash(id) ? 1 : 0, total: 1 });
   if (canDraw() && !shipped) steps.push({ part: 'poses', label: 'Her poses as she drinks', done: POSE_LEVELS.filter((level) => barPose(id, level)).length, total: POSE_LEVELS.length });
   if (canWrite()) steps.push({ part: 'lines', label: 'What she says, in her own words', done: scriptOf(id) ? 1 : 0, total: 1 });
   if (canVoice()) {
@@ -86,7 +91,8 @@ export function aboutHowLong(seconds: number): string {
 export async function preloadSeat(persona: CompanionPersona | null): Promise<void> {
   if (!persona) return;
   const id = persona.characterId;
-  const paths = [useBoundStore.getState().characterArt[id]?.spriteImagePath, ...POSE_LEVELS.map((level) => barPose(id, level))].filter((p): p is string => Boolean(p));
+  const art = useBoundStore.getState().characterArt[id];
+  const paths = [art?.spriteImagePath, art?.splashImagePath, splashCutout(id), ...POSE_LEVELS.map((level) => barPose(id, level))].filter((p): p is string => Boolean(p));
   await Promise.all(
     paths.map(async (path) => {
       const image = new Image();
@@ -116,9 +122,10 @@ function stepsFor(persona: CompanionPersona): GenerationTask[] {
     const tasks: GenerationTask[] = [];
     if (canDraw() && !builtInArt(id)?.sprite && !useBoundStore.getState().characterArt[id]?.spriteImagePath) {
       tasks.push({ key: `barseat:${id}:sprite`, label: 'The bar: her picture', run: timed('picture', () => generateSprite(persona)) });
-      // Her poses are drawn from it: next round.
+      // Her splash art and poses are drawn from it: next round.
       return tasks;
     }
+    if (canDraw() && !hasSplash(id)) tasks.push({ key: `barseat:${id}:splash`, label: 'The bar: splash art', run: timed('splash', () => generateSplash(persona)) });
     tasks.push(...poseTasks(persona, false).map((task) => ({ ...task, key: `barseat:${task.key}`, label: 'The bar: her poses', run: timed('poses', task.run) })));
     if (canWrite() && !scriptOf(id)) tasks.push({ key: `barseat:${id}:script`, label: 'The bar: what she says', run: timed('lines', () => writeScript(persona)) });
     else if (canVoice()) {
@@ -136,7 +143,7 @@ function stepsFor(persona: CompanionPersona): GenerationTask[] {
 // ---------------------------------------------------------------------------
 
 /** The steps, for everyone who may sit there. */
-const EVERYONE: Record<Part, string> = { picture: 'Pictures', poses: 'Drinking poses', lines: 'What they say', voice: 'Voices' };
+const EVERYONE: Record<Part, string> = { picture: 'Pictures', splash: 'Splash art', poses: 'Drinking poses', lines: 'What they say', voice: 'Voices' };
 
 /** Whether someone of each rarity waits in the pool (only if one can be written). */
 function poolFull(): boolean {

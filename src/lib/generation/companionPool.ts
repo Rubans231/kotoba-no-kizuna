@@ -6,7 +6,7 @@ import { generateProceduralCharacter } from '../characterGenerator';
 import { deleteGeneratedAssets } from '../db';
 import type { RandomBannerRarity } from '../randomBanner';
 import { canDraw, recordAsset, waitToDraw } from './assets';
-import { generateSprite } from '../characterArt';
+import { generateSplash, generateSprite } from '../characterArt';
 import type { Producer } from './queue';
 import { waitForQuiet } from './quiet';
 
@@ -44,23 +44,28 @@ export function pooledPersonas(): ProceduralCharacterPersona[] {
 /**
  * Whoever waits in the pool is the one across the bar in the Random banner's
  * duel, whether she is won or not: she is drawn ahead (her sprite, kept under
- * her ID, so it carries over if she joins), and gets her faces and lip-sync
- * like everyone else (expressionFrames).
+ * her ID, so it carries over if she joins), then her splash art, which is there
+ * the moment she is won; and gets her faces and lip-sync like everyone else
+ * (expressionFrames).
  */
 export const poolArt: Producer = {
   group: 'Someone at the bar',
   available: canDraw,
   missing: () =>
-    pooledPersonas()
-      .filter((persona) => !useBoundStore.getState().characterArt[persona.characterId]?.spriteImagePath)
-      .map((persona) => ({
-        key: `poolsprite:${persona.characterId}`,
-        label: `${persona.displayName}, waiting at the bar`,
+    pooledPersonas().flatMap((persona) => {
+      const art = useBoundStore.getState().characterArt[persona.characterId];
+      const draw = (what: string, make: (persona: ProceduralCharacterPersona) => Promise<void>) => ({
+        key: `pool${what}:${persona.characterId}`,
+        label: `${persona.displayName}, waiting at the bar${what === 'splash' ? ': splash art' : ''}`,
         run: async () => {
           await waitToDraw();
-          await generateSprite(persona);
+          await make(persona);
         },
-      })),
+      });
+      // The splash art is drawn after the sprite: it shows the same person.
+      if (!art?.spriteImagePath) return [draw('sprite', generateSprite)];
+      return art.splashImagePath ? [] : [draw('splash', generateSplash)];
+    }),
 };
 
 /** Someone waiting in the pool, left there: for the one across the bar who may or may not be the prize. */

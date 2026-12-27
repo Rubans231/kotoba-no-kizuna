@@ -120,8 +120,9 @@ check it.
 
 The one across the bar looks the same whether you win or not: she is someone waiting in the
 companion pool (or, if nobody is, a bartender), and when you lose she doesn't join. The pool's
-companions are drawn ahead in the background (group "Someone at the bar", then their faces and
-lip-sync), so she is there in person: she lifts her glass and drinks each round, flinches and
+companions are drawn ahead in the background (group "Someone at the bar": the sprite, then the
+splash art after it, and its silhouette; then their faces and lip-sync), so if you win, the splash
+art is there at once, and meanwhile she is there in person: she lifts her glass and drinks each round, flinches and
 blushes when the strong one gets her, sways and hiccups more the drunker she is, cheers when she
 wins and slumps over when she passes out. Every line she says is spoken in her voice, with her
 lips moving, when a voice is set up; until her pictures are drawn she is a name at the bar.
