@@ -10,7 +10,7 @@ from ..head import Face
 from ..shapes import around, curve, rings, smoothstep, tube
 
 NAME = "hero"
-FACE = Face(iris=("#262a70", "#3f6fd0", "#86e4f0"), brow="#3a4378", tilt=0.045, open=0.93)
+FACE = Face(iris=("#262a70", "#3f6fd0", "#86e4f0"), brow="#3a4378", tilt=0.040, open=0.92)
 #: What the game's shader needs of her (cast.json).
 LOOK = {"hair": "#3a4780", "ends": "#5c9fdd", "skin": "#ffe6da"}
 
@@ -35,7 +35,7 @@ def _back(m):
     crown = lambda turn: on_head(PART + (turn - PART) * 0.25, 7, 0.004)  # noqa: E731
     #: Down the back of the head, and hanging from there: how far out, how low, the ends turned out.
     def fall(turn, lift, low, flick, out=0.0):
-        return [crown(turn), on_head(turn, 30, lift), on_head(turn, 62, lift * 1.25), on_head(turn, 90, lift * 1.15), beside(turn, 0.0985 + out, 0.112 + out, low + (1.552 - low) * 0.45), beside(turn, 0.0985 + out + flick, 0.108 + out + flick, low)]
+        return [crown(turn), on_head(turn, 30, lift), on_head(turn, 62, lift * 1.2), on_head(turn, 90, lift), beside(turn, 0.0915 + out, 0.108 + out, low + (1.552 - low) * 0.45), beside(turn, 0.0900 + out + flick, 0.102 + out + flick, low)]
 
     turns = (74, 100, 132, 164, 196, 228, 260, 286)
     u = np.linspace(0, 1, len(turns))
@@ -46,18 +46,18 @@ def _back(m):
     chains = [(x, names[n]) for x, n in ((0.05, "backA"), (0.27, "backB"), (0.5, "backC"), (0.73, "backD"), (0.95, "backE"))]
     # The under layer, longest, in the second colour; then two over it, each shorter.
     comb(m, [(x, fall(t, 0.009, 1.436, 0.008)) for x, t in zip(u, turns)], 8, split=0.70, points=2, bulge=0.008, tip=0.85, shade=0.42, chains=chains, start=0.60, seed=3, uneven=0.10)
-    comb(m, [(x, fall(t, 0.018, 1.478, 0.018, 0.010)) for x, t in zip(u, turns)], 8, split=0.68, points=2, bulge=0.010, tip=0.45, shade=0.47, chains=chains, start=0.62, seed=5, uneven=0.14, sway=0.8)
-    comb(m, [(x, fall(t, 0.027, 1.530, 0.024, 0.016)) for x, t in zip(u, turns)], 7, split=0.66, points=3, bulge=0.012, tip=0.12, chains=chains, start=0.72, seed=8, uneven=0.20, sway=0.9)
+    comb(m, [(x, fall(t, 0.014, 1.478, 0.014, 0.006)) for x, t in zip(u, turns)], 8, split=0.68, points=2, bulge=0.010, tip=0.45, shade=0.47, chains=chains, start=0.62, seed=5, uneven=0.14, sway=0.8)
+    comb(m, [(x, fall(t, 0.019, 1.530, 0.018, 0.010)) for x, t in zip(u, turns)], 7, split=0.66, points=3, bulge=0.012, tip=0.12, chains=chains, start=0.72, seed=8, uneven=0.20, sway=0.9)
     # A few that stand off.
     for turn, d, swerve in ((70, 46, 8), (118, 34, -10), (158, 52, 10), (205, 36, -8), (246, 50, 10), (292, 44, -8)):
-        wisp(m, [on_head(turn, d, 0.022), on_head(turn + swerve * 0.5, d + 22, 0.036), on_head(turn + swerve, d + 40, 0.052), on_head(turn + swerve * 1.8, d + 52, 0.060)], 0.0030)
+        wisp(m, [on_head(turn, d, 0.022), on_head(turn + swerve * 0.5, d + 22, 0.030), on_head(turn + swerve, d + 40, 0.034), on_head(turn + swerve * 1.8, d + 54, 0.036)], 0.0030)
 
 
 def _sides(m):
     for s, name in ((1, "L"), (-1, "R")):
         # A long lock before each ear: out over the cheek, in at the jaw, and away to the front.
-        inner = [on_head(PART + 10 * s, 12, 0.006), on_head(44 * s, 48, 0.014), (0.0865 * s, -0.066, 1.606), (0.0915 * s, -0.072, 1.548), (0.0790 * s, -0.082, 1.484), (0.0760 * s, -0.092, 1.430), (0.0900 * s, -0.096, 1.392)]
-        outer = [on_head(PART + 20 * s, 12, 0.006), on_head(72 * s, 56, 0.016), (0.1010 * s, -0.024, 1.600), (0.1050 * s, -0.030, 1.540), (0.0960 * s, -0.048, 1.476), (0.0880 * s, -0.066, 1.422), (0.0960 * s, -0.078, 1.380)]
+        inner = [on_head(PART + 10 * s, 12, 0.006), on_head(44 * s, 48, 0.014), (0.0810 * s, -0.068, 1.604), (0.0795 * s, -0.074, 1.548), (0.0700 * s, -0.080, 1.490), (0.0660 * s, -0.090, 1.436), (0.0790 * s, -0.098, 1.396)]
+        outer = [on_head(PART + 20 * s, 12, 0.006), on_head(72 * s, 56, 0.016), (0.0950 * s, -0.020, 1.600), (0.0965 * s, -0.026, 1.540), (0.0880 * s, -0.044, 1.478), (0.0810 * s, -0.064, 1.424), (0.0890 * s, -0.080, 1.384)]
         guides = [(0, inner), (0.5, [(np.array(a) + b) / 2 + (0.003 * s, -0.002, 0) for a, b in zip(inner, outer)]), (1, outer)]
         hang(m, f"side{name}", guides[1][1], 4, 0.38)
         chains = [(0.0, [f"side{name}{k}" for k in range(4)]), (1.0, [f"side{name}{k}" for k in range(4)])]
@@ -65,26 +65,27 @@ def _sides(m):
             # Across from its left to its right, as every comb: the outside is out.
             guides = [(1 - u, g) for u, g in reversed(guides)]
         comb(m, guides, 2, split=0.62, points=2, bulge=0.010, tip=0.75, chains=chains, start=0.38, seed=11 + s, uneven=0.22, sway=0.7, rows=30)
-        back = [on_head(100 * s, 40, 0.016), (0.1060 * s, 0.020, 1.596), (0.1100 * s, 0.014, 1.540), (0.1050 * s, -0.004, 1.480), (0.1090 * s, -0.016, 1.446)]
+        back = [on_head(100 * s, 40, 0.016), (0.0990 * s, 0.020, 1.596), (0.1010 * s, 0.014, 1.540), (0.0960 * s, -0.004, 1.480), (0.1000 * s, -0.016, 1.446)]
         lock(m, back, 0.0190, 0.0070, bones=lambda t, n=name: chain_weights(t, [f"side{n}{k}" for k in range(4)], 0.5), tip=0.5, sharp=2.2)
-        wisp(m, [on_head(52 * s, 52, 0.018), (0.0900 * s, -0.078, 1.590), (0.0930 * s, -0.084, 1.530), (0.0840 * s, -0.096, 1.478), (0.0930 * s, -0.106, 1.452)], 0.0028, bones=lambda t, n=name: chain_weights(t, [f"side{n}{k}" for k in range(4)], 0.4), tip=0.4)
+        wisp(m, [on_head(52 * s, 52, 0.018), (0.0840 * s, -0.078, 1.590), (0.0830 * s, -0.084, 1.530), (0.0740 * s, -0.094, 1.480), (0.0820 * s, -0.104, 1.452)], 0.0028, bones=lambda t, n=name: chain_weights(t, [f"side{n}{k}" for k in range(4)], 0.4), tip=0.4)
 
 
 def _fringe(m):
     root = lambda turn: on_head(PART + (turn - PART) * 0.18, 10, 0.006)  # noqa: E731
     fall = lambda turn, down, lift, p, tip: [root(turn), on_head(turn, 34, lift), on_head(turn, down, lift), p, tip]  # noqa: E731
+    # Swept from the parting to her left, over that eye and past it; on the right shorter, its inner end over the other.
     left = [
-        (0.00, fall(-14, 60, 0.016, (-0.010, -0.1260, 1.618), (-0.0080, -0.1210, 1.5420))),
-        (0.22, fall(6, 60, 0.016, (0.0140, -0.1265, 1.616), (0.0150, -0.1210, 1.5500))),
-        (0.50, fall(28, 60, 0.017, (0.0430, -0.1195, 1.612), (0.0500, -0.1150, 1.5460))),
-        (0.76, fall(50, 60, 0.018, (0.0730, -0.1000, 1.608), (0.0810, -0.1010, 1.5260))),
-        (1.00, fall(70, 60, 0.018, (0.0930, -0.0730, 1.600), (0.0955, -0.0820, 1.4980))),
+        (0.00, fall(-16, 58, 0.012, (-0.0120, -0.1235, 1.616), (0.0080, -0.1170, 1.5270))),
+        (0.25, fall(4, 58, 0.013, (0.0120, -0.1240, 1.613), (0.0360, -0.1130, 1.5180))),
+        (0.50, fall(26, 58, 0.014, (0.0410, -0.1160, 1.608), (0.0640, -0.1010, 1.5090))),
+        (0.76, fall(48, 58, 0.014, (0.0690, -0.0970, 1.603), (0.0820, -0.0860, 1.5020))),
+        (1.00, fall(70, 58, 0.014, (0.0885, -0.0700, 1.596), (0.0870, -0.0740, 1.4980))),
     ]
     right = [
-        (0.00, fall(-72, 60, 0.018, (-0.0935, -0.0720, 1.600), (-0.0960, -0.0810, 1.5000))),
-        (0.30, fall(-54, 60, 0.018, (-0.0770, -0.0965, 1.608), (-0.0840, -0.0990, 1.5280))),
-        (0.66, fall(-36, 60, 0.017, (-0.0520, -0.1150, 1.613), (-0.0590, -0.1120, 1.5470))),
-        (1.00, fall(-6, 60, 0.0145, (-0.0190, -0.1245, 1.618), (-0.0270, -0.1190, 1.5580))),
+        (0.00, fall(-72, 58, 0.014, (-0.0885, -0.0700, 1.596), (-0.0870, -0.0740, 1.5000))),
+        (0.30, fall(-54, 58, 0.014, (-0.0730, -0.0930, 1.604), (-0.0800, -0.0880, 1.5080))),
+        (0.66, fall(-36, 58, 0.013, (-0.0500, -0.1120, 1.610), (-0.0600, -0.1040, 1.5200))),
+        (1.00, fall(-8, 58, 0.0115, (-0.0200, -0.1220, 1.616), (-0.0370, -0.1130, 1.5330))),
     ]
     # Under it, shorter and in shadow, from side to side.
     under = [(u, [on_head(turn * 0.4, 12, 0.006), on_head(turn, 34, 0.010), on_head(turn, 60, 0.010), p, tip]) for u, turn, p, tip in ((0, -66, (-0.0860, -0.0790, 1.604), (-0.0860, -0.0860, 1.5400)), (0.25, -34, (-0.0500, -0.1100, 1.620), (-0.0540, -0.1080, 1.5760)), (0.5, 0, (-0.0020, -0.1200, 1.624), (-0.0040, -0.1160, 1.5800)), (0.75, 34, (0.0500, -0.1100, 1.620), (0.0520, -0.1090, 1.5720)), (1, 66, (0.0860, -0.0790, 1.604), (0.0870, -0.0860, 1.5380)))]
@@ -93,8 +94,8 @@ def _fringe(m):
     hang(m, "fringeL", left[3][1], 2, 0.55)
     hang(m, "fringeR", right[1][1], 2, 0.55)
     M, L, R = (["fringe" + k + str(j) for j in range(2)] for k in "MLR")
-    comb(m, left, 5, split=0.70, points=2, bulge=0.0085, chains=[(0.1, M), (0.8, L)], start=0.55, seed=21, uneven=0.09, sway=0.7, rows=28, columns=6)
-    comb(m, right, 3, split=0.70, points=2, bulge=0.0085, chains=[(0.0, R), (0.95, M)], start=0.55, seed=34, uneven=0.09, sway=0.7, rows=28, columns=6)
+    comb(m, left, 6, split=0.60, points=2, bulge=0.0080, chains=[(0.1, M), (0.8, L)], start=0.55, seed=21, uneven=0.13, sway=1.0, rows=28, columns=6)
+    comb(m, right, 4, split=0.60, points=2, bulge=0.0080, chains=[(0.0, R), (0.95, M)], start=0.55, seed=34, uneven=0.13, sway=1.0, rows=28, columns=6)
     # Fine hairs over them, crossing.
     for turn, a, b, bones in ((2, (0.020, -0.127, 1.620), (0.0320, -0.1210, 1.5560), M), (20, (0.022, -0.127, 1.622), (0.0050, -0.1220, 1.5650), M), (44, (0.074, -0.102, 1.612), (0.0640, -0.1080, 1.5500), L), (-30, (-0.036, -0.123, 1.622), (-0.0200, -0.1190, 1.5660), M), (-48, (-0.072, -0.103, 1.615), (-0.0840, -0.1000, 1.5420), R)):
         wisp(m, [root(turn), on_head(turn, 36, 0.024), on_head(turn, 58, 0.024), a, b], 0.0026, bones=lambda t, n=bones: chain_weights(t, n, 0.55))
@@ -147,8 +148,8 @@ def _tail(m):
 
 def _clip(m):
     """The bracket 「 that begins what someone says, in gold, in the fringe over her left temple."""
-    corner = np.array([0.0835, -0.0965, 1.6300])
-    for end in ((0.0560, -0.1175, 1.6350), (0.0905, -0.0925, 1.5930)):
+    corner = np.array([0.0795, -0.0935, 1.6290])
+    for end in ((0.0530, -0.1150, 1.6340), (0.0855, -0.0890, 1.5930)):
         path = np.linspace(corner + (0, 0, 0.002), np.array(end), 4)
         m.add("cloth", tube(path, np.full((4, 3), 0.0044), around(4, math.pi / 4, math.pi / 4 + math.tau), front=(1, -1, 0)), ("gold", 0.5, 0.5), "fringeL0", ink=0.6, caps=(True, True))
 

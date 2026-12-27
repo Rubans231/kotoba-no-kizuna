@@ -7,7 +7,8 @@ import * as THREE from 'three';
  * and volume beside its clean shadows; a thin line, in the colour of what it
  * goes round, holds it together. The eyes, brows and mouth are put on the face
  * here, so that they move without a seam: the iris lies behind the lids, and
- * they show a little through the fringe.
+ * the fringe is a little transparent before them. So are the cheekbones and the
+ * jaw: painted by which side the light is on.
  *
  * One shader for the four materials of a model (scripts/blender/world_character.py).
  * From its vertex colours: red, the ink's width; green, how soon it falls in
@@ -99,7 +100,7 @@ void main() {
   #endif
   #ifdef THROUGH
     // As deep as if it were a hand's breadth nearer: before the fringe, behind anything else.
-    vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - 0.045 / max(0.1, length(mvPosition.xyz))), 1.0);
+    vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - 0.075 / max(0.1, length(mvPosition.xyz))), 1.0);
     gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   #endif
   vViewPosition = -mvPosition.xyz;
@@ -113,8 +114,8 @@ const FACE = /* glsl */ `
 uniform sampler2D features;
 uniform float blink, smile, agape, brows;
 uniform vec2 gaze;
-const float EYE_X = 0.0365, EYE_Y = 1.5520;
-const vec2 EYE_CELL = vec2(0.0490, 0.0580);
+const float EYE_X = 0.0350, EYE_Y = 1.5510;
+const vec2 EYE_CELL = vec2(0.0430, 0.0480);
 vec4 cell(float k, vec2 at) {
   vec2 inside = step(vec2(0.004), at) * step(at, vec2(0.996));
   vec2 sheet = (vec2(mod(k, 4.0), floor(k / 4.0)) + clamp(at, 0.004, 0.996)) * vec2(0.25, 0.5);
@@ -140,7 +141,7 @@ vec4 drawEyes(vec2 p, vec2 seen) {
   vec4 white = cell(0.0, lid);
   // The iris lies a little behind: it shifts against the lids as you go round.
   vec2 turned = gaze * vec2(0.058, 0.032) - seen * vec2(0.055, 0.035);
-  vec2 i = (e - vec2(0.492 + turned.x * s, 0.522 - turned.y)) / 0.87 + 0.5;
+  vec2 i = (e - vec2(0.496 + turned.x * s, 0.540 - turned.y)) / 0.78 + 0.5;
   vec4 iris = cell(1.0, i);
   vec3 eye = mix(white.rgb, iris.rgb * mix(vec3(1.0), white.rgb, 0.45), iris.a);
   vec4 drawn = vec4(eye, white.a * (1.0 - shut));
@@ -148,23 +149,45 @@ vec4 drawEyes(vec2 p, vec2 seen) {
   drawn = above(drawn, vec4(lashes.rgb, lashes.a * (1.0 - shut)));
   drawn = above(drawn, vec4(closed.rgb, closed.a * shut));
   float frown = max(0.0, -brows);
-  vec2 b = vec2(0.5 + (ax - 0.0385) / 0.0400, 0.5 + (1.5795 + max(0.0, brows) * 0.0050 - frown * 0.0030 + frown * (ax - 0.0385) * 0.26 - blink * 0.0012 - p.y) / 0.0400);
+  vec2 b = vec2(0.5 + (ax - 0.0370) / 0.0390, 0.5 + (1.5765 + max(0.0, brows) * 0.0050 - frown * 0.0030 + frown * (ax - 0.0370) * 0.26 - blink * 0.0012 - p.y) / 0.0400);
   vec4 browed = cell(4.0, b);
   return above(drawn, vec4(browed.rgb, browed.a * 0.80));
 }
-vec3 drawFace(vec3 skin, vec2 at, vec2 seen) {
+/** What of the face stands out to the light (above 0) and what lies back from it: the bones a simple face doesn't have. \`lightward\`: the side the light comes from, -1 to 1. */
+float bones(vec2 p, float lightward) {
+  float ax = abs(p.x);
+  float away = 0.5 - 0.5 * lightward * (p.x < 0.0 ? -1.0 : 1.0);
+  // The cheekbone, from under the eye's outer corner up to the ear.
+  float ridge = p.y - (1.5310 + (ax - 0.0450) * 0.42);
+  float wide = smoothstep(0.030, 0.050, ax);
+  float bone = exp(-pow(ridge / 0.0062, 2.0)) * wide;
+  // The hollow under it: a band that comes down from the ear towards the corner of the mouth and runs out there; below it the jaw is in the light again.
+  float slant = p.y - (1.5060 + (ax - 0.0300) * 0.92);
+  float under = smoothstep(0.0040, -0.0070, slant) * smoothstep(-0.0520, -0.0120, slant) * smoothstep(0.0270, 0.0640, ax);
+  // The side of the jaw, and the chin's own small round before it.
+  float jaw = smoothstep(0.0, 0.013, ax * 0.78 - (p.y - 1.4640));
+  float chin = exp(-pow(p.x / 0.0120, 2.0) - pow((p.y - 1.4800) / 0.0070, 2.0));
+  return bone * 0.16 - under * mix(0.42, 0.66, away) - jaw * mix(0.10, 0.26, away) + chin * 0.12;
+}
+vec3 drawFace(vec3 skin, vec2 at, vec2 seen, float lightward) {
   vec2 p = onFace(at);
   float ax = abs(p.x);
-  // Warm in the cheeks, at the nose and the chin; a little round the eyes.
-  float cheek = exp(-pow((ax - 0.0475) / 0.0165, 2.0) - pow((p.y - 1.5265) / 0.0088, 2.0));
-  vec3 c = mix(skin, vec3(1.0, 0.56, 0.50), cheek * 0.46);
-  c = mix(c, vec3(1.0, 0.60, 0.54), exp(-pow(p.x / 0.0085, 2.0) - pow((p.y - 1.5290) / 0.0060, 2.0)) * 0.20);
-  c = mix(c, vec3(0.95, 0.56, 0.52), exp(-pow((ax - EYE_X - 0.001) / 0.0215, 2.0) - pow((p.y - 1.5545) / 0.0165, 2.0)) * 0.22);
-  // The nose: a breath of shadow under its tip, a touch of light on it.
-  c = mix(c, vec3(0.80, 0.42, 0.38), exp(-pow(p.x / 0.0026, 2.0) - pow((p.y - 1.5246) / 0.0012, 2.0)) * 0.62);
-  c = mix(c, vec3(1.0), exp(-pow((p.x - 0.0006) / 0.0017, 2.0) - pow((p.y - 1.5312) / 0.0024, 2.0)) * 0.75);
+  // A blush along the cheekbone; warm at the nose and round the eyes.
+  float up = (ax - 0.0470) * 0.30;
+  float cheek = exp(-pow((ax - 0.0480) / 0.0155, 2.0) - pow((p.y - up - 1.5270) / 0.0078, 2.0));
+  vec3 c = mix(skin, vec3(1.0, 0.50, 0.45), cheek * 0.44);
+  c = mix(c, vec3(1.0, 0.60, 0.54), exp(-pow(p.x / 0.0080, 2.0) - pow((p.y - 1.5240) / 0.0060, 2.0)) * 0.22);
+  c = mix(c, vec3(0.94, 0.50, 0.46), exp(-pow((ax - EYE_X - 0.003) / 0.0200, 2.0) - pow((p.y - EYE_Y - 0.0040) / 0.0130, 2.0)) * 0.26);
+  // Light on the cheekbone, above the blush.
+  c = mix(c, vec3(1.0, 0.97, 0.94), exp(-pow((ax - 0.0560) / 0.0090, 2.0) - pow((p.y - up - 1.5375) / 0.0030, 2.0)) * 0.50);
+  // The nose: its shadow is a small wedge on the side away from the light, under the tip; a touch of light on it.
+  float side = lightward < 0.0 ? 1.0 : -1.0;
+  float q = p.x * side;
+  float wedge = smoothstep(1.5205, 1.5222, p.y) * (1.0 - smoothstep(1.5250, 1.5340, p.y)) * smoothstep(-0.0014, 0.0002, q) * (1.0 - smoothstep(0.0022, 0.0038, q + (p.y - 1.5215) * 0.26));
+  c = mix(c, vec3(0.78, 0.38, 0.34), wedge * 0.72);
+  c = mix(c, vec3(1.0), exp(-pow((q + 0.0012) / 0.0014, 2.0) - pow((p.y - 1.5272) / 0.0026, 2.0)) * 0.42);
   // The mouth, small and low.
-  vec2 m = vec2(0.5 + p.x / 0.0360, 0.5 + (1.5035 - p.y) / 0.0360);
+  vec2 m = vec2(0.5 + p.x / 0.0370, 0.5 + (1.4955 - p.y) / 0.0370);
   float calm = (1.0 - smile) * (1.0 - agape);
   vec4 calmed = cell(5.0, m), smiling = cell(6.0, m), opened = cell(7.0, m);
   c = over(c, vec4(calmed.rgb, calmed.a * calm));
@@ -209,6 +232,15 @@ vec3 asSeen(vec3 c) {
   return c + (low < 0.04 ? sqrt(max(low, 0.0) / 6.25) : low + 0.04) - low;
 }
 float bright(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+#ifdef PART_FACE
+vec3 sunSide() {
+  #if NUM_DIR_LIGHTS > 0
+    return directionalLights[0].direction;
+  #else
+    return normalize((viewMatrix * vec4(0.3, 0.8, 0.5, 0.0)).xyz);
+  #endif
+}
+#endif
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 /** Uneven along a line, smoothly. */
 float uneven(float x) {
@@ -261,15 +293,20 @@ void main() {
     vec3 aside = cross(upward, ahead);
     vec2 seen = clamp(vec2(dot(toEye, aside), dot(toEye, upward)), -0.9, 0.9);
     #ifdef THROUGH
-      vec4 eyes = drawEyes(onFace(vAt), seen);
-      // Only from before the face, and only what is drawn.
-      float shown = eyes.a * THROUGH * step(0.02, vRest.z) * smoothstep(0.25, 0.6, dot(toEye, ahead));
+      // The fringe is a little transparent before the eyes: the face once more over it, round them, and what is drawn there clearer.
+      vec2 p = onFace(vAt);
+      vec2 off = (vec2(abs(p.x), p.y) - vec2(EYE_X + 0.001, EYE_Y + 0.004)) / vec2(0.0340, 0.0330);
+      float shown = (1.0 - smoothstep(0.25, 1.0, length(off))) * mix(THROUGH, THROUGH_EYES, drawEyes(p, seen).a);
+      // Only from before the face, and not where it turns away.
+      shown *= step(0.02, vRest.z) * smoothstep(0.45, 0.75, dot(toEye, ahead)) * smoothstep(0.15, 0.45, dot(normal, toEye));
       if (shown < 0.01) discard;
-      base = eyes.rgb;
-    #else
-      // It is painted from the front, through the head: not on the back of it.
-      base = mix(tint, drawFace(tint, vAt, seen), smoothstep(0.0, 0.02, vRest.z));
     #endif
+    // Which side of the face the light is on; shallow light from straight ahead is on neither.
+    float lightward = clamp(dot(sunSide(), aside) * 1.6, -1.0, 1.0);
+    // It is painted from the front, through the head: not on the back of it.
+    float front_ = smoothstep(0.0, 0.02, vRest.z);
+    base = mix(tint, drawFace(tint, vAt, seen, lightward), front_);
+    float carved = bones(onFace(vAt), lightward) * front_;
   #endif
 
   // --- The light: all the lamps there are. ---
@@ -314,6 +351,11 @@ void main() {
   float shade = (vPaint.g - 0.5) * 2.7;
   // A clean edge, and beside it the roundness of the thing.
   float edge = EDGE + fwidth(facing) * 0.5;
+  #ifdef PART_FACE
+    // The hollows of a face have a softer edge than the shadow on it.
+    edge += min(0.0, carved) * -0.45;
+    shade += carved;
+  #endif
   float crisp = smoothstep(TURN - edge, TURN + edge, facing + shade);
   float round_ = smoothstep(-0.55, 0.95, facing + shade * 0.7);
   float lit = mix(crisp, round_, ROUND) * mix(0.62, 1.0, open);
@@ -342,6 +384,10 @@ void main() {
       float turn = exp(-pow((facing + shade - TURN) / 0.20, 2.0));
       colour += base * vec3(0.30, 0.055, 0.030) * turn * full * 0.42;
       colour += base * vec3(0.22, 0.07, 0.05) * pow(across, 3.0) * full * 0.55;
+    #endif
+    #ifdef PART_FACE
+      // The bones are seen in full light too, as warm half tones.
+      colour *= mix(vec3(1.0), vec3(0.90, 0.66, 0.62), saturate(-carved * 1.15));
     #endif
     #ifdef PART_SKIN
       colour += vec3(0.10) * smoothstep(0.86, 0.98, dot(normal, halfway)) * full * lit;
@@ -382,7 +428,7 @@ void main() {
     rim *= (1.0 - smoothstep(0.10, 0.32, fwidth(across))) * (inner ? 0.0 : 1.0);
     colour += rim * RIM_POWER * (base * 0.7 + 0.08) * (strongest * 0.30 + ambient * 0.28);
     #ifdef THROUGH
-      gl_FragColor = vec4(base * mix(dim, full, 0.8), shown);
+      gl_FragColor = vec4(colour, shown);
     #else
       gl_FragColor = vec4(colour, 1.0);
     #endif
@@ -400,8 +446,8 @@ const PART_LOOKS: Record<Part, { shadow: [number, number, number]; ink: string; 
   hair: { shadow: [0.7, 0.66, 0.84], ink: '#1a1c36', turn: 0.04, edge: 0.14, round: 0.5, rim: 0.62, rimPower: 0.9, tinted: 0.32 },
   cloth: { shadow: [0.74, 0.71, 0.9], ink: '#14152a', turn: 0.05, edge: 0.06, round: 0.42, rim: 0.6, rimPower: 0.9, tinted: 0.38 },
 };
-/** How much of the eyes shows through the hair before them. */
-const THROUGH_HAIR = 0.42;
+/** How much of the skin round the eyes, and of the eyes themselves, shows through the hair before them. */
+const THROUGH_HAIR = { skin: 0.50, eyes: 0.60 };
 
 /** A line in the colour of what it goes round, dark. */
 const inkOf = (colour: string, depth = 0.3) => new THREE.Color(colour).multiplyScalar(depth).lerp(new THREE.Color('#1c1030'), 0.35);
@@ -422,7 +468,7 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
       side: ink ? THREE.BackSide : part === 'cloth' || part === 'hair' ? THREE.DoubleSide : THREE.FrontSide,
       defines: {
         [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted),
-        CLOTH_MM: `vec2(${n(width)}, ${n(height)})`, ...(ink && { INK: '' }), ...(drawing === 'through' && { THROUGH: n(THROUGH_HAIR) }),
+        CLOTH_MM: `vec2(${n(width)}, ${n(height)})`, ...(ink && { INK: '' }), ...(drawing === 'through' && { THROUGH: n(THROUGH_HAIR.skin), THROUGH_EYES: n(THROUGH_HAIR.eyes) }),
       },
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),

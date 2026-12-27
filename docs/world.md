@@ -299,7 +299,8 @@ is strapped to the thigh. The trim, the cord and the coat's lining take the city
   the hair, a twill in the cloth close by, a rim against the sky, and an ink line in the colour of
   what it goes round. Brightness is kept between limits, so they read by day, at night and in the
   shade. The eyes, brows and mouth are drawn on the face by the shader: they blink, look where you
-  look, smile and gasp, and show faintly through the fringe.
+  look, smile and gasp, and the fringe is a little transparent before them. The cheekbone, the hollow
+  under it and the jaw are shaded there too (`bones`), deeper on the side away from the light.
 - **Goes** (`locomotion.ts`, tested): a walk (1.6 m/s), a jog (3.6) and a sprint (7.6). You pick up
   speed, slow down before turning back, and when you let go run on through the slower gaits to a
   stand: about 1.4 m from a jog, about 5 m from a sprint.

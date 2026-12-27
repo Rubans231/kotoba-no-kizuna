@@ -24,15 +24,15 @@ KNUCKLES = WRIST + ARM * 0.083
 LEG = {"leg": (0.080, 0.004, 0.905), "knee": (0.088, -0.006, 0.480), "foot": (0.092, 0.014, 0.095), "toe": (0.093, -0.085, 0.030)}
 
 
-#: An anime head: this much larger than the one modelled, from where the neck meets it.
-HEAD_SIZE, HEAD_FROM = 1.14, np.array([0, 0.018, 1.462])
+#: How large the head is to the one modelled, from where the neck meets it, and how much higher: the body is a little over seven heads tall.
+HEAD_SIZE, HEAD_FROM, HEAD_UP = 1.0, np.array([0, 0.018, 1.462]), np.array([0, 0, 0.012])
 
 
-def larger(points):
+def sized(points):
     p = np.asarray(points, float)
     # The neck stays as it is, and so does where the tail hangs behind the back.
     share = smoothstep(1.440, 1.476, p[..., 2:3])
-    return p + (p - HEAD_FROM) * (HEAD_SIZE - 1) * share
+    return p + ((p - HEAD_FROM) * (HEAD_SIZE - 1) + HEAD_UP) * share
 
 
 def mirrored(p, s):
@@ -57,11 +57,11 @@ def bones(hanging):
         for name, at in LEG.items():
             out[name + side] = (parent, mirrored(at, s), 0)
             parent = name + side
-    # The head, with all that grows on it, is made a little larger than modelled (world_character.py).
-    out["head"] = ("neck", larger(out["head"][1]), 0)
+    # The head, with all that grows on it, is sized after it is modelled (world_character.py).
+    out["head"] = ("neck", sized(out["head"][1]), 0)
     # Moves nothing: the middle of the head, which the hair is kept out of.
-    out["brain"] = ("head", larger((0, 0.012, 1.602)), 0)
-    chains = {name: (parent, [larger(p) for p in joints]) for name, (parent, joints) in hanging.items()}
+    out["brain"] = ("head", sized((0, 0.012, 1.602)), 0)
+    chains = {name: (parent, [sized(p) for p in joints]) for name, (parent, joints) in hanging.items()}
     for name, (parent, joints) in chains.items():
         for k, at in enumerate(joints):
             out[f"{name}{k}"] = (parent, at, 0)

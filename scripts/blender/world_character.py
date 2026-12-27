@@ -92,7 +92,7 @@ def make(name, shape_only):
     add_head(sculpture)
     who.hair(sculpture)
     for _, part in sculpture.parts:
-        part.points = rig.larger(part.points)
+        part.points = rig.sized(part.points)
     who.dress(sculpture)
     mesh, used = build(sculpture)
     joints = rig.bones(sculpture.chains)

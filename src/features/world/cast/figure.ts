@@ -109,8 +109,8 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   const springs = new Springs();
   const between = (from: string, to: string, radius: number): Capsule => ({ from: model.bone(from).object, to: model.bone(to).object, radius });
   const inTheWay = {
-    head: [between('brain', 'brain', 0.094)],
-    back: [between('brain', 'brain', 0.094), between('chest', 'neck', 0.105), between('hips', 'chest', 0.112), between('armL', 'armR', 0.06)],
+    head: [between('brain', 'brain', 0.083)],
+    back: [between('brain', 'brain', 0.083), between('chest', 'neck', 0.105), between('hips', 'chest', 0.112), between('armL', 'armR', 0.06)],
     legs: [between('legL', 'kneeL', 0.078), between('legR', 'kneeR', 0.078), between('kneeL', 'footL', 0.058), between('kneeR', 'footR', 0.058)],
   };
   const overSkirt = model.chains.some(({ name: chain }) => chain.startsWith('skirt'));
@@ -367,7 +367,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
         }
         // Fingers through the hair at the temple, and back behind the ear.
         const behindEar = smoothstep(idle.at, 0.34, 0.7);
-        if (tidy > 0) arms.R.reach(of(target, head, lerp(-0.158, -0.162, behindEar), lerp(0.03, -0.035, behindEar), lerp(0.135, 0.03, behindEar)), of(pole, chest, -0.62, -0.3, 0.25), tidy);
+        if (tidy > 0) arms.R.reach(of(target, head, lerp(-0.138, -0.142, behindEar), lerp(0.03, -0.028, behindEar), lerp(0.12, 0.028, behindEar)), of(pole, chest, -0.62, -0.3, 0.25), tidy);
         if (cuff > 0) {
           arms.L.reach(of(target, chest, 0.05, -0.13, 0.25), of(pole, chest, 0.6, -0.4, 0), cuff);
           root.updateMatrixWorld(true);
