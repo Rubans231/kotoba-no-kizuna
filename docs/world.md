@@ -20,12 +20,14 @@ Seven kinds, chosen from the subject (`src/lib/world/city/styles.ts`):
 A language wins; otherwise the words of the subject's name count most, then its description and
 topics. The shop signs are in the language being learned, the big screens show the topics, and
 each topic (up to eight) has a district with a landmark, where one of your companions waits.
-Companions are pictures for now; one walks with you only when you ask her to hang out (from the phone).
+The four that come with the app stand there in 3D (see [Companions in 3D](#companions-in-3d)), the ones
+you made as their picture; one walks with you only when you ask her to hang out (from the phone).
 
 | Key | |
 |---|---|
-| W A S D or the arrows | Walk |
-| Shift | Run |
+| W A S D or the arrows | Jog, or walk |
+| C | Walk instead of jogging, and back (also the **Jogging** button at the top) |
+| Shift | Sprint |
 | Space | Jump |
 | Drag | Look around, also up at the towers |
 | Wheel | Closer or further |
@@ -292,25 +294,47 @@ name), so the brackets 「 」 that open and close what someone says are on the 
 in the hair, with a knotted cord between them; ことば runs down the sleeve, and a case of word cards
 is strapped to the thigh. The trim, the cord and the coat's lining take the city's accent colour.
 
-- **Looks** (`src/features/world/hero/material.ts`): drawn as anime, in one shader. Light and shadow
-  with a clean edge, each material's shadow in a colour of its own, a ring of light on the hair, a
-  rim against the sky, and an ink line in the colour of what it goes round. How bright they are is
-  kept between limits, so they read by day, at night and in the shade. The eyes, brows and mouth
-  are put on the face by the shader: they blink, look where you look, smile and gasp.
-- **Moves** (`hero.ts`): standing with the weight on one leg (now and then a stretch, a hand to the
-  headphones, a cuff put straight), walking, running and sprinting, leaning into turns, jumping
-  and landing, sitting, punching (R), waving (V), holding things in the hand. A planted foot goes
-  back exactly as fast as the body goes forward (`gait.ts`, tested) and the legs are solved to
-  reach it (`legs.ts`), so feet don't slide at any speed.
-- **Swings** (`springs.ts`, tested): the hair, the ponytail and its cord, and the coat's tails hang
-  on springs; going fast is a wind on them. The same at any frame rate.
-- **Made** by `scripts/blender/world_character.py` from the curves in `scripts/blender/hero/`: the
-  mesh (73,000 triangles, 81 bones) and its three textures, into `public/world/hero/`. Add
-  `-- --shape-only` to leave the textures as they are.
+- **Looks** (`src/features/world/cast/material.ts`): drawn as anime, in one shader. Light and shadow
+  with a clean edge, warm where skin turns away from the light, a band of light across the strands of
+  the hair, a twill in the cloth close by, a rim against the sky, and an ink line in the colour of
+  what it goes round. Brightness is kept between limits, so they read by day, at night and in the
+  shade. The eyes, brows and mouth are drawn on the face by the shader: they blink, look where you
+  look, smile and gasp, and show faintly through the fringe.
+- **Goes** (`locomotion.ts`, tested): a walk (1.6 m/s), a jog (3.6) and a sprint (7.6). You pick up
+  speed, slow down before turning back, and when you let go run on through the slower gaits to a
+  stand: about 1.4 m from a jog, about 5 m from a sprint.
+- **Moves** (`figure.ts`): each arm goes with the other leg (`gait.ts`, tested), the chest turns
+  against the hips and the head stays level. A foot on the ground stays exactly where it is until it
+  leaves (`feet.ts`, tested); the last steps of a stop go to where the body will come to rest, and the
+  foot behind joins the other. Arms and legs are solved to reach (`limbs.ts`).
+- **Stands** (`idle.ts`, tested): with the weight on one leg, shifting now and then to another stance
+  with a small step; fingers through the hair, a look round, a stretch, a cuff put straight, up on
+  the toes. Also jumping and landing, sitting, punching (R), waving (V), holding things.
+- **Swings** (`springs.ts`, tested): hair, cords, coats and skirts hang on springs. They go along with
+  the body's turning, never bend further than they should, and stay out of the head and the legs (a
+  skirt lies across both). The same at any frame rate.
+- **Made** by `scripts/blender/world_character.py` (see below).
 
 `pnpm dev`, then `/animation-lab.html?play=hero&q=high` has them alone under the city's sky, to look
-at from any side: `sceneLab.set({ yaw: 0.4, distance: 1.2, height: 1.55, speed: 9.5, hour: 'night' })`
-(`src/dev/heroScene.ts`).
+at from any side: `sceneLab.set({ yaw: 0.4, distance: 4, wanted: 3.6 })`, then `wanted: 0` to see them
+stop; `act: 'hair'`, `stance: 'hip'`, `hour: 'night'` (`src/dev/heroScene.ts`). `&who=rin_slang` is Rin.
+
+## Companions in 3D
+
+Aoi, Rin, Yui and Sora are models too, after their pictures, with the main character's skeleton,
+shader and movement, and each their own way of standing about (`MANNERS` in `figure.ts`). They turn to
+you and wave when you come near. A model is fetched when you are within 70 m, and only moves within
+45 m (`companion.ts`). A companion you made or won, who has no model, stands there as her picture.
+
+```bash
+blender -b --factory-startup --python scripts/blender/world_character.py                  # everyone
+blender -b --factory-startup --python scripts/blender/world_character.py -- rin_slang     # one
+```
+
+This writes `public/world/cast/NAME/` (the mesh and its three textures) and their colours to
+`src/data/cast.json`. `--shape-only` leaves the textures as they are. In `scripts/blender/people/`:
+the head and face, hair, clothes (`garments.py`) and bones they share, and `cast/NAME.py` for what is
+theirs. Another companion is another file there, by her character ID.
 
 ## The countryside
 
@@ -325,8 +349,9 @@ at from any side: `sceneLab.set({ yaw: 0.4, distance: 1.2, height: 1.55, speed: 
 
 | Key | |
 |---|---|
-| W A S D or the arrows | Walk |
-| Shift | Run |
+| W A S D or the arrows | Jog, or walk |
+| C | Walk instead of jogging, and back (also the **Jogging** button at the top) |
+| Shift | Sprint |
 | Drag | Look around |
 | Wheel | Closer or further |
 | E | Talk to whoever is close |
@@ -372,4 +397,4 @@ app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
   It writes `public/world/kit.glb` and `src/data/worldKit.json`. Faces are coloured by role
   (leaf, roof, window...) from the biome's palette, over a shade baked into each vertex.
-  The companions are pictures standing in the world (their sprites); 3D models of them come later.
+  Companions without a 3D model are pictures standing in the world (their sprites).
