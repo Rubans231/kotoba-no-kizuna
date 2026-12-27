@@ -90,6 +90,25 @@ by the Electronic Dictionary Research and Development Group, under CC BY-SA 4.0.
 - Companion expressions and animation
 - Desktop overlay with OCR and clipboard translation
 
+### The 3D world
+
+Rework the whole 3D world in an anime style, like Genshin Impact, Wuthering Waves and Persona, where
+you can interact with as much as possible. Step by step, starting with a good-looking main character.
+What is there now is described in [The world](docs/world.md).
+
+- [x] A good-looking main character, made after her character sheet
+- [x] Natural movement: idling, walking, jogging, sprinting, slowing down to a stop; a button for walk or jog
+- [x] Companions in the same style, in 3D (Aoi, Rin, Yui and Sora so far)
+- [ ] The rest of the world in the anime style
+- [ ] Stealing cars
+- [ ] Running over NPCs
+- [ ] Guns
+- [ ] Destroying things
+- [ ] Police
+- [ ] Prison
+- [ ] Ambulances
+- [ ] Reconstruction of what was destroyed
+
 ## License
 
 [MIT](LICENSE). Models you download separately have their own licenses.
