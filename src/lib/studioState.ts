@@ -2,6 +2,7 @@ import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { Framing, StudioState } from '../core/types/studio';
 import { upsertStudioState } from './db';
+import { genderOf, lookTags } from './gender';
 
 /** What a character looks like, in the two forms the image models want. */
 export interface Look {
@@ -13,10 +14,10 @@ export interface Look {
 
 /** Her look as approved or changed by the player, else as she was created. */
 export function lookOf(persona: CompanionPersona, state: StudioState | undefined): Look {
-  return {
-    prompt: state?.designPrompt ?? persona.visualDesignPrompt,
-    tags: state?.designTags ?? persona.visualTags,
-  };
+  const prompt = state?.designPrompt ?? persona.visualDesignPrompt;
+  const tags = state?.designTags ?? persona.visualTags;
+  // A look written again may leave out that he is a man; the image models wouldn't guess it.
+  return genderOf(persona) === 'male' ? { prompt: /\b1boy\b/.test(prompt) ? prompt : `1boy, male focus, ${prompt}`, tags: lookTags(tags, 'male') } : { prompt, tags };
 }
 
 /**

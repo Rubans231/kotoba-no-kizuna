@@ -34,6 +34,15 @@ export const ARCHETYPE_VOICES: Record<TeachingArchetype, Voice> = {
   historian: { speaker: 'serena', style: 'Soft, like someone telling an old story.' },
 };
 
+/** The same kinds, for men. */
+export const MALE_ARCHETYPE_VOICES: Record<TeachingArchetype, Voice> = {
+  professor: { speaker: 'aiden', style: 'Calm, precise and patient.' },
+  big_sister: { speaker: 'eric', style: 'Casual, warm and energetic, like a big brother.' },
+  detective: { speaker: 'dylan', style: 'Cool, low and dry, with dramatic pauses.' },
+  idol: { speaker: 'aiden', style: 'Bright and charming, like on a stage.' },
+  historian: { speaker: 'dylan', style: 'Soft and unhurried, like someone telling an old story.' },
+};
+
 /** For flashcards, where pronunciation is what counts. */
 const NATIVE_SPEAKERS: Record<string, string> = { ja: 'ono_anna', zh: 'serena', ko: 'sohee' };
 export function cardVoice(language: string): Voice {

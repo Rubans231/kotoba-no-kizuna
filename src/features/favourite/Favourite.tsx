@@ -18,13 +18,13 @@ import './favourite.css';
 /** The heart on a companion: she is the favourite, or can be made it. */
 export function HeartButton({ instanceId, size = 15, label = false }: { instanceId: string; size?: number; label?: boolean }) {
   const isFavourite = useBoundStore((s) => Boolean(s.companions[instanceId]?.isFavorite));
-  const title = isFavourite ? 'Your favourite: she greets you and cheers you on. Click to undo.' : 'Make her your favourite: she greets you, cheers you on in reviews and stands on your profile';
+  const title = isFavourite ? 'Your favourite, who greets you and cheers you on. Click to undo.' : 'Make this your favourite, who greets you, cheers you on in reviews and stands on your profile';
   return (
     <button
       type="button"
       className={`heart ${isFavourite ? 'heart--on' : ''} ${label ? 'btn btn--small' : 'btn btn--icon btn--ghost'}`}
       aria-pressed={isFavourite}
-      aria-label={isFavourite ? 'Your favourite' : 'Make her your favourite'}
+      aria-label={isFavourite ? 'Your favourite' : 'Make this your favourite'}
       title={title}
       onClick={(e) => {
         e.stopPropagation();
@@ -122,11 +122,11 @@ export function FavouriteGreeting() {
       <section className="greeting greeting--choose card">
         <div>
           <strong>Choose your favourite</strong>
-          <p className="muted">She greets you here, cheers you on in reviews and stands on your profile.</p>
+          <p className="muted">They greet you here, cheer you on in reviews and stand on your profile.</p>
         </div>
         <div className="greeting__choices">
           {owned.map((c) => (
-            <button key={c.instanceId} className="greeting__choice" onClick={() => setFavourite(c.instanceId)} title="Make her your favourite">
+            <button key={c.instanceId} className="greeting__choice" onClick={() => setFavourite(c.instanceId)} title="Make this your favourite">
               <Avatar characterId={c.characterId} size={44} />
             </button>
           ))}
@@ -162,7 +162,7 @@ export function FavouriteSettings() {
   return (
     <section className="card">
       <h3>Your favourite</h3>
-      <p className="muted">She greets you on the home page, pops in during reviews at a good streak or a rough patch, and stands on your profile. Her words, voice and poses are made for her in the background.</p>
+      <p className="muted">Your favourite greets you on the home page, pops in during reviews at a good streak or a rough patch, and stands on your profile. The words, voice and poses are made in the background.</p>
       <div className="greeting__choices" role="radiogroup" aria-label="Your favourite">
         {Object.values(companions).map((c) => (
           <button
@@ -176,9 +176,9 @@ export function FavouriteSettings() {
           </button>
         ))}
       </div>
-      <Toggle label="Greetings and cheers" hint="Off: she doesn't greet you or pop in." checked={cheers.enabled} onChange={(enabled) => change({ enabled })} />
+      <Toggle label="Greetings and cheers" hint="Off: no greeting, and no popping in." checked={cheers.enabled} onChange={(enabled) => change({ enabled })} />
       <Toggle label="During reviews" hint="At the start, at a good streak, at a rough patch, and at the end. Never on every card." checked={cheers.inReviews} onChange={(inReviews) => change({ inReviews })} />
-      <Toggle label="In her voice" hint="Spoken when voices are installed. The home greeting speaks once a day." checked={cheers.voice} onChange={(voice) => change({ voice })} />
+      <Toggle label="In their voice" hint="Spoken when voices are installed. The home greeting speaks once a day." checked={cheers.voice} onChange={(voice) => change({ voice })} />
     </section>
   );
 }

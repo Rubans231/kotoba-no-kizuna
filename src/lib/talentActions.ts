@@ -1,3 +1,4 @@
+import { genderNote } from './gender';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import { ABILITY_DEFINITIONS } from '../data/abilities';
@@ -135,7 +136,7 @@ export const ranksOf = (characterId: string) => Object.fromEntries((['signature'
 
 async function writeTalents(persona: CompanionPersona): Promise<void> {
   await waitForQuiet();
-  const reply = await askModel([{ role: 'system', content: talentPrompt(persona) }, { role: 'user', content: 'Write them.' }], [], 700);
+  const reply = await askModel([{ role: 'system', content: talentPrompt(persona) + genderNote(persona) }, { role: 'user', content: 'Write them.' }], [], 700);
   const talents = cleanTalents(parseModelJson(reply.content ?? ''));
   if (!talents) throw new Error('The model wrote no usable talents');
   await recordAsset(writtenKey(persona.characterId), JSON.stringify(talents));

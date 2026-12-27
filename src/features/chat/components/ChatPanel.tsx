@@ -1,3 +1,4 @@
+import { aboutThem } from '../../../lib/gender';
 import { useEffect, useRef, useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { IDLE } from '../../../store/slices/createChatSlice';
@@ -94,7 +95,7 @@ export function ChatPanel({ instanceId, subject }: { instanceId: string; subject
             <button
               className={`btn btn--small chat-auto ${autoTalk ? 'chat-auto--on' : ''}`}
               aria-pressed={autoTalk}
-              title="Auto: she goes on by herself when you're quiet, and chases an answer to her questions"
+              title={aboutThem("Auto: she goes on by herself when you're quiet, and chases an answer to her questions", persona)}
               onClick={() => changeSettings({ autoTalk: !autoTalk })}
             >
               <Radio size={13} /> Auto

@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
+import { genderNote } from './gender';
 import { parseModelJson } from './modelJson';
 import type { Look } from './studioState';
 
@@ -22,7 +23,7 @@ async function writeLook(instructions: string, creative: boolean): Promise<Look>
 export function inventLook(persona: CompanionPersona, current: Look): Promise<Look> {
   return writeLook(
     `You design characters for a Japanese-learning app. Invent a new look for ${persona.displayName}, who teaches ${persona.specialty}. Personality: ${persona.personality}
-It must be clearly different from her current look, in hair, outfit and colours: ${current.prompt}`,
+It must be clearly different from her current look, in hair, outfit and colours: ${current.prompt}${genderNote(persona)}`,
     true,
   );
 }

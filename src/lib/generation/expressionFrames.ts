@@ -1,3 +1,4 @@
+import { soloTags } from '../gender';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import { EXPRESSIONS, EXPRESSION_TAGS } from '../../core/types/expression';
@@ -125,14 +126,14 @@ function sprites(): Sprite[] {
     const source = builtInArt(characterId)?.sprite ?? characterArt[characterId]?.spriteImagePath;
     if (!persona || !source) continue;
     const tags = withoutFaceTags(lookOf(persona, studioStates[characterId]).tags);
-    list.push({ characterId, name: persona.displayName, source, tags: `1girl, solo, ${tags}`, expressions: EXPRESSIONS });
+    list.push({ characterId, name: persona.displayName, source, tags: soloTags(tags), expressions: EXPRESSIONS });
   }
   // Those waiting at the bar, after everyone owned: the duel shows their faces and lips.
   for (const persona of pooledPersonas()) {
     const source = characterArt[persona.characterId]?.spriteImagePath;
     if (!source || list.some((s) => s.characterId === persona.characterId)) continue;
     const tags = withoutFaceTags(lookOf(persona, studioStates[persona.characterId]).tags);
-    list.push({ characterId: persona.characterId, name: persona.displayName, source, tags: `1girl, solo, ${tags}`, expressions: EXPRESSIONS });
+    list.push({ characterId: persona.characterId, name: persona.displayName, source, tags: soloTags(tags), expressions: EXPRESSIONS });
   }
   // He names no expressions, but he talks.
   list.push(HEADMASTER_SPRITE);

@@ -34,7 +34,7 @@ const CHIBI_STYLE = 'chibi, super deformed, big head, small body, full body, cen
 export const CHIBI_NEGATIVE = `${BASE_NEGATIVE}, two heads, multiple heads, extra head, extra face, duplicate, conjoined, 2girls, 2boys, multiple girls, multiple boys, multiple views, reference sheet, split screen, realistic proportions, tall, cropped, out of frame`;
 
 /** Her look tags that would fight the chibi: a second subject, a framing, a pose or something in her hands. */
-const NOT_FOR_CHIBI = /^(\d+\s*(girls?|boys?)|solo|multiple .*|upper body|cowboy shot|portrait|close-up|face focus|headshot|bust|.*\bpose|holding .*)$/i;
+const NOT_FOR_CHIBI = /^(\d+\s*(girls?|boys?)|solo|male focus|multiple .*|upper body|cowboy shot|portrait|close-up|face focus|headshot|bust|.*\bpose|holding .*)$/i;
 
 /** The prompt for one chibi pose, from her look tags (faces left out, the pose says them). */
 export function chibiPrompt(lookTags: string, pose: ChibiPose): string {
@@ -43,7 +43,8 @@ export function chibiPrompt(lookTags: string, pose: ChibiPose): string {
     .map((tag) => tag.trim())
     .filter((tag) => tag && !NOT_FOR_CHIBI.test(tag))
     .join(', ');
-  return ['1girl, solo, one head, single character', look, CHIBI_TAGS[pose], CHIBI_STYLE].filter(Boolean).join(', ');
+  const who = /^\s*1boy\b/i.test(lookTags) ? '1boy, solo, male focus' : '1girl, solo';
+  return [`${who}, one head, single character`, look, CHIBI_TAGS[pose], CHIBI_STYLE].filter(Boolean).join(', ');
 }
 
 export const chibiKey = (characterId: string, pose: ChibiPose) => `chibi:${characterId}:${pose}`;

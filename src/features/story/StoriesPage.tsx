@@ -13,7 +13,7 @@ import { LANGUAGE_NAMES } from '../../core/types/subject';
 import './story.css';
 
 
-const MODE_LABEL = { lesson: '', culture: 'Culture', personal: 'Her story' } as const;
+const MODE_LABEL = { lesson: '', culture: 'Culture', personal: 'Own story' } as const;
 
 /** Who tells it: whose story it is. Older stories have none: the first of the cast. */
 const hostOf = (story: Story) => story.host ?? story.cast[0] ?? null;

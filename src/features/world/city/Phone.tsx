@@ -1,3 +1,4 @@
+import { genderNote } from '../../../lib/gender';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowLeft, BookmarkPlus, CarTaxiFront, Check, ContactRound, Map as MapIcon, MessageCircle, Phone as PhoneIcon, PhoneOff, Search, Send, Smartphone, Users, X } from 'lucide-react';
@@ -283,7 +284,7 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
     const her = companionOf(contact);
     return {
       name: contact.name,
-      about: her ? `${her.persona.personality} The way you speak: ${her.persona.speechStyle}` : '',
+      about: her ? `${her.persona.personality} The way you speak: ${her.persona.speechStyle}${genderNote(her.persona)}` : '',
       doing: together ? 'out with the player' : her ? getCurrentActivity(her.persona.dailyRoutine).replace(/^you are /i, '').replace(/\.$/, '') : 'at home',
       memory: 'The player is someone you know well and care about.',
       languageName,

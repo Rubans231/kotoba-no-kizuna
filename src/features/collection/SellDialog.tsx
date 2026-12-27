@@ -60,7 +60,7 @@ export function SellDialog({ characterIds, need = 0, onClose }: Props) {
       const art = builtInArt(r.characterId);
       const sprite = art?.sprite ?? artSrc(useBoundStore.getState().characterArt[r.characterId]?.spriteImagePath);
       const sadPath = asset(frameKey(r.characterId, 'sad', 'closed'));
-      return { name: name(r.characterId), image: sprite ?? null, sad: sadPath ? artSrc(sadPath) : null };
+      return { name: name(r.characterId), image: sprite ?? null, sad: sadPath ? artSrc(sadPath) : null, persona: resolvePersona(r.characterId, useBoundStore.getState().proceduralCharacters) };
     });
     const shards = await sell(sales);
     setScene({ leaving, shards });
@@ -113,9 +113,9 @@ export function SellDialog({ characterIds, need = 0, onClose }: Props) {
                   )}
                   {r.count >= copies && (
                     <label className="row">
-                      Her chats
+                      The chats
                       <select className="field" value={r.fate} onChange={(e) => change(r.characterId, { fate: e.target.value as Row['fate'] })}>
-                        <option value="stash">Stash (back if she returns)</option>
+                        <option value="stash">Stash (back if they return)</option>
                         <option value="transfer" disabled={staying.length === 0}>Give to another companion</option>
                         <option value="delete">Delete</option>
                       </select>

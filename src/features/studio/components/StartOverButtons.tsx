@@ -20,7 +20,7 @@ export function StartOverButtons({ characterId, disabled, confirm }: StartOverBu
   if (asking) {
     return (
       <div className="row">
-        <span className="muted">Her current images move to the archive.</span>
+        <span className="muted">The current images move to the archive.</span>
         <button className="btn btn--danger" disabled={disabled} onClick={() => start(asking)}>
           Start over
         </button>

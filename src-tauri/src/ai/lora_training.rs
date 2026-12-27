@@ -38,7 +38,7 @@ impl Framing {
 /// each image gets a sequentially numbered filename and a matching .txt
 /// caption using the three-segment `|||` format Anima/kohya expects:
 ///
-///   {quality prefix if targeting Anima-Base}, 1girl, {trigger_word} ||| {visual_tags} ||| {framing tags}
+///   {quality prefix if targeting Anima-Base}, 1girl or 1boy, {trigger_word} ||| {visual_tags} ||| {framing tags}
 ///
 /// The first segment is the locked prefix (trigger word survives caption
 /// shuffling/dropout); the second is physical traits/outfit (allowed to
@@ -72,10 +72,15 @@ pub async fn assemble_dataset(
         .await
         .map_err(|e| format!("Couldn't create dataset directory {dataset_dir}: {e}"))?;
 
+    // Who it is stays in the locked segment. A man's tags begin with it (src/lib/gender.ts).
+    let (subject, visual_tags) = match visual_tags.strip_prefix("1boy") {
+        Some(rest) => ("1boy", rest.trim_start_matches([',', ' '])),
+        None => ("1girl", visual_tags),
+    };
     let segment_one = if use_quality_tags {
-        format!("masterpiece, best quality, score_7, safe, 1girl, {trigger_word}")
+        format!("masterpiece, best quality, score_7, safe, {subject}, {trigger_word}")
     } else {
-        format!("1girl, {trigger_word}")
+        format!("{subject}, {trigger_word}")
     };
 
     let caption = |image: &TrainingImage| format!("{segment_one} ||| {visual_tags} ||| {}", image.framing.caption_tags());
@@ -485,6 +490,20 @@ mod tests {
         let images: Vec<TrainingImage> =
             paths.iter().map(|path| TrainingImage { path, framing: Framing::CloseUp }).collect();
         assemble_dataset(&images, "aoi", "blue hair", false, &dir.to_string_lossy()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn captions_a_man_as_one() {
+        let dir = temp_dir();
+        let image = dir.join("source.png");
+        std::fs::write(&image, b"x").unwrap();
+        let out = dir.join("dataset");
+        let path = image.to_string_lossy().to_string();
+        let images = [TrainingImage { path: &path, framing: Framing::CloseUp }];
+        assemble_dataset(&images, "kai", "1boy, male focus, black hair", false, &out.to_string_lossy()).await.unwrap();
+        let caption = std::fs::read_to_string(out.join("001.txt")).unwrap();
+        assert!(caption.starts_with("1boy, kai ||| male focus, black hair ||| "), "{caption}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]

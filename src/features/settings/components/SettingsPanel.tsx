@@ -20,6 +20,27 @@ import { useT } from '../../../lib/i18n';
 import { VoiceOptions } from './VoiceSettings';
 import '../../../panels.css';
 
+/** Who comes from the banners and the shop. */
+function WhoSettings() {
+  const men = Math.round(useBoundStore((s) => s.settings.maleShare) * 100);
+  const said = men === 0 ? 'Only women' : men === 100 ? 'Only men' : `${100 - men}% women, ${men}% men`;
+  return (
+    <section className="card">
+      <h3>New companions</h3>
+      <label className="row" style={{ gap: 12 }}>
+        <span>Women</span>
+        <input type="range" min={0} max={100} step={5} value={men} aria-label="How many new companions are men" aria-valuetext={said} onChange={(e) => changeSettings({ maleShare: Number(e.target.value) / 100 })} style={{ flex: 1 }} />
+        <span>Men</span>
+        <strong style={{ minWidth: '13em', textAlign: 'right' }}>{said}</strong>
+      </label>
+      <p className="muted" style={{ margin: '8px 0 0' }}>
+        For the companions invented for you: the Random and seasonal banners, and the shop. Each is a roll of the dice, so it evens out over several. A few are made ahead, so a change shows after those; at either
+        end it holds at once. Companions you have stay as they are.
+      </p>
+    </section>
+  );
+}
+
 function CharacterArtSettings() {
   const loraEnabled = useBoundStore((s) => s.settings.loraEnabled);
   const autoStudio = useBoundStore((s) => s.settings.autoStudio);
@@ -137,6 +158,7 @@ export function SettingsPanel() {
       {section === 'Companions' && (
         <>
           <FavouriteSettings />
+          <WhoSettings />
           <CharacterArtSettings />
         </>
       )}

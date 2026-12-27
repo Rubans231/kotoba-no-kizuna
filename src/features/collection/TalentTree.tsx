@@ -1,3 +1,4 @@
+import { aboutThem } from '../../lib/gender';
 import { Heart, Coins, Sparkles } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { resolvePersona } from '../../lib/personaResolver';
@@ -20,7 +21,9 @@ export function TalentTree({ characterId, onClose }: { characterId: string; onCl
   useBoundStore((s) => s.profile?.gems);
   useBoundStore((s) => s.companions);
   const generated = useBoundStore((s) => s.proceduralCharacters);
-  const name = resolvePersona(characterId, generated)?.displayName ?? 'Her';
+  const persona = resolvePersona(characterId, generated);
+  const name = persona?.displayName ?? 'Her';
+  const of = (text: string) => aboutThem(text, persona);
   const talents = talentsFor(characterId);
   const resonance = state.resonance[characterId] ?? 0;
   const earned = state.earned[characterId] ?? 0;
@@ -32,9 +35,10 @@ export function TalentTree({ characterId, onClose }: { characterId: string; onCl
           <div>
             <h3>{name}&rsquo;s talents</h3>
             <p className="muted">
-              Hers alone. Each grows over five ranks with resonance, which only time with her gives: {RESONANCE.reply} for each of her replies, {RESONANCE.review} for each card you review
-              while she&rsquo;s your companion, {RESONANCE.storyHost} for a story she hosts ({RESONANCE.storyAnswer} more for each right answer), {RESONANCE.copy} for each copy of her. Higher ranks need a
-              deeper bond, and the last two gems.
+              {of(
+                `Hers alone. Each grows over five ranks with resonance, which only time with her gives: ${RESONANCE.reply} for each of her replies, ${RESONANCE.review} for each card you review while she’s your companion, ${RESONANCE.storyHost} for a story she hosts (${RESONANCE.storyAnswer} more for each right answer), ${RESONANCE.copy} for each copy of her.`,
+              )}{' '}
+              Higher ranks need a deeper bond, and the last two gems.
             </p>
           </div>
           <div className="talents__resonance" title={`${earned} earned in all`}>

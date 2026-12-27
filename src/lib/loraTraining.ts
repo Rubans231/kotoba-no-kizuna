@@ -1,3 +1,4 @@
+import { soloTags } from './gender';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useBoundStore } from '../store/useBoundStore';
@@ -185,7 +186,7 @@ const LORA_TEST_WEIGHT = 0.8;
  * don't belong here - they fight the LoRA and override the character.
  */
 export function buildLoraTestPrompt(triggerWord: string, visualTags: string): string {
-  return `${triggerWord}, 1girl, solo, ${visualTags}, close-up, face focus, looking at viewer, simple background`;
+  return `${triggerWord}, ${soloTags(visualTags)}, close-up, face focus, looking at viewer, simple background`;
 }
 
 /**

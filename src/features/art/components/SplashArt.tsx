@@ -31,7 +31,7 @@ export function SplashArt({ characterId, width }: SplashArtProps) {
   if (!src) {
     return (
       <div
-        title={drawing ? 'Drawing her design...' : 'No art yet (is ComfyUI running?)'}
+        title={drawing ? 'Drawing the design...' : 'No art yet (is ComfyUI running?)'}
         style={{
           width,
           height,
@@ -75,7 +75,7 @@ export function SplashArt({ characterId, width }: SplashArtProps) {
             cursor: 'pointer',
           }}
         >
-          Review her design
+          Review the design
         </button>
       )}
       {open && (

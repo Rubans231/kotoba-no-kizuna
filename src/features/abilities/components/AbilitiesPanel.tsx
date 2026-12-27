@@ -43,8 +43,8 @@ export function AbilitiesPanel() {
     <div className="talents-page">
       <h2>Talents</h2>
       <p className="muted">
-        Every companion has three talents of her own: her signature way of teaching, her heart, and her fortune. They grow over five ranks with resonance, which only
-        time with her gives: talking, studying while she&rsquo;s your companion, her stories, copies of her. It takes a long time; a fully awakened signature is
+        Every companion has three talents of their own: a signature way of teaching, a heart, and a fortune. They grow over five ranks with resonance, which only
+        time together gives: talking, studying with them as your companion, their stories, copies. It takes a long time; a fully awakened signature is
         taken on by every companion.
       </p>
 

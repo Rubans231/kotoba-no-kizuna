@@ -191,7 +191,7 @@ function StagePicker({ onClose }: { onClose: () => void }) {
       <div className="pf-picker-modal pf-stage-picker">
         <h3>Who stands on your profile</h3>
         <p className="muted">
-          <Heart size={12} /> She becomes your favourite: she greets you and cheers you on in reviews too.
+          <Heart size={12} /> This makes a favourite, who greets you and cheers you on in reviews too.
         </p>
         <div className="pf-stage-picker__who">
           {owned.map((c) => (
@@ -209,11 +209,11 @@ function StagePicker({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <h4>What of her</h4>
+        <h4>Which picture</h4>
         {options.length === 0 ? (
-          <p className="muted">No art of her yet.</p>
+          <p className="muted">No art yet.</p>
         ) : (
-          <div className="pf-stage-picker__what" role="listbox" aria-label="What of her">
+          <div className="pf-stage-picker__what" role="listbox" aria-label="Which picture">
             {options.map((o) => (
               <button
                 key={o.value}
@@ -332,7 +332,7 @@ function Companions() {
   return (
     <section className="pf-card pf-card--solid pf-card--2 pf-wide">
       <h3>Your companions</h3>
-      <p className="muted">The heart makes one your favourite: she stands on your profile, greets you and cheers you on.</p>
+      <p className="muted">The heart makes one your favourite, who stands on your profile, greets you and cheers you on.</p>
       <BondsCard all />
     </section>
   );

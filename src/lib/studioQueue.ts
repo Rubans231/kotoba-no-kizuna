@@ -1,3 +1,4 @@
+import { genderNote } from './gender';
 import { queueMissingArt } from './artQueue';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
@@ -102,7 +103,7 @@ async function drawNextEmotion(persona: CompanionPersona, state: StudioState): P
   // Poses written for her once, from her look: the same set for the redraws too.
   let poses = asset(posesKey(characterId)) ? (JSON.parse(asset(posesKey(characterId)) as string) as Record<string, string>) : null;
   if (!poses) {
-    poses = await writePoses(persona.displayName, look, persona.personality);
+    poses = await writePoses(persona.displayName, look, persona.personality + genderNote(persona));
     await recordAsset(posesKey(characterId), JSON.stringify(poses));
   }
   log('info', `${persona.displayName}: drawing ${emotion} (${state.trainingSetPaths.length + 1}/${EMOTIONS.length})...`);

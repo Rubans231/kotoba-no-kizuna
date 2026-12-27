@@ -17,17 +17,17 @@ export function CompanionChats({ subjectId, instanceId, current }: { subjectId: 
 
   return (
     <>
-      <button className="btn btn--small" disabled={!started} onClick={() => newCompanionChat(subjectId, instanceId)} title="Start over without what was said so far. The old chat is kept, and she remembers you.">
+      <button className="btn btn--small" disabled={!started} onClick={() => newCompanionChat(subjectId, instanceId)} title="Start over without what was said so far. The old chat is kept, and they remember you.">
         <MessageSquarePlus size={14} /> New chat
       </button>
-      <button className="btn btn--small" onClick={() => setListing(true)} title="Old chats with her">
+      <button className="btn btn--small" onClick={() => setListing(true)} title="Old chats">
         <History size={14} /> Chats
       </button>
       {listing && (
         <Modal label="Chats" onClose={() => setListing(false)}>
           <div className="hm-chats">
             <h3>Chats</h3>
-            <p className="muted">Old chats are kept. She is the same in all of them, and remembers what you told her.</p>
+            <p className="muted">Old chats are kept. Your companion is the same in all of them, and remembers what you said.</p>
             {chats.length === 0 && <p className="muted">No chats yet.</p>}
             <ul>
               {chats.map((chat) => (

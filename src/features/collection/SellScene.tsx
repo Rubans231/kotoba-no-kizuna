@@ -1,3 +1,5 @@
+import type { CompanionPersona } from '../../core/types/companion';
+import { aboutThem, genderOf } from '../../lib/gender';
 import { useEffect, useMemo, useState } from 'react';
 import { playSfx } from '../../lib/summon/sfx';
 import { Scene3D } from '../scene3d/Scene3D';
@@ -12,6 +14,8 @@ export interface Leaving {
   image: string | null;
   /** Her sad face, if she has one. */
   sad: string | null;
+  /** Who it is, for the words (lib/gender.ts). */
+  persona?: Pick<CompanionPersona, 'visualTags'>;
 }
 
 interface Slide {
@@ -79,7 +83,7 @@ export function SellScene({ leaving, shards, onDone }: { leaving: Leaving[]; sha
         {step >= 1 && <div className="scene__shards">+{shards} shards</div>}
       </div>
       <p className="scene__caption" key={step}>
-        {slide.caption}
+        {leaving.every((who) => genderOf(who.persona) === 'male') ? aboutThem(slide.caption, leaving[0]?.persona) : slide.caption}
         {more > 0 && step >= 3 ? ` (and ${more} more)` : ''}
       </p>
       <div className="scene__bar scene__bar--bottom" />

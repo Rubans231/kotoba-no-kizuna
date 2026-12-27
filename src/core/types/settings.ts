@@ -1,3 +1,4 @@
+import { DEFAULT_MALE_SHARE } from '../../lib/gender';
 import type { QuestLog } from '../../lib/world/quests';
 import type { Acquaintance } from '../../lib/world/city/people/talk';
 import type { Tendencies } from '../../lib/world/city/people/tendencies';
@@ -107,6 +108,8 @@ export interface AppSettings {
   setupDone: boolean;
   /** The player stopped the background generation; it waits until they start it again. */
   generationPaused: boolean;
+  /** Of the companions made for the player, how many are men: 0 to 1 (lib/gender.ts). */
+  maleShare: number;
   /** The groups of the background generation in the order the player gave them; empty: the app's (lib/generation/order.ts). */
   generationOrder: string[];
   /** Auto conversation: she goes on by herself, and chases an answer to her questions (src/lib/autoTalk.ts). */
@@ -158,6 +161,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: { ui: 'en', model: 'en' },
   setupDone: false,
   generationPaused: false,
+  maleShare: DEFAULT_MALE_SHARE,
   generationOrder: [],
   autoFix: false,
   setupChoice: null,

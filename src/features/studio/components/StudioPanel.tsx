@@ -1,3 +1,4 @@
+import { aboutThem } from '../../../lib/gender';
 import { useState } from 'react';
 import { changeSettings } from '../../../lib/settings';
 import { useBoundStore } from '../../../store/useBoundStore';
@@ -20,7 +21,7 @@ import '../../../panels.css';
 import './studio.css';
 
 const STAGE_LABELS: Record<StudioState['stage'], string> = {
-  design: 'drawing her design',
+  design: 'drawing the design',
   design_review: 'design to review',
   training_set: 'drawing training images',
   set_review: 'images to review',
@@ -28,6 +29,7 @@ const STAGE_LABELS: Record<StudioState['stage'], string> = {
 };
 
 function CharacterStudio({ persona, state }: { persona: CompanionPersona; state: StudioState }) {
+  const of = (text: string) => aboutThem(text, persona);
   const { characterId, stage } = state;
   const job = useBoundStore((s) => s.studioJobs[characterId]);
   const loraEnabled = useBoundStore((s) => s.settings.loraEnabled);
@@ -57,7 +59,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
       )}
 
       {stage === 'design' && (
-        <div className="studio-placeholder">{state.errorMessage ? 'No picture yet' : 'Drawing her design...'}</div>
+        <div className="studio-placeholder">{state.errorMessage ? 'No picture yet' : of('Drawing her design...')}</div>
       )}
 
       {stage === 'design_review' && state.baseImagePath && (
@@ -67,7 +69,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
           job={job}
           onEdit={(edit) => void editDesign(characterId, edit)}
         >
-          <h3 style={{ marginTop: 0 }}>Do you like her?</h3>
+          <h3 style={{ marginTop: 0 }}>{of('Do you like her?')}</h3>
           <p className="muted" style={{ marginBottom: 12 }}>
             {lookOf(persona, state).prompt}
           </p>
@@ -80,7 +82,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
                 else approveDesign(characterId);
               }}
             >
-              {loraEnabled ? 'Yes, draw her training images' : 'Yes, draw her emotions'}
+              {of(loraEnabled ? 'Yes, draw her training images' : 'Yes, draw her emotions')}
             </button>
           </div>
           <label className="row" style={{ cursor: 'pointer', marginBottom: 8 }}>
@@ -93,7 +95,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
               <div className="modal__body card" onClick={(e) => e.stopPropagation()}>
                 <h3>Create characters automatically?</h3>
                 <p style={{ margin: '8px 0' }}>
-                  From now on every new character is approved as soon as she is drawn, with no chance to look first.
+                  From now on every new character is approved as soon as they are drawn, with no chance to look first.
                 </p>
                 <p className="muted" style={{ marginBottom: 12 }}>
                   To go back to checking each one: Settings, then Character art, then turn off &ldquo;Create characters automatically&rdquo;.
@@ -148,8 +150,8 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
         <div className="card">
           <h3>{persona.displayName} is ready</h3>
           <p className="muted" style={{ marginBottom: 12 }}>
-            Her art is drawn from these reference images
-            {loraEnabled && (state.loraPath ? ', and from her trained LoRA' : '; her LoRA is waiting to be trained')}.
+            {of('Her art')} is drawn from these reference images
+            {loraEnabled && of(state.loraPath ? ', and from her trained LoRA' : '; her LoRA is waiting to be trained')}.
           </p>
           <div className="image-grid" style={{ marginBottom: 16 }}>
             {referenceImages(state).map((path) => (
@@ -162,7 +164,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
           </div>
           <div className="row">
             <button className="btn" disabled={busy} onClick={() => void reopenSet(characterId)}>
-              Change her training images
+              {of('Change her training images')}
             </button>
             <StartOverButtons characterId={characterId} disabled={busy} confirm />
           </div>

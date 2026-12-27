@@ -1,3 +1,4 @@
+import { aboutThem } from '../../../lib/gender';
 import { useEffect, useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import {
@@ -137,7 +138,7 @@ export function RandomBannerScreen() {
       setStaging(null);
       if (how === 'ready') {
         const opponent = { characterId: persona?.characterId ?? null, name: persona?.displayName ?? HOUSE[Math.floor(Math.random() * HOUSE.length)], persona };
-        const end = await new Promise<Side | 'left'>((resolve) => setDuel({ fate: outcome.hit ? 'you' : 'her', opponent, stakes: 'Outdrink her and she comes home with you. Lose, and the bar still pays.', done: resolve }));
+        const end = await new Promise<Side | 'left'>((resolve) => setDuel({ fate: outcome.hit ? 'you' : 'her', opponent, stakes: aboutThem('Outdrink her and she comes home with you. Lose, and the bar still pays.', persona), done: resolve }));
         setDuel(null);
         walkedOut = end === 'left';
       } else walkedOut = true;
@@ -202,7 +203,7 @@ export function RandomBannerScreen() {
       <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
         A drinking duel with the one who would come home with you: three glasses, one bites, and
         whoever passes out first loses. Cards and bent rules change how it goes, not the odds:
-        one in six to win her (68% three-star / 25% four-star / 7% five-star), and if you lose
+        one in six to win them (68% three-star / 25% four-star / 7% five-star), and if you lose
         the bar gives you a look for your profile. Every win is a brand-new character.
       </div>
 
@@ -257,7 +258,7 @@ export function RandomBannerScreen() {
             </>
           ) : (
             <div>
-              <div style={{ color: 'var(--muted)' }}>She wins this one. The bar pays you anyway:</div>
+              <div style={{ color: 'var(--muted)' }}>The house wins this one. The bar pays you anyway:</div>
               <strong>{lastResult.prize}</strong>
             </div>
           )}
@@ -295,7 +296,7 @@ export function RandomBannerScreen() {
                     <button
                       onClick={() => handleWager(instance.instanceId)}
                       disabled={wagerInProgress !== null}
-                      title="Bet her on one more spin - win and she's replaced by someone new, lose and she's gone"
+                      title={aboutThem("Bet her on one more spin - win and she's replaced by someone new, lose and she's gone", persona)}
                       style={{
                         padding: '5px 10px',
                         borderRadius: 6,

@@ -22,6 +22,13 @@ A successful pull on the [Random banner](banners.md#random-banner) has the local
 model invent a new companion. The pull decides rarity, not the model. Each gets a
 `proc_<uuid>` ID and is stored in `procedural_characters`.
 
+**Women and men.** **Settings > Companions > New companions** sets how many of them are men:
+20% unless you change it, from only women to only men (`settings.maleShare`). It is a roll of the
+dice for each one. A few are made ahead, so a change shows after those; at either end it holds at
+once (whoever you no longer want waits, in case you change your mind). Those you have stay as
+they are. A man's look tags begin with `1boy`, and that is what says so everywhere
+(`src/lib/gender.ts`): his art and LoRA captions, his voice, the prompts and the interface's words.
+
 ## Persona fields
 
 Defined by `CompanionPersona` in `src/core/types/companion.ts`.

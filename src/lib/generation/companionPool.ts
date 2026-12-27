@@ -1,3 +1,4 @@
+import { isWanted } from '../gender';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { ProceduralCharacterPersona } from '../../core/types/proceduralCharacter';
 import { COMPANIONS } from '../../data/companions';
@@ -21,7 +22,9 @@ const PREFIX = 'pool:';
 function pooled(rarity: RandomBannerRarity): [string, ProceduralCharacterPersona][] {
   return Object.entries(useBoundStore.getState().generatedAssets)
     .filter(([key]) => key.startsWith(`${PREFIX}${rarity}:`))
-    .map(([key, value]) => [key, JSON.parse(value) as ProceduralCharacterPersona]);
+    .map(([key, value]): [string, ProceduralCharacterPersona] => [key, JSON.parse(value) as ProceduralCharacterPersona])
+    // Who the player no longer wants stays there unseen: they may change their mind.
+    .filter(([, persona]) => isWanted(persona, useBoundStore.getState().settings.maleShare));
 }
 
 /** What every companion is good at, also those waiting in the pool, so that a new one is good at something else. */

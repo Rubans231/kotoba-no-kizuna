@@ -1,3 +1,4 @@
+import { genderNote } from './gender';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
@@ -169,7 +170,7 @@ async function writeCheers(persona: CompanionPersona): Promise<void> {
   const { subjects, activeSubjectId } = useBoundStore.getState();
   const subject = subjects.find((s) => s.id === activeSubjectId) ?? subjects[0];
   const language = subject?.language ?? '';
-  const reply = await askModel([{ role: 'system', content: cheerPrompt(persona, { language, level: subject?.level ?? '' }) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], language ? 3000 : 1500);
+  const reply = await askModel([{ role: 'system', content: cheerPrompt(persona, { language, level: subject?.level ?? '' }) + genderNote(persona) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], language ? 3000 : 1500);
   const lines = cleanCheers(parseModelJson(reply.content ?? ''), language);
   if (!lines) throw new Error(`The model wrote too few of her lines${language ? `, or not in ${languageName(language)}` : ''}`);
   await recordAsset(linesKey(persona.characterId), JSON.stringify({ v: VERSION, language, lines } satisfies SavedLines));

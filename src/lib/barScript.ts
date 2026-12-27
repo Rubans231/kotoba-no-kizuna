@@ -1,3 +1,4 @@
+import { genderNote } from './gender';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
@@ -425,7 +426,7 @@ export async function writeScript(persona: CompanionPersona): Promise<void> {
   const { subjects, activeSubjectId } = useBoundStore.getState();
   const subject = subjects.find((s) => s.id === activeSubjectId) ?? subjects[0];
   const language = subject?.language ?? '';
-  const reply = await askModel([{ role: 'system', content: scriptPrompt(persona, { language, level: subject?.level ?? '' }) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], language ? 6000 : 3000);
+  const reply = await askModel([{ role: 'system', content: scriptPrompt(persona, { language, level: subject?.level ?? '' }) + genderNote(persona) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], language ? 6000 : 3000);
   const lines = cleanScript(parseModelJson(reply.content ?? ''), language);
   // A few missing ones are said in the generic words; most missing means it went wrong.
   if (Object.keys(lines).length < allSlots().length / 2) throw new Error(`The model wrote too few of her lines${language ? `, or not in ${languageName(language)}` : ''}`);

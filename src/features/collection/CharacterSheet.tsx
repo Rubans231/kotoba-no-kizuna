@@ -12,20 +12,12 @@ import { diaryOf } from '../../lib/life';
 import { SaidText } from '../shell/SaidText';
 import { RELATIONSHIP_DIMENSIONS } from '../../lib/relationship';
 import type { RelationshipStats } from '../../lib/relationship';
-import type { TeachingArchetype } from '../../core/types/companion';
+import { aboutThem, kindName } from '../../lib/gender';
 import { speak, stopSpeaking } from '../../lib/voice/player';
 import { useCanSpeak, voiceForPersona } from '../../lib/voice/voices';
 import { Modal } from '../shell/Modal';
 import { FramesRedraw } from '../art/components/FramesRedraw';
 import './collection.css';
-
-const ARCHETYPES: Record<TeachingArchetype, string> = {
-  professor: 'The professor',
-  big_sister: 'The big sister',
-  detective: 'The detective',
-  idol: 'The idol',
-  historian: 'The historian',
-};
 
 const STAT_NAMES: Record<keyof RelationshipStats, string> = {
   trust: 'Trust',
@@ -63,6 +55,7 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
   const days = diaryOf(characterId).slice(-3).reverse();
   const arc = days[0]?.arc;
   const routine = persona.dailyRoutine;
+  const of = (text: string) => aboutThem(text, persona);
 
   const close = () => {
     if (voicing) stopSpeaking();
@@ -95,17 +88,17 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
               {persona.displayName} {instance && <HeartButton instanceId={instance.instanceId} size={17} />}
             </h2>
             <p className="muted">
-              {ARCHETYPES[persona.archetype] ?? persona.archetype} · {persona.specialty}
+              {kindName(persona) ?? persona.archetype} · {persona.specialty}
             </p>
           </header>
 
           <div className="csheet__actions">
             <button className="btn btn--primary btn--small" onClick={chat}>
-              <MessageCircle size={14} /> Talk with her
+              <MessageCircle size={14} /> {of('Talk with her')}
             </button>
             {canSpeak && (
               <button className="btn btn--small" onClick={hear}>
-                <Volume2 size={14} /> {voicing ? 'Stop' : 'Hear her voice'}
+                <Volume2 size={14} /> {voicing ? 'Stop' : of('Hear her voice')}
               </button>
             )}
             <button className="btn btn--small" onClick={onSkills}>
@@ -119,38 +112,38 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
 
           <section>
             <h4>Right now</h4>
-            <p>{aboutHer(getCurrentActivity(routine, new Date()))}</p>
+            <p>{of(aboutHer(getCurrentActivity(routine, new Date())))}</p>
             {arc && <p className="muted">Lately: {arc}</p>}
           </section>
 
           <section>
-            <h4>Who she is</h4>
+            <h4>{of('Who she is')}</h4>
             <p>{persona.personality}</p>
             <dl className="csheet__facts">
-              <dt>How she teaches</dt>
+              <dt>{of('How she teaches')}</dt>
               <dd>{persona.teachingPhilosophy}</dd>
-              <dt>How she talks</dt>
+              <dt>{of('How she talks')}</dt>
               <dd>{persona.speechStyle}</dd>
             </dl>
           </section>
 
           <section>
-            <h4>Her day</h4>
+            <h4>{of('Her day')}</h4>
             <dl className="csheet__facts">
               <dt>Morning</dt>
-              <dd>{aboutHer(routine.morning)}</dd>
+              <dd>{of(aboutHer(routine.morning))}</dd>
               <dt>Afternoon</dt>
-              <dd>{aboutHer(routine.afternoon)}</dd>
+              <dd>{of(aboutHer(routine.afternoon))}</dd>
               <dt>Evening</dt>
-              <dd>{aboutHer(routine.evening)}</dd>
+              <dd>{of(aboutHer(routine.evening))}</dd>
               <dt>Late at night</dt>
-              <dd>{aboutHer(routine.lateNight)}</dd>
+              <dd>{of(aboutHer(routine.lateNight))}</dd>
             </dl>
           </section>
 
           {days.length > 0 && (
             <section>
-              <h4>Her diary</h4>
+              <h4>{of('Her diary')}</h4>
               {days.map((d) => (
                 <p key={d.day} className="csheet__diary">
                   <small className="muted">{new Date(`${d.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</small>{' '}
@@ -162,7 +155,7 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
 
           {instance && (
             <section>
-              <h4>You and her · bond level {instance.affectionLevel}</h4>
+              <h4>{of('You and her')} · bond level {instance.affectionLevel}</h4>
               <div className="csheet__stats">
                 {RELATIONSHIP_DIMENSIONS.map((key) => {
                   const value = Math.round(instance.relationshipStats[key] ?? 0);
@@ -181,7 +174,7 @@ export function CharacterSheet({ characterId, onClose, onSkills, onSell }: { cha
           )}
 
           <section>
-            <h4>Her talents · {resonance} resonance</h4>
+            <h4>{of('Her talents')} · {resonance} resonance</h4>
             <ul className="csheet__talents">
               {talents.map((t) => (
                 <li key={t.kind} title={t.description}>

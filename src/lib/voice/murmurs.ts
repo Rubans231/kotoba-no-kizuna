@@ -1,3 +1,4 @@
+import { genderNote } from '../gender';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { CompanionPersona } from '../../core/types/companion';
@@ -175,7 +176,7 @@ export function murmursOutdated(lines: Lines, language: string): boolean {
 
 async function writeMurmurs(persona: CompanionPersona, language: string): Promise<void> {
   await waitForQuiet();
-  const reply = await askModel([{ role: 'system', content: murmurPrompt(persona, language) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], 600);
+  const reply = await askModel([{ role: 'system', content: murmurPrompt(persona, language) + genderNote(persona) }, { role: 'user', content: 'Write them now, as JSON only.' }], [], 600);
   const lines = cleanMurmurs(parseModelJson(reply.content ?? ''), language);
   if (!lines) throw new Error('The model wrote too few of her murmurs');
   await recordAsset(linesKey(persona.characterId, language), JSON.stringify({ v: VERSION, lines }));

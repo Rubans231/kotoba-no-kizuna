@@ -1,3 +1,4 @@
+import { aboutThem } from '../../lib/gender';
 import { useMemo } from 'react';
 import { Pencil } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
@@ -35,7 +36,7 @@ export function ProfileHero({ characterId, onChange }: { characterId: string; on
     <aside className={`pf-stage ${view?.cutout ? 'pf-stage--cutout' : 'pf-stage--fill'}`} aria-label={name ? `${name}, on your profile` : 'Your profile character'}>
       <div className="pf-stage__art">
         {!view ? (
-          <p className="pf-stage__empty muted">No art of her yet. It is drawn in the background, or choose what to show.</p>
+          <p className="pf-stage__empty muted">{aboutThem('No art of her yet.', persona)} It is drawn in the background, or choose what to show.</p>
         ) : view.kind === 'video' ? (
           <ClipPlayer src={src ?? ''} poster={art.splash} label={name} className="pf-stage__img" />
         ) : view.kind === 'animated' ? (
@@ -46,7 +47,7 @@ export function ProfileHero({ characterId, onChange }: { characterId: string; on
         {view?.cutout && <span className="pf-stage__floor" aria-hidden />}
       </div>
       {line && <SaidText said={line.said} language={line.language} className="pf-stage__line" quoted />}
-      <button className="btn btn--small pf-stage__change" onClick={onChange} title="Who stands here, and what of her">
+      <button className="btn btn--small pf-stage__change" onClick={onChange} title={aboutThem('Who stands here, and what of her', persona)}>
         <Pencil size={13} /> Change
       </button>
       {persona && (

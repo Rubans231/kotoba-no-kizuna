@@ -58,12 +58,12 @@ function NewAssignment({ onDone }: { onDone: (first: string) => void }) {
           {owned.map((c) => <option key={c.instanceId} value={c.instanceId}>{resolvePersona(c.characterId, proceduralCharacters)?.displayName ?? c.characterId}</option>)}
         </select>
       </label>
-      <label>On <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="A topic (or leave it to her)" /></label>
+      <label>On <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="A topic (or leave it to them)" /></label>
       <label>How many
         <select value={count} onChange={(e) => setCount(Number(e.target.value))}>{[1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select>
       </label>
       {error && <p className="error-text">{error}</p>}
-      <button className="btn btn--primary" disabled={busy || !subjectId || !instanceId} onClick={() => void ask()}>{busy ? 'She is thinking...' : 'Set it'}</button>
+      <button className="btn btn--primary" disabled={busy || !subjectId || !instanceId} onClick={() => void ask()}>{busy ? 'Thinking...' : 'Set it'}</button>
     </section>
   );
 }

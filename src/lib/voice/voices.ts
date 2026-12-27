@@ -6,24 +6,28 @@ import type { CompanionPersona } from '../../core/types/companion';
 import type { StudyCard } from '../../core/types/study';
 import type { Voice, VoiceSettings } from '../../core/types/voice';
 import type { EngineSlice } from '../../store/slices/createEngineSlice';
-import { ARCHETYPE_VOICES, BUILT_IN_VOICES, HEADMASTER_VOICE, cardVoice } from '../../data/voices';
+import { ARCHETYPE_VOICES, BUILT_IN_VOICES, HEADMASTER_VOICE, MALE_ARCHETYPE_VOICES, cardVoice } from '../../data/voices';
+import { genderOf } from '../gender';
 import { resolvePersona } from '../personaResolver';
 import { changeSettings } from '../settings';
 import { subtreeIds } from '../study/decks';
 import { speak, stopSpeaking } from './player';
 
+/** A voice that suits what kind of person they are. */
+const kindVoice = (persona: CompanionPersona | undefined): Voice => (genderOf(persona) === 'male' ? MALE_ARCHETYPE_VOICES : ARCHETYPE_VOICES)[persona?.archetype ?? 'professor'];
+
 /** A character's voice: the player's choice, else her own, else one that suits her kind. */
 export function voiceOf(characterId: string, chosen: Record<string, Voice>, generated: Record<string, ProceduralCharacterPersona>): Voice {
   const own = chosen[characterId] ?? BUILT_IN_VOICES[characterId];
   if (own) return own;
-  return ARCHETYPE_VOICES[resolvePersona(characterId, generated)?.archetype ?? 'professor'];
+  return kindVoice(resolvePersona(characterId, generated));
 }
 
 /** The voice of someone who may not be a companion yet (the one across the bar): her own if known, else her kind's. */
 export function voiceForPersona(persona: CompanionPersona | null | undefined): Voice {
   if (!persona) return ARCHETYPE_VOICES.big_sister;
   const chosen = useBoundStore.getState().settings.voice.voices;
-  return chosen[persona.characterId] ?? BUILT_IN_VOICES[persona.characterId] ?? ARCHETYPE_VOICES[persona.archetype];
+  return chosen[persona.characterId] ?? BUILT_IN_VOICES[persona.characterId] ?? kindVoice(persona);
 }
 
 export function changeVoiceSettings(patch: Partial<VoiceSettings>): void {

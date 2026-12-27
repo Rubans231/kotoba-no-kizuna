@@ -22,7 +22,7 @@ function characterLines(): Line[] {
   const { proceduralCharacters } = useBoundStore.getState();
   const studio = studioWork().map(({ persona, state }, i) => ({
     key: persona.characterId,
-    label: `${persona.displayName}: ${state.stage === 'design' ? 'her design' : 'her expressions'}`,
+    label: `${persona.displayName}: ${state.stage === 'design' ? 'the design' : 'the expressions'}`,
     // It goes from image to image: the first is the one being drawn.
     making: i === 0,
     first: () => drawCharacterFirst(persona.characterId),

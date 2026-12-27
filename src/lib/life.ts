@@ -1,3 +1,4 @@
+import { genderNote } from './gender';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { ChatMessage } from '../core/types/chat';
@@ -127,7 +128,7 @@ async function writeDay(persona: CompanionPersona, day: string): Promise<void> {
   await waitForQuiet();
   const before = diaryOf(persona.characterId).filter((d) => d.day < day).slice(-2);
   const subject = diaryLanguage();
-  const reply = await askModel([{ role: 'system', content: diaryPrompt(persona, day, before, subject) }, { role: 'user', content: 'Write it.' }], [], subject.language ? 900 : 400);
+  const reply = await askModel([{ role: 'system', content: diaryPrompt(persona, day, before, subject) + genderNote(persona) }, { role: 'user', content: 'Write it.' }], [], subject.language ? 900 : 400);
   const written = parseModelJson<{ entry?: string; entry_reading?: string; entry_meaning?: string; arc?: string }>(reply.content ?? '');
   const said = toSaid({ say: written.entry, reading: written.entry_reading, meaning: written.entry_meaning }, subject.language, 500);
   if (!said) throw new Error(subject.language ? `The diary came back empty, or not in ${languageName(subject.language)}` : 'The diary came back empty');

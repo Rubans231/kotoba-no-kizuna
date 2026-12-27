@@ -1,3 +1,4 @@
+import { genderNote } from '../gender';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
@@ -252,7 +253,7 @@ async function writeOneStory(retell?: Story): Promise<void> {
     languageName: LANGUAGE_NAMES[subject.language],
     retell,
   };
-  const story = await writeUntilItWorks(storyPrompt(brief), subject, (draft) =>
+  const story = await writeUntilItWorks(storyPrompt(brief) + cast.map(genderNote).join(''), subject, (draft) =>
     readStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString(), language: subject.language }),
   );
   story.host = host.characterId;
@@ -287,7 +288,7 @@ async function writeMoment(persona: CompanionPersona): Promise<void> {
   const language = subject?.language ?? '';
   // Her own room: the picture behind her in chat.
   const room = builtInArt(persona.characterId)?.scene ?? useBoundStore.getState().characterArt[persona.characterId]?.chatBackgroundImagePath ?? '';
-  const moment = await writeUntilItWorks(momentPrompt(who, mood, recent, { language, level: subject?.level ?? '' }), { language, level: subject?.level ?? '' }, (draft) =>
+  const moment = await writeUntilItWorks(momentPrompt(who, mood, recent, { language, level: subject?.level ?? '' }) + genderNote(persona), { language, level: subject?.level ?? '' }, (draft) =>
     readStory({ ...(draft as Record<string, unknown>), places: [{ id: 'room', look: 'her room' }] }, [who], {
       id: crypto.randomUUID().slice(0, 8),
       kind: 'moment',

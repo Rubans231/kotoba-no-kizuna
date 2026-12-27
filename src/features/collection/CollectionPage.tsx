@@ -38,7 +38,7 @@ function Card({ characterId, picked, onPick, onSkills, onOpen }: { characterId: 
           Talents
         </button>
       </div>
-      <label className="row" style={{ cursor: 'pointer', fontSize: 12 }} title="Whenever she is pulled again she is sold at once for shards">
+      <label className="row" style={{ cursor: 'pointer', fontSize: 12 }} title="Pulled again, this companion is sold at once for shards">
         <input type="checkbox" checked={auto} onChange={(e) => setAutoSell(characterId, e.target.checked)} />
         Sell automatically when pulled
       </label>
@@ -74,7 +74,7 @@ export function CollectionPage() {
         </span>
       </div>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Each companion has talents of her own that grow with time spent with her. Pulling someone you already have gives a copy: resonance for her talents, and a spare to sell. Selling pays shards, more for each spare copy.
+        Each companion has talents of their own that grow with time spent together. Pulling someone you already have gives a copy: resonance for the talents, and a spare to sell. Selling pays shards, more for each spare copy.
       </p>
       <div className="collection__grid">
         {ids.map((id) => (

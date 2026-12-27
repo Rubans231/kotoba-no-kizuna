@@ -1,3 +1,4 @@
+import { aboutThem } from '../../../lib/gender';
 import { useEffect, useRef } from 'react';
 import { DoorOpen, Loader2 } from 'lucide-react';
 import { useBoundStore } from '../../../store/useBoundStore';
@@ -42,7 +43,7 @@ export function BarStaging({ persona, onReady, onLeave }: { persona: CompanionPe
         </div>
         <h2>Someone is pulling up a stool...</h2>
         <p className="bar-stage__lead">
-          {ready ? 'Pouring the first round.' : `The bar is getting ready for her: ${aboutHowLong(secondsLeft)} left.`}
+          {ready ? 'Pouring the first round.' : aboutThem(`The bar is getting ready for her: ${aboutHowLong(secondsLeft)} left.`, persona)}
         </p>
         <ul className="bar-stage__steps">
           {steps.map((step) => (

@@ -1,3 +1,4 @@
+import { soloTags } from './gender';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { ArtSource, CharacterArt } from '../core/types/characterArt';
@@ -64,7 +65,7 @@ export function resolveArtIdentity(
       lora: { name: loraNameFromPath(studio.loraPath), weight: CHARACTER_LORA_WEIGHT },
       // Mirrors the training captions (trigger + visual tags) - style tokens
       // would fight the LoRA, so none are added here.
-      subject: `${studio.triggerWord}, 1girl, solo, ${look.tags}`,
+      subject: `${studio.triggerWord}, ${soloTags(look.tags)}`,
     };
   }
   const references = studio ? referenceImages(studio) : [];
