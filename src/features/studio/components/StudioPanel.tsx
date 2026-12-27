@@ -15,7 +15,6 @@ import type { StudioState } from '../../../core/types/studio';
 import type { CompanionPersona } from '../../../core/types/companion';
 import { ImageEditor } from './ImageEditor';
 import { SetReview } from './SetReview';
-import { ChatSprite } from './ChatSprite';
 import { StartOverButtons } from './StartOverButtons';
 import { FixButton } from '../../shell/FixButton';
 import '../../../panels.css';
@@ -172,7 +171,6 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
             <StartOverButtons characterId={characterId} disabled={busy} confirm />
           </div>
           {jobStatus}
-          <ChatSprite characterId={characterId} editable />
         </div>
       )}
       {preview && <ImagePreview path={preview} onClose={() => setPreview(null)} />}

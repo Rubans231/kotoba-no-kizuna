@@ -70,7 +70,7 @@ colours, and **Same look, new picture** draws the same description again.
 **Chat sprites.** Training images are only made with LoRA training on. Without it, only what the
 chat needs is drawn and reviewed: the sprite she stands in chats with, from her design, and one
 for each emotion. The sprite can be drawn again, as it is or with a change in your words, in the
-review and any time later; approved, it stays (only a new design, or a LoRA, has it redrawn).
+review; **Change her chat sprites** opens it again any time later. Approved, it stays (only a new design, or a LoRA, has it redrawn).
 The language model server writes a pose and a prop action for each emotion from her look
 (Aoi's book slips from her hand when she is embarrassed; she pouts and looks away when she
 is angry), once per character; without it, generic poses are used (`src/lib/emotionSet.ts`).
