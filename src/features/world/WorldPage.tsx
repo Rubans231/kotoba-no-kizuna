@@ -54,7 +54,7 @@ export function WorldPage() {
   const active = activeCompanionId ? companions[activeCompanionId] : undefined;
   const companion = useMemo(() => {
     const persona = active && resolvePersona(active.characterId, procedural);
-    return persona ? { name: persona.displayName, sprite: spriteOf(active.characterId) } : null;
+    return persona ? { name: persona.displayName, characterId: active.characterId, sprite: spriteOf(active.characterId) } : null;
   }, [active, procedural, spriteOf]);
   // The others wait at the places, one each; the library is yours.
   const others = useMemo(
@@ -62,7 +62,7 @@ export function WorldPage() {
       Object.values(companions).flatMap((instance) => {
         if (instance.instanceId === activeCompanionId) return [];
         const persona = resolvePersona(instance.characterId, procedural);
-        return persona ? [{ id: instance.instanceId, name: persona.displayName, sprite: spriteOf(instance.characterId) }] : [];
+        return persona ? [{ id: instance.instanceId, name: persona.displayName, characterId: instance.characterId, sprite: spriteOf(instance.characterId) }] : [];
       }),
     [companions, activeCompanionId, procedural, spriteOf],
   );

@@ -6,6 +6,7 @@ import type { WorldPlan } from '../../lib/world/generate';
 import { Obstacles, moveWithCollisions } from '../../lib/world/movement';
 import type { SceneFactory, SceneHandle } from '../scene3d/Scene3D';
 import type { Stage } from '../scene3d/engine/stage';
+import { companionInWorld } from './cast/companion';
 import { makeFigure } from './cast/figure';
 import { JOG, SPRINT, WALK, move } from './cast/locomotion';
 
@@ -13,7 +14,7 @@ import { JOG, SPRINT, WALK, move } from './cast/locomotion';
  * The world, in three.js: the ground and water of the plan, a painted sky,
  * the kit (public/world/kit.glb) drawn as instanced meshes coloured by the
  * biome, a low warm sun with soft shadows, the player walking in third
- * person, the companion following as a picture that always faces you, and
+ * person, the companion following (as her model, or a picture that always faces you), and
  * the others standing at the places, to be talked to.
  *
  * Everything it makes is in the stage's scene or tracked by it, so leaving
@@ -23,7 +24,9 @@ import { JOG, SPRINT, WALK, move } from './cast/locomotion';
 export interface WorldPerson {
   id: string;
   name: string;
-  /** Her sprite, to stand as a picture; null: nobody is drawn. */
+  /** Whose model she has, if she has one (src/data/cast.json). */
+  characterId: string;
+  /** Her sprite, to stand as a picture; null: without a model nobody is drawn. */
   sprite: string | null;
   x: number;
   z: number;
@@ -43,7 +46,7 @@ export interface WorldStatus {
 
 export interface WorldSceneParams {
   plan: WorldPlan;
-  companion: { name: string; sprite: string | null } | null;
+  companion: { name: string; characterId: string; sprite: string | null } | null;
   /** Walking, instead of jogging (C). */
   walking: boolean;
   onWalk: () => void;
@@ -216,6 +219,7 @@ class Billboard {
   private facing = 1;
   private width = 1;
   private walked = 0;
+  private readonly was = new THREE.Vector3();
 
   constructor(stage: Stage, sprite: string, blob: THREE.Texture) {
     const geometry = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -236,8 +240,10 @@ class Billboard {
   }
 
   /** Turns `towards` the camera; `sideways`: how she moves across the view (her card flips with it). */
-  update(camera: THREE.Camera, dt: number, t: number, sideways: number, moving: boolean): void {
+  update(t: number, dt: number, camera: THREE.Camera, sideways = 0): void {
     const { x, z } = this.root.position;
+    const moving = Math.hypot(x - this.was.x, z - this.was.z) > 1e-3;
+    this.was.copy(this.root.position);
     this.card.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z);
     if (Math.abs(sideways) > 0.3) this.facing = Math.sign(sideways);
     // A quick turn through the edge, like a card.
@@ -329,16 +335,15 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
 
   // --- People: the companion with you, the others at the places. ---
   const blob = stage.track(blobTexture());
-  const companion = initial.companion?.sprite ? new Billboard(stage, initial.companion.sprite, blob) : null;
+  const inWorld = (who: { characterId: string; sprite: string | null }) => companionInWorld(stage, who, biome.palette.accent, (sprite) => new Billboard(stage, sprite, blob), () => player.position);
+  const companion = initial.companion && inWorld(initial.companion);
   if (companion) {
     companion.root.position.copy(player.position).add(new THREE.Vector3(1.5, 0, 1.5));
-    scene.add(companion.root);
   }
   const people = initial.people.flatMap((person) => {
-    if (!person.sprite) return [];
-    const board = new Billboard(stage, person.sprite, blob);
+    const board = inWorld(person);
+    if (!board) return [];
     board.root.position.set(person.x, heightAt(plan, person.x, person.z), person.z);
-    scene.add(board.root);
     return [{ person, board }];
   });
 
@@ -455,14 +460,14 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
     sun.position.copy(player.position).addScaledVector(sunDirection, 120);
     sun.target.position.copy(player.position);
 
-    // --- She follows a little behind, at the side. ---
+    // --- She keeps up, a little behind at your side: faster the further she is. ---
     if (companion) {
-      const spot = new THREE.Vector3(-Math.sin(facing) * 2.2 + Math.cos(facing) * 1.2, 0, -Math.cos(facing) * 2.2 - Math.sin(facing) * 1.2).add(player.position);
+      const spot = new THREE.Vector3(-Math.sin(facing) * 0.8 + Math.cos(facing) * 1.4, 0, -Math.cos(facing) * 0.8 - Math.sin(facing) * 1.4).add(player.position);
       const root = companion.root.position;
       companionLast.copy(root);
       const gap = Math.hypot(spot.x - root.x, spot.z - root.z);
-      if (gap > 0.4) {
-        const pace = Math.min(gap, (gap > 6 ? SPRINT * 1.1 : JOG * 1.05) * dt);
+      if (gap > 0.25) {
+        const pace = Math.min(gap, Math.min(SPRINT * 1.2, gap * 2.2) * dt);
         const moved = moveWithCollisions(plan, obstacles, root.x, root.z, ((spot.x - root.x) / gap) * pace, ((spot.z - root.z) / gap) * pace, 0.3);
         root.x = moved.x;
         root.z = moved.z;
@@ -471,13 +476,13 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
       if (Math.hypot(player.position.x - root.x, player.position.z - root.z) > 25) root.set(spot.x, 0, spot.z);
       root.y = heightAt(plan, root.x, root.z);
       const step = root.clone().sub(companionLast);
-      companion.update(camera, dt, t, step.dot(right) / Math.max(dt, 1e-3), step.lengthSq() > 1e-6);
+      companion.update(t, dt, camera, step.dot(right) / Math.max(dt, 1e-3));
     }
 
     // --- The others: whoever is close can be talked to. ---
     near = null;
     for (const { person, board } of people) {
-      board.update(camera, dt, t, 0, false);
+      board.update(t, dt, camera);
       if (Math.hypot(person.x - player.position.x, person.z - player.position.z) < TALK_DISTANCE) near = { id: person.id, name: person.name };
     }
 

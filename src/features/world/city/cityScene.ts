@@ -7,6 +7,7 @@ import type { SceneFactory } from '../../scene3d/Scene3D';
 import type { WorldPerson, WorldStatus } from '../worldScene';
 import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
+import { companionInWorld } from '../cast/companion';
 import { SEAT_DROP, makeFigure } from '../cast/figure';
 import { JOG, SPRINT, WALK, move } from '../cast/locomotion';
 import { Cutout } from './cutout';
@@ -98,7 +99,7 @@ export interface CitySceneParams {
   plan: CityPlan;
   language: string;
   topics: string[];
-  companion: { name: string; sprite: string | null } | null;
+  companion: { name: string; characterId: string; sprite: string | null } | null;
   people: WorldPerson[];
   hour: Hour;
   /** Go there; a new object each time. */
@@ -222,12 +223,9 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   }
   scene.add(player);
   const extras = initial.extras ? addExtras(stage, pieces, materials, initial.extras, solids, initial.language, style.accents[1], life.cars) : null;
-  const companion = initial.companion?.sprite ? new Cutout(stage, initial.companion.sprite, style.accents[1]) : null;
+  const companion = initial.companion ? companionInWorld(stage, initial.companion, style.accents[1], (sprite) => new Cutout(stage, sprite, style.accents[1]), () => player.position) : null;
   const besideYou = () => companion?.root.position.set(player.position.x - 1.4, groundAt(player.position.x, player.position.z), player.position.z + 0.8);
-  if (companion) {
-    scene.add(companion.root);
-    besideYou();
-  }
+  if (companion) besideYou();
   // --- What can be done: with anyone and anything near (verbs.ts); and the quest's beacon. ---
   const beacon = new THREE.Group();
   const beam = new THREE.Mesh(
@@ -430,10 +428,9 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   });
 
   const people = initial.people.flatMap((person) => {
-    if (!person.sprite) return [];
-    const cutout = new Cutout(stage, person.sprite, style.accents[0]);
+    const cutout = companionInWorld(stage, person, style.accents[0], (sprite) => new Cutout(stage, sprite, style.accents[0]), () => player.position);
+    if (!cutout) return [];
     cutout.root.position.set(person.x, groundAt(person.x, person.z), person.z);
-    scene.add(cutout.root);
     return [{ person, cutout }];
   });
 

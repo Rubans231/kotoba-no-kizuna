@@ -7,6 +7,8 @@ import type { Car } from '../../../lib/world/city/traffic';
 import { groundAt } from '../../../lib/world/city/walk';
 import type { CitySolids } from '../../../lib/world/city/walk';
 import type { Stage } from '../../scene3d/engine/stage';
+import { companionInWorld } from '../cast/companion';
+import type { CompanionInWorld } from '../cast/companion';
 import { Cutout } from './cutout';
 import { Figures } from './figures';
 import { Many, placed } from './pieces';
@@ -54,6 +56,8 @@ export interface CabRide {
 export interface Guest {
   id: string;
   name: string;
+  /** Whose model, or picture. */
+  characterId: string;
   sprite: string | null;
 }
 
@@ -197,7 +201,8 @@ export function addExtras(stage: Stage, pieces: Pieces, materials: Materials, ex
   };
 
   // --- A companion out with you. ---
-  let guest: { of: Guest; cutout: Cutout } | null = null;
+  let guest: { of: Guest; cutout: CompanionInWorld } | null = null;
+  const you = new THREE.Vector3();
 
   let honked = false;
   return {
@@ -344,16 +349,17 @@ export function addExtras(stage: Stage, pieces: Pieces, materials: Materials, ex
 
       // A companion with you: beside you, a little behind; brought along when you travel.
       if (extras.guest?.id !== guest?.of.id) {
-        if (guest) scene.remove(guest.cutout.root);
+        guest?.cutout.remove();
         guest = null;
         if (extras.guest) {
           // No picture of her: her ring of light still walks with you.
-          guest = { of: extras.guest, cutout: new Cutout(stage, extras.guest.sprite ?? '', accent) };
-          scene.add(guest.cutout.root);
-          guest.cutout.root.position.set(px - 2, groundAt(px - 2, pz + 1), pz + 1);
+          const cutout = companionInWorld(stage, { ...extras.guest, sprite: extras.guest.sprite ?? '' }, accent, (sprite) => new Cutout(stage, sprite, accent), () => you);
+          guest = cutout && { of: extras.guest, cutout };
+          cutout?.root.position.set(px - 2, groundAt(px - 2, pz + 1), pz + 1);
         }
       }
       if (guest) guest.cutout.root.visible = !riding;
+      you.copy(player.position);
       if (guest && !riding) {
         const g = guest.cutout.root.position;
         const facing = player.rotation.y;
@@ -363,7 +369,7 @@ export function addExtras(stage: Stage, pieces: Pieces, materials: Materials, ex
         let sideways = 0;
         if (gap > 24) g.set(sx, groundAt(sx, sz), sz);
         else if (gap > 0.25 && dt > 0) {
-          const step = Math.min(gap, Math.min(12, gap * 3.2) * dt);
+          const step = Math.min(gap, Math.min(9, gap * 2.2) * dt);
           const to = solids.move(g.x, g.z, ((sx - g.x) / gap) * step, ((sz - g.z) / gap) * step, 0.3);
           const right = { x: Math.cos(camera.rotation.y), z: -Math.sin(camera.rotation.y) };
           sideways = ((to.x - g.x) * right.x + (to.z - g.z) * right.z) / dt;

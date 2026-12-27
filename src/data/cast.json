@@ -1,4 +1,39 @@
 {
+  "aoi_grammar": {
+    "accent": "#c3ceaa",
+    "chains": [
+      "coata",
+      "coatb",
+      "coatc",
+      "coatd",
+      "coate",
+      "coatf",
+      "coatg",
+      "fringeL",
+      "fringeM",
+      "fringeR",
+      "longa",
+      "longb",
+      "longc",
+      "longd",
+      "longe",
+      "sideL",
+      "sideR",
+      "skirta",
+      "skirtb",
+      "skirtc",
+      "skirtd",
+      "skirte",
+      "skirtf",
+      "skirtg",
+      "skirth",
+      "skirti",
+      "skirtj"
+    ],
+    "ends": "#8fa3c4",
+    "hair": "#5c6a90",
+    "skin": "#ffece1"
+  },
   "hero": {
     "chains": [
       "backA",
@@ -24,5 +59,63 @@
     "ends": "#5c9fdd",
     "hair": "#3a4780",
     "skin": "#ffe6da"
+  },
+  "rin_slang": {
+    "accent": "#f5d61e",
+    "chains": [
+      "backA",
+      "backB",
+      "backC",
+      "backD",
+      "backE",
+      "cordL",
+      "cordR",
+      "fringeM",
+      "sideL",
+      "sideR"
+    ],
+    "ends": "#1fa87c",
+    "hair": "#f2501c",
+    "skin": "#ffe8d8"
+  },
+  "sora_news": {
+    "accent": "#7cc3ee",
+    "chains": [
+      "backA",
+      "backB",
+      "backC",
+      "backD",
+      "backE",
+      "fringeL",
+      "fringeR"
+    ],
+    "ends": "#e9e4e6",
+    "hair": "#cfc9cb",
+    "skin": "#ffeadd"
+  },
+  "yui_kanji": {
+    "accent": "#1289a0",
+    "chains": [
+      "backA",
+      "backB",
+      "backC",
+      "backD",
+      "backE",
+      "coata",
+      "coatb",
+      "coatc",
+      "coatd",
+      "coate",
+      "coatf",
+      "coatg",
+      "coath",
+      "coati",
+      "fringeL",
+      "fringeM",
+      "fringeR"
+    ],
+    "ends": "#17586a",
+    "hair": "#0f3d4c",
+    "skin": "#ffefe8"
   }
 }

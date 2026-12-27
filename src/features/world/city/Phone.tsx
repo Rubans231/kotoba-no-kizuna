@@ -134,7 +134,7 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
         const persona = resolvePersona(c.characterId, procedural);
         if (!persona) return [];
         const art = builtInArt(c.characterId);
-        return [{ instanceId: c.instanceId, name: persona.displayName, persona, sprite: art?.sprite ?? artSrc(characterArt[c.characterId]?.spriteImagePath), avatar: art?.avatar ?? artSrc(characterArt[c.characterId]?.spriteImagePath) }];
+        return [{ instanceId: c.instanceId, name: persona.displayName, characterId: c.characterId, persona, sprite: art?.sprite ?? artSrc(characterArt[c.characterId]?.spriteImagePath), avatar: art?.avatar ?? artSrc(characterArt[c.characterId]?.spriteImagePath) }];
       }),
     [owned, procedural, characterArt],
   );
@@ -197,7 +197,7 @@ export function usePhone({ subject, town, player, sound, extras, places, status,
         const her = companionOf(contact);
         // She is on her way: there in a moment.
         later(2500, () => {
-          extras.guest = { id: contact.key, name: contact.name, sprite: her?.sprite ?? null };
+          extras.guest = { id: contact.key, name: contact.name, characterId: her?.characterId ?? '', sprite: her?.sprite ?? null };
           setHang((h) => (h?.contact.key === contact.key ? { ...h, phase: 'with' } : h));
           setHint(`${contact.name} is here.`);
         });
