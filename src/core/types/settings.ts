@@ -107,6 +107,8 @@ export interface AppSettings {
   setupDone: boolean;
   /** The player stopped the background generation; it waits until they start it again. */
   generationPaused: boolean;
+  /** The groups of the background generation in the order the player gave them; empty: the app's (lib/generation/order.ts). */
+  generationOrder: string[];
   /** Auto conversation: she goes on by herself, and chases an answer to her questions (src/lib/autoTalk.ts). */
   autoTalk: boolean;
   /** Companions still upset with the player, by instance ID (src/lib/conduct.ts). */
@@ -156,6 +158,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: { ui: 'en', model: 'en' },
   setupDone: false,
   generationPaused: false,
+  generationOrder: [],
   autoFix: false,
   setupChoice: null,
   moments: true,

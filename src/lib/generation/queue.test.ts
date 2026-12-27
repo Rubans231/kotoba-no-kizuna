@@ -6,7 +6,7 @@ const log: string[] = [];
 const repaired = vi.fn(async (_command: string) => {});
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (command: string) => repaired(command) }));
 vi.mock('../engines', () => ({ reconfigureEngines: async () => {} }));
-const state = { settings: { generationPaused: false, autoFix: false, notifications: true }, generation: {} as Record<string, unknown> };
+const state = { settings: { generationPaused: false, autoFix: false, notifications: true, generationOrder: [] as string[] }, generation: {} as Record<string, unknown> };
 vi.mock('../../store/useBoundStore', () => ({
   useBoundStore: {
     getState: () => ({
@@ -19,16 +19,16 @@ vi.mock('../../store/useBoundStore', () => ({
   },
 }));
 vi.mock('../settings', () => ({
-  changeSettings: (patch: { generationPaused: boolean }) => Object.assign(state.settings, patch),
+  changeSettings: (patch: object) => Object.assign(state.settings, patch),
 }));
-const { addProducer, countMissing, hurry, pauseGeneration, requestGeneration, resumeGeneration } = await import('./queue');
+const { addProducer, changeOrder, countMissing, hurry, makeNext, pauseGeneration, queued, requestGeneration, resumeGeneration } = await import('./queue');
 
 /** A producer of `names` that remembers what it made, as a real one does on disk. */
 function producer(names: string[], onRun: (name: string) => void = () => {}) {
   const made = new Set<string>();
   return {
     made,
-    group: 'Test',
+    group: `Test ${names[0]}`,
     available: () => true,
     missing: () =>
       names
@@ -49,6 +49,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe('generation queue', () => {
   beforeEach(() => {
     state.settings.generationPaused = false;
+    state.settings.generationOrder = [];
   });
 
   it('stops after the current item when paused, and continues with what is left', async () => {
@@ -141,6 +142,47 @@ describe('generation queue', () => {
     await settle();
     await settle();
     expect(order).toEqual(['s1', 'w1', 's2', 's3']);
+  });
+
+  it("makes what the player puts first, and keeps their order of the groups", async () => {
+    const order: string[] = [];
+    const first = { ...producer(['o1', 'o2', 'o3'], (name) => {
+      order.push(name);
+      // While the first is made: an item of the last group next, and the middle group before this one.
+      if (name !== 'o1') return;
+      changeOrder(['Ours', 'Middle', 'Last'], 'Middle', -1);
+      makeNext('l2');
+    }), group: 'Ours' };
+    const middle = { ...producer(['m1'], (name) => order.push(name)), group: 'Middle' };
+    const last = { ...producer(['l1', 'l2'], (name) => order.push(name)), group: 'Last' };
+    for (const p of [first, middle, last]) addProducer(p);
+    pauseGeneration();
+    // Paused, what is put next waits too, and is shown first.
+    makeNext('l2');
+    expect((await queued()).find((g) => g.group === 'Last')?.items.map((i) => [i.key, i.state])).toEqual([['l2', 'next'], ['l1', 'waiting']]);
+    makeNext('o1');
+    const before = (await queued()).filter((g) => ['Ours', 'Middle', 'Last'].includes(g.group));
+    expect(before.map((g) => [g.group, g.items.map((i) => i.key)])).toEqual([['Ours', ['o1', 'o2', 'o3']], ['Middle', ['m1']], ['Last', ['l2', 'l1']]]);
+    resumeGeneration();
+    for (let i = 0; i < 6; i++) await settle();
+    expect(order).toEqual(['o1', 'l2', 'm1', 'o2', 'o3', 'l1']);
+    expect(state.settings.generationOrder.indexOf('Middle')).toBeLessThan(state.settings.generationOrder.indexOf('Ours'));
+  });
+
+  it('shows what failed, and why, and tries it again when asked', async () => {
+    let fail = true;
+    const odd = { ...producer(['f1'], () => {
+      if (fail) throw new Error('out of memory');
+    }), group: 'Odd' };
+    addProducer(odd);
+    requestGeneration();
+    await settle();
+    const shown = async () => (await queued()).find((g) => g.group === 'Odd')?.items;
+    expect(await shown()).toEqual([{ key: 'f1', label: 'f1', state: { failed: 'out of memory' } }]);
+    fail = false;
+    makeNext('f1');
+    await settle();
+    expect(await shown()).toBeUndefined();
   });
 
   describe("when ComfyUI can't start for want of its packages", () => {

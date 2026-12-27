@@ -82,6 +82,20 @@ export function queueMissingArt(characterIds: string | string[], opts: { urgent?
   void runArtQueue();
 }
 
+/** What waits to be drawn, in order, with the key its picture has. */
+export const queuedArt = () => pending.map((job) => ({ ...job, key: keyOf(job) }));
+
+const ART_NAMES: Record<ArtJobKind, string> = { scene: 'chat background', sprite: 'sprite', splash: 'splash art' };
+/** "Mio: splash art". */
+export const artJobLabel = ({ characterId, kind }: ArtJob, generated: Parameters<typeof resolvePersona>[1]) =>
+  `${resolvePersona(characterId, generated)?.displayName ?? 'A character'}: ${ART_NAMES[kind]}`;
+
+/** This picture next, after the one in hand. */
+export function drawArtNext(key: string): void {
+  const at = pending.findIndex((job) => keyOf(job) === key);
+  if (at > 0) pending.unshift(...pending.splice(at, 1));
+}
+
 /** Returns whose art was dropped. */
 function dropPending(): string[] {
   const { setArtInFlight } = useBoundStore.getState();

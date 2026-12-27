@@ -23,23 +23,38 @@ function log(level: 'info' | 'success' | 'error', message: string): void {
 
 const OPEN_STUDIO = { label: 'Open', run: () => useBoundStore.getState().setActiveTab('studio') };
 
-/** The next character with something to draw. New designs go first: the player is waiting for those. */
-function nextCharacter(): { persona: CompanionPersona; state: StudioState } | null {
+interface Drawing {
+  persona: CompanionPersona;
+  state: StudioState;
+}
+
+/** Whom the player put first. */
+let preferred: string | null = null;
+
+/** The characters with something to draw, in order: who the player put first, then new designs (they wait for those), then sets. */
+export function studioWork(): Drawing[] {
   const { companions, proceduralCharacters } = useBoundStore.getState();
-  let withTrainingSet: { persona: CompanionPersona; state: StudioState } | null = null;
-  for (const { characterId } of Object.values(companions)) {
+  const work: Drawing[] = [];
+  for (const characterId of new Set(Object.values(companions).map((c) => c.characterId))) {
     const persona = resolvePersona(characterId, proceduralCharacters);
     if (!persona || hasBuiltInArt(characterId)) continue;
-    let state = getStudioState(characterId);
-    if (!state) {
-      state = newStudioState(persona);
-      saveStudioState(state);
-    }
-    if (state.errorMessage) continue;
-    if (state.stage === 'design') return { persona, state };
-    if (state.stage === 'training_set') withTrainingSet ??= { persona, state };
+    const state = getStudioState(characterId) ?? newStudioState(persona);
+    if (!state.errorMessage && (state.stage === 'design' || state.stage === 'training_set')) work.push({ persona, state });
   }
-  return withTrainingSet;
+  const place = ({ persona, state }: Drawing) => (persona.characterId === preferred ? 0 : state.stage === 'design' ? 1 : 2);
+  return work.sort((a, b) => place(a) - place(b));
+}
+
+/** This character next, after the image in hand. */
+export function drawCharacterFirst(characterId: string): void {
+  preferred = characterId;
+}
+
+function nextCharacter(): Drawing | null {
+  const [next] = studioWork();
+  if (!next) return null;
+  if (!getStudioState(next.persona.characterId)) saveStudioState(next.state);
+  return next;
 }
 
 async function drawDesign(persona: CompanionPersona, state: StudioState): Promise<void> {

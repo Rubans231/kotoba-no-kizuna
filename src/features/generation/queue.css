@@ -1,0 +1,21 @@
+/* The queue, in the notification centre. */
+.queue { display: grid; gap: 6px; padding-bottom: 6px; font-size: 13px; }
+.queue__bar { display: flex; align-items: center; gap: 6px; padding: 2px 4px 4px; color: var(--text-2); }
+.queue__bar span { flex: 1; }
+.queue__group { border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-2); }
+.queue__head { display: flex; align-items: center; padding-right: 6px; }
+.queue__head button { display: flex; align-items: center; padding: 6px; border: none; border-radius: 4px; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.queue__head button:hover:not(:disabled) { color: var(--text); }
+.queue__head button:disabled { opacity: 0.3; cursor: default; }
+.queue__head .queue__name { flex: 1; justify-content: flex-start; min-width: 0; gap: 6px; padding: 9px 8px; color: var(--text); text-align: left; }
+.queue__name strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.queue__name small { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.queue__name em { color: var(--danger); font-style: normal; }
+.ncentre__list .queue ul { gap: 0; margin: 0; padding: 0 8px 6px 14px; }
+.queue__item { display: flex; align-items: center; gap: 8px; min-height: 30px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.queue__item > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.queue__item small { display: -webkit-box; overflow: hidden; color: var(--danger); font-size: 11px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.queue__more, .queue__hint { color: var(--muted); font-size: 11px; }
+.queue__more { padding: 6px 0 2px; }
+.queue__hint { margin: 2px 4px 0; }
+.queue__next { color: var(--accent); font-size: 12px; font-style: normal; }

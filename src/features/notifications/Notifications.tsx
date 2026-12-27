@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from 'react';
-import { Bell, CircleCheck, Gift, MessageCircle, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, Bell, CircleCheck, Gift, ListOrdered, MessageCircle, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import type { KeptNotification, Notification } from '../../store/slices/createNotificationSlice';
 import { changeUi } from '../../lib/uiSettings';
@@ -8,6 +8,7 @@ import { anchorTo, clampStack, defaultBellPos } from '../../lib/notificationStac
 import type { Anchor, Pos } from '../../lib/notificationStack';
 import { bannerMs, bannersOf, isOngoing, relativeTime, swipeDismisses, swipeStarts, unreadCount, workProgress } from '../../lib/notificationCentre';
 import { useWork } from '../generation/useWork';
+import { QueueView } from '../generation/QueueView';
 import '../../panels.css';
 import './notifications.css';
 
@@ -169,7 +170,7 @@ function Item({ n, now, fresh, reduced, onDismiss, onAction }: { n: Shown; now: 
   );
 }
 
-/** The notification centre: the work going on on top, then the rest, newest first. */
+/** The notification centre: the work going on on top, then the rest, newest first; or the queue of what is to be made. */
 function Centre({ anchor, ongoing, rest, fresh, reduced, onClose, onDismiss, onAction, onClear, bell }: {
   anchor: Anchor;
   ongoing: Shown[];
@@ -184,6 +185,7 @@ function Centre({ anchor, ongoing, rest, fresh, reduced, onClose, onDismiss, onA
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(Date.now);
+  const [queue, setQueue] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
@@ -216,35 +218,55 @@ function Centre({ anchor, ongoing, rest, fresh, reduced, onClose, onDismiss, onA
       id="notification-centre"
       className={`ncentre ${anchor.below ? 'ncentre--below' : 'ncentre--above'} ${anchor.alignRight ? 'ncentre--right' : 'ncentre--left'}`}
       role="dialog"
-      aria-label="Notifications"
+      aria-label={queue ? 'To be made' : 'Notifications'}
       tabIndex={-1}
       style={{ ...anchor.style, maxWidth: anchor.maxWidth, maxHeight: anchor.maxHeight }}
     >
       <header className="ncentre__head">
-        <h2>Notifications</h2>
-        <button className="btn btn--small btn--ghost" disabled={rest.length === 0} onClick={onClear}>
-          Clear all
-        </button>
+        {queue && (
+          <button className="notice__close" aria-label="Back to the notifications" onClick={() => setQueue(false)}>
+            <ArrowLeft size={16} />
+          </button>
+        )}
+        <h2>{queue ? 'To be made' : 'Notifications'}</h2>
+        {!queue && (
+          <>
+            <button className="btn btn--small btn--ghost" title="Everything waiting to be generated, and what goes first" onClick={() => setQueue(true)}>
+              <ListOrdered size={14} /> Queue
+            </button>
+            <button className="btn btn--small btn--ghost" disabled={rest.length === 0} onClick={onClear}>
+              Clear all
+            </button>
+          </>
+        )}
         <button className="notice__close" aria-label="Close the notifications" onClick={onClose}>
           <X size={16} />
         </button>
       </header>
-      <div className="ncentre__list">
-        {ongoing.length === 0 && rest.length === 0 && <p className="ncentre__empty">No notifications</p>}
-        {ongoing.length > 0 && (
-          <section aria-label="Going on">
-            <h3>Going on</h3>
-            <ul>{ongoing.map(item)}</ul>
-          </section>
-        )}
-        {rest.length > 0 && (
-          <section aria-label="Recent">
-            {ongoing.length > 0 && <h3>Recent</h3>}
-            <ul>{rest.map(item)}</ul>
-          </section>
-        )}
-      </div>
-      {(ongoing.length > 0 || rest.length > 0) && <p className="ncentre__hint">Swipe one sideways to dismiss it.</p>}
+      {queue ? (
+        <div className="ncentre__list">
+          <QueueView />
+        </div>
+      ) : (
+        <>
+          <div className="ncentre__list">
+            {ongoing.length === 0 && rest.length === 0 && <p className="ncentre__empty">No notifications</p>}
+            {ongoing.length > 0 && (
+              <section aria-label="Going on">
+                <h3>Going on</h3>
+                <ul>{ongoing.map(item)}</ul>
+              </section>
+            )}
+            {rest.length > 0 && (
+              <section aria-label="Recent">
+                {ongoing.length > 0 && <h3>Recent</h3>}
+                <ul>{rest.map(item)}</ul>
+              </section>
+            )}
+          </div>
+          {(ongoing.length > 0 || rest.length > 0) && <p className="ncentre__hint">Swipe one sideways to dismiss it.</p>}
+        </>
+      )}
     </div>
   );
 }
