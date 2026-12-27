@@ -67,13 +67,15 @@ const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
   ['long', { stiff: 120, drag: 7, weight: 7, air: 2.1, radius: 0.02, limit: 0.5, follow: 0.84 }, 'back'],
   ['cord', { stiff: 110, drag: 6, weight: 8, air: 1.9, radius: 0.006, limit: 0.8, follow: 0.82 }, 'back'],
   ['knot', { stiff: 420, drag: 9, weight: 6, air: 2.2, radius: 0.012, limit: 0.7, follow: 0.85 }, 'back'],
+  ['strap', { stiff: 260, drag: 7, weight: 7, air: 1.2, radius: 0.01, limit: 0.8, follow: 0.85 }, 'legs'],
+  ['pleat', { stiff: 420, drag: 13, weight: 4, air: 1.3, radius: 0.012, limit: 0.85, follow: 0.9 }, 'legs'],
   ['coat', { stiff: 170, drag: 8, weight: 6, air: 1.7, radius: 0.018, limit: 0.7, follow: 0.86 }, 'legs'],
   ['skirt', { stiff: 170, drag: 13, weight: 11, air: 1.1, radius: 0.012, limit: 0.85, follow: 0.9 }, 'legs'],
 ];
 
 /** How each of them stands about. */
 const MANNERS: Partial<Record<string, Manner>> = {
-  hero: { stances: ['easy', 'other', 'hip', 'behind'], acts: ['hair', 'look', 'stretch', 'cuff', 'heels'], smile: 0.3 },
+  hero: { stances: ['easy', 'other', 'hip', 'behind'], acts: ['hair', 'look', 'stretch', 'cuff', 'heels'], smile: 0.7 },
   aoi_grammar: { stances: ['neat', 'easy'], acts: ['hair', 'look', 'heels'], smile: 0.45 },
   rin_slang: { stances: ['both', 'hip', 'other', 'behind'], acts: ['stretch', 'look', 'cuff', 'heels'], smile: 1 },
   yui_kanji: { stances: ['hip', 'easy', 'other'], acts: ['look', 'cuff', 'hair'], smile: 0.4 },
@@ -119,7 +121,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   for (const { name: chain, bones } of model.chains) {
     const kind = SPRINGS.find(([start]) => chain.startsWith(start));
     if (!kind) throw new Error(`Nothing says how ${chain} swings`);
-    springs.add(bones, kind[1], inTheWay[kind[2]], chain.startsWith('skirt') ? overLegs(0.07) : chain.startsWith('coat') && overSkirt ? overLegs(0.092) : undefined);
+    springs.add(bones, kind[1], inTheWay[kind[2]], /^(skirt|pleat)/.test(chain) ? overLegs(0.07) : chain.startsWith('coat') && overSkirt ? overLegs(0.092) : undefined);
   }
 
   const idle = new Idling(manner);
@@ -394,7 +396,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       root.updateMatrixWorld(true);
       wind.set(Math.sin(t * 0.7) * 0.32 + Math.sin(t * 2.3) * 0.16, 0, Math.cos(t * 0.5) * 0.28 + Math.sin(t * 1.9) * 0.16);
       // On a seat a coat lies on it; a skirt falls over the knees.
-      springs.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, root.position.y + (sit > 0.5 ? 0.8 : 0.02));
+      springs.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, root.position.y + (sit > 0.5 ? 0.8 : 0.02), sit);
       hand.copy(grip).applyMatrix4(model.bone('handR').object.matrixWorld);
     },
   };

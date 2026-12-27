@@ -39,7 +39,8 @@ you made as their picture; one walks with you only when you ask her to hang out 
 | V | Wave |
 
 **Voices** (at the top) turns the people's voices on or off; off, their words still show over their
-heads. What the demo doesn't have yet: lessons in the world.
+heads. What is planned is in the
+[README](../README.md#the-3d-world).
 
 ## Playing in the city
 
@@ -289,10 +290,11 @@ the furniture is modelled in Blender with the kit (`int_*` in `scripts/blender/w
 
 ## The main character
 
-You: an original character, the same in the city and the countryside. Words are bonds (the app's
-name), so the brackets 「 」 that open and close what someone says are on the back of the jacket and
-in the hair, with a knotted cord between them; ことば runs down the sleeve, and a case of word cards
-is strapped to the thigh. The trim, the cord and the coat's lining take the city's accent colour.
+You, the same in the city and the countryside, after her sheet: silver hair in a high tail with a braid
+on each side, gold eyes, a cropped jacket with a steel-plated right shoulder over a harness, a pleated
+skirt over a paler one, crossed belts with pouches, stockings and heeled boots. Her lights are cyan in
+every city. Her hair and face are `scripts/blender/people/cast/hero.py`, traced from the sheet's
+portrait; her clothes `people/armour.py`, in heights read off its ruler.
 
 - **Looks** (`src/features/world/cast/material.ts`): drawn as anime, in one shader. Light and shadow
   with a clean edge, warm where skin turns away from the light, a band of light across the strands of
@@ -336,8 +338,8 @@ blender -b --factory-startup --python scripts/blender/world_character.py -- rin_
 This writes `public/world/cast/NAME/` (the mesh and its three textures) and their colours to
 `src/data/cast.json`. `--shape-only` leaves the textures as they are. In `scripts/blender/people/`:
 the head and face, hair, clothes (`garments.py`) and bones they share, and `cast/NAME.py` for what is
-theirs. The head's proportions are in one place, `HEIGHTS` and `HEAD_SIZE` in `rig.py`: face and hair
-follow. `heroLab.show('hair', false)` in the animation lab takes the hair off, to see the head. Another companion is another file there, by her character ID.
+theirs. Everyone is modelled on one body, and then brought to her own proportions (`Build` in `rig.py`:
+the head's and its size, how tall, how long the legs). `heroLab.show('hair', false)` in the animation lab takes the hair off, to see the head. Another companion is another file there, by her character ID.
 
 Hair is made in one of two ways (`hair.py`): combed as one mass that parts into locks (`comb`, the
 companions), or laid lock by lock (`tress`, the main character): each thick, with an inner side in

@@ -5,11 +5,10 @@ import math
 import numpy as np
 
 from .. import rig
-from ..cloth import stitched
 from ..garments import SLEEVE_FOLDS, TROUSERS, TROUSER_FOLDS, Sheet, Shell, block, disc, hands, legs, pelvis, plain, shoes, sleeves, tails
 from ..hair import beside, comb, hang, on_head, scalp, wisp
 from ..head import Face
-from ..paint import Ink
+from ..paint import Ink, stitched
 from ..rig import SHOULDER
 from ..shapes import around, rings, smoothstep, tube
 

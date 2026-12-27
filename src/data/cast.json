@@ -31,36 +31,38 @@
       "skirtj"
     ],
     "ends": "#8fa3c4",
+    "eyes": 1.0,
     "hair": "#5c6a90",
     "lash": "#2f2836",
     "skin": "#ffece1"
   },
   "hero": {
+    "accent": "#35e4ee",
     "chains": [
-      "backA",
-      "backB",
-      "backC",
-      "backD",
-      "backE",
-      "coatLa",
-      "coatLb",
-      "coatLc",
-      "coatRa",
-      "coatRb",
-      "coatRc",
       "fringeL",
       "fringeM",
       "fringeR",
-      "knotL",
-      "knotR",
+      "pleata",
+      "pleatb",
+      "pleatc",
+      "pleatd",
+      "pleate",
+      "pleatf",
+      "pleatg",
+      "pleath",
+      "pleati",
+      "pleatj",
       "sideL",
       "sideR",
+      "strapA",
+      "strapB",
       "tail"
     ],
-    "ends": "#5c9fdd",
-    "hair": "#3a4780",
-    "lash": "#1d1a36",
-    "skin": "#ffe6da"
+    "ends": "#b7aeca",
+    "eyes": 1.14,
+    "hair": "#c8c5c8",
+    "lash": "#34201f",
+    "skin": "#ffe9de"
   },
   "rin_slang": {
     "accent": "#f5d61e",
@@ -77,6 +79,7 @@
       "sideR"
     ],
     "ends": "#1fa87c",
+    "eyes": 1.0,
     "hair": "#f2501c",
     "lash": "#2b1820",
     "skin": "#ffe8d8"
@@ -93,6 +96,7 @@
       "fringeR"
     ],
     "ends": "#e9e4e6",
+    "eyes": 1.0,
     "hair": "#cfc9cb",
     "lash": "#33252b",
     "skin": "#ffeadd"
@@ -119,6 +123,7 @@
       "fringeR"
     ],
     "ends": "#17586a",
+    "eyes": 1.0,
     "hair": "#0f3d4c",
     "lash": "#141a26",
     "skin": "#ffefe8"

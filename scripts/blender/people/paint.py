@@ -139,6 +139,18 @@ def bend(points, n=48, closed=False):
     return np.vstack(out)
 
 
+def line(c, points, width, ink, **how):
+    c.stroke(bend(points) if len(points) > 2 else points, width, ink, **how)
+
+
+def stitched(c, points, ink, width=1.6, dash=7, gap=5):
+    p = bend(points, 200) if len(points) > 2 else np.linspace(points[0], points[1], 200)
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    for start in np.arange(0, along[-1] - dash, dash + gap):
+        ends = np.linspace(start, start + dash, 3)
+        c.stroke(np.stack([np.interp(ends, along, p[:, k]) for k in (0, 1)], 1), width, ink)
+
+
 def half(pixels):
     """At half the size."""
     return (pixels[::2, ::2] + pixels[1::2, ::2] + pixels[::2, 1::2] + pixels[1::2, 1::2]) / 4

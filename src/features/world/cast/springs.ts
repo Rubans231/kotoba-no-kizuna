@@ -69,6 +69,9 @@ const FASTEST = 9;
 const NEAR = 0.09;
 const PLACES = 6;
 const STRAIGHT = new THREE.Quaternion();
+const ACROSS = new THREE.Vector3(1, 0, 0);
+/** How far a skirt's front turns forward when they sit, radians. */
+const LAP = 1.5;
 
 export class Springs {
   private readonly chains: Chain[] = [];
@@ -83,11 +86,13 @@ export class Springs {
   private readonly turned = new THREE.Quaternion();
   private readonly part = new THREE.Quaternion();
   private left = 0;
+  private lap = 0;
   private fresh = true;
   // Scratch.
   private readonly head = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
   private readonly bent = new THREE.Quaternion();
+  private readonly lie = new THREE.Quaternion();
   private readonly want = new THREE.Vector3();
   private readonly now = new THREE.Vector3();
   private readonly a = new THREE.Vector3();
@@ -104,8 +109,8 @@ export class Springs {
     this.chains.push({ joints, look, against, drape, out });
   }
 
-  /** `body`: what it all hangs on, its world matrices up to date. `wind`, m/s. `floor`: nothing hangs lower; `seat`: nor anything that lies on what they sit on. */
-  update(dt: number, body: THREE.Object3D, wind: THREE.Vector3, floor: number, seat = floor): void {
+  /** `body`: what it all hangs on, its world matrices up to date. `wind`, m/s. `floor`: nothing hangs lower; `seat`: nor anything that lies on what they sit on. `lap`: how far they sit, 0 to 1: a skirt's front lies forward over it. */
+  update(dt: number, body: THREE.Object3D, wind: THREE.Vector3, floor: number, seat = floor, lap = 0): void {
     this.at.setFromMatrixPosition(body.matrixWorld);
     this.went.subVectors(this.at, this.last);
     this.last.copy(this.at);
@@ -123,6 +128,7 @@ export class Springs {
     // Evened out: a frame is a little longer or shorter than the last.
     if (dt > 0) this.speed.lerp(this.a.copy(this.went).divideScalar(dt).clampLength(0, FASTEST), 1 - Math.exp(-18 * dt));
     this.air.copy(wind).sub(this.speed);
+    this.lap = lap;
     this.left = Math.min(this.left + dt, STEP * 9);
     const steps = Math.floor(this.left / STEP);
     this.left -= steps * STEP;
@@ -158,6 +164,9 @@ export class Springs {
   private swing({ joints, look, against, drape, out }: Chain, h: number, floor: number): void {
     this.start(joints[0]);
     const keep = Math.exp(-look.drag * h);
+    // Over a lap the first joint turns forward with the thighs, the more the further in front it hangs.
+    const over = drape ? this.lap * LAP * Math.sqrt(Math.max(0, out.z)) : 0;
+    if (over > 0) this.turn.multiply(this.lie.setFromAxisAngle(ACROSS, -over));
     for (const joint of joints) {
       const { tip, before, rest, length } = joint;
       this.want.copy(rest).applyQuaternion(this.turn).add(this.head);
@@ -192,6 +201,7 @@ export class Springs {
         before.lerp(tip, 0.5);
       }
       this.turn.multiply(joint.bone.quaternion);
+      if (over > 0 && joint === joints[0]) joint.bone.quaternion.premultiply(this.lie);
       this.head.copy(tip);
     }
   }

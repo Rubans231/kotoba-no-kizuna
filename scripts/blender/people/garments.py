@@ -10,7 +10,7 @@ import math
 import numpy as np
 
 from . import rig
-from .outfit import LEG, _edged, _put, at_hand, block, down, folds, spread, turned_in
+from .pieces import LEG, at_hand, block, down, edged, folds, put, spread, turned_in
 from .paint import Canvas, half
 from .rig import ARM, SHOULDER, mirrored
 from .shapes import around, curve, push, rings, smoothstep, through, tube
@@ -97,7 +97,7 @@ class Shell:
         if creases:
             p = push(p, folds(v, a, *creases))
         if open_:
-            p = _edged(p)
+            p = edged(p)
         u = np.linspace(0, 1, p.shape[1]) if open_ else a[0] / math.tau
         long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=2).mean(1))])
         v = (long / long[-1])[:, None]
@@ -120,7 +120,7 @@ class Shell:
             out = p - np.stack([np.zeros_like(a), np.full_like(a, 0.008), p[..., 2]], -1)
             p = p + out / np.linalg.norm(out, axis=-1, keepdims=True) * up[..., None]
             uv = (name, np.broadcast_to(q, a.shape), np.broadcast_to(t[:, None], a.shape)) if m.painted(name) else (name, 0.5, 0.5)
-            _put(m, p, uv, rig.torso, s, **{"ink": 0.8, **how})
+            put(m, p, uv, rig.torso, s, **{"ink": 0.8, **how})
 
 
 # --- Arms. ---
@@ -141,7 +141,7 @@ def sleeves(m, name, keys, creases=(), columns=28, rows=36, hem=True, **how):
         p = turned_in(p, by=0.006, up=0.012)
         uv = tuple(np.concatenate([c, c[-1:], c[-1:]]) for c in uv)
     for side, s in rig.SIDES:
-        _put(m, p, (name, *uv), lambda q, side=side, s=s: rig.arm(q, side, s), s, caps=(True, False), **how)
+        put(m, p, (name, *uv), lambda q, side=side, s=s: rig.arm(q, side, s), s, caps=(True, False), **how)
 
 
 #: A sleeve's folds, at the elbow and above the cuff.
@@ -158,9 +158,9 @@ def hands(m, glove=None, fingers=True):
     for side, s in rig.SIDES:
         where = {"hand" + side: 1.0}
         if glove:
-            _put(m, palm, (glove, 0.5, 0.5), where, s, ink=0.6, caps=(False, True))
+            put(m, palm, (glove, 0.5, 0.5), where, s, ink=0.6, caps=(False, True))
         else:
-            _put(m, palm, (0, 0), where, s, material="skin", ink=0.5, caps=(False, True))
+            put(m, palm, (0, 0), where, s, material="skin", ink=0.5, caps=(False, True))
         tubes = []
         for index, (front, length, r) in enumerate(((0.0265, 0.068, 0.0078), (0.0090, 0.077, 0.0081), (-0.0090, 0.071, 0.0078), (-0.0258, 0.055, 0.0070))):
             t = np.linspace(0, 1, 14)
@@ -174,13 +174,13 @@ def hands(m, glove=None, fingers=True):
         tubes.append((t, curve([at_hand(0.006, 0.013, -0.004), at_hand(0.030, 0.032, -0.011), at_hand(0.055, 0.044, -0.019), at_hand(0.080, 0.048, -0.026)], 14), (0.0125 - 0.0048 * t) * np.sqrt(np.maximum(1 - smoothstep(0.83, 1.0, t) * 0.97, 0.02)), {"hand" + side: 1 - into, "thumb" + side: into}, 0.62))
         for t, path, r, bones, to in tubes:
             if full:
-                _put(m, tube(path, np.repeat((r * 1.10)[:, None], 3, 1), around(12)), (glove, 0.5, 0.5), bones, s, ink=0.5, caps=(False, True))
+                put(m, tube(path, np.repeat((r * 1.10)[:, None], 3, 1), around(12)), (glove, 0.5, 0.5), bones, s, ink=0.5, caps=(False, True))
                 continue
             bare = t > (to - 0.10 if glove else -1)
-            _put(m, tube(path, np.repeat(r[:, None], 3, 1), around(12))[bare], (0, 0), {b: w[bare] for b, w in bones.items()}, s, material="skin", ink=0.45, caps=(False, True))
+            put(m, tube(path, np.repeat(r[:, None], 3, 1), around(12))[bare], (0, 0), {b: w[bare] for b, w in bones.items()}, s, material="skin", ink=0.45, caps=(False, True))
             if glove:
                 g = t < to
-                _put(m, turned_in(tube(path[g], np.repeat((r[g] * 1.14)[:, None], 3, 1), around(12)), by=0.003, up=0.004), (glove, 0.5, 0.5), {b: np.concatenate([w[g], w[g][-1:], w[g][-1:]]) for b, w in bones.items()}, s, ink=0.5)
+                put(m, turned_in(tube(path[g], np.repeat((r[g] * 1.14)[:, None], 3, 1), around(12)), by=0.003, up=0.004), (glove, 0.5, 0.5), {b: np.concatenate([w[g], w[g][-1:], w[g][-1:]]) for b, w in bones.items()}, s, ink=0.5)
 
 
 # --- Skin under it all. ---
@@ -222,9 +222,9 @@ def legs(m, name=None, keys=BARE_LEG, top=None, low=None, creases=(), grow=0.0, 
     inner = 0.10 * smoothstep(0.2, 0.9, np.cos(a + math.pi / 2)) * smoothstep(0.5, 0.85, p[..., 2])
     for side, s in rig.SIDES:
         if name:
-            _put(m, p, (name, *uv), lambda q, side=side: rig.leg(q, side), s, shade=0.5 - inner, **{"ink": 0.8, **how})
+            put(m, p, (name, *uv), lambda q, side=side: rig.leg(q, side), s, shade=0.5 - inner, **{"ink": 0.8, **how})
         else:
-            _put(m, p, (0, 0), lambda q, side=side: rig.leg(q, side), s, material="skin", shade=0.5 - inner, **{"ink": 0.7, **how})
+            put(m, p, (0, 0), lambda q, side=side: rig.leg(q, side), s, material="skin", shade=0.5 - inner, **{"ink": 0.7, **how})
 
 
 TROUSER_FOLDS = ((0.55, 0.016, 0.0036, 3.14, 0.015), (0.60, 0.016, 0.0040, 3.0, -0.016), (0.90, 0.020, 0.0050, 0.8, 0.02), (0.95, 0.016, 0.0050, 3.8, -0.015), (0.12, 0.025, 0.0036, 0.3, 0.05))
@@ -341,8 +341,8 @@ def shoes(m, upper, sole, collar=0.13, toe=0.0, heel=0.0, wide=0.0, thick=0.030,
         q[..., 2] = np.where(q[..., 2] < thick * 0.5, q[..., 2] + arch * heel, q[..., 2])
     q[..., 2] += 0.006 * smoothstep(0.10, 0.15, -q[..., 1])
     for side, s in rig.SIDES:
-        _put(m, p, (upper, *uv), lambda g, side=side: rig.leg(g, side), s, ink=0.8)
-        _put(m, q, (sole, *spread(q, a)) if m.painted(sole) else (sole, 0.5, 0.5), lambda g, side=side: rig.leg(g, side), s, caps=(True, True), ink=0.8)
+        put(m, p, (upper, *uv), lambda g, side=side: rig.leg(g, side), s, ink=0.8)
+        put(m, q, (sole, *spread(q, a)) if m.painted(sole) else (sole, 0.5, 0.5), lambda g, side=side: rig.leg(g, side), s, caps=(True, True), ink=0.8)
 
 
 # --- Put on. ---

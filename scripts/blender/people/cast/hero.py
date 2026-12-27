@@ -1,223 +1,200 @@
-"""The main character: for whom words are bonds. Her outfit is in ../outfit.py, what is painted on it in ../cloth.py."""
+"""The main character, after her sheet: silver hair tied high, gold eyes, an armoured jacket over a harness, a pleated skirt, boots. Her clothes are in ../armour.py."""
 
 import math
 
 import numpy as np
 
-from .. import cloth, outfit
-from ..hair import beside, chain_weights, hang, on_head, over_head, rope, scalp, tress
+from .. import armour
+from ..armour import BUILD
+from ..hair import MIDDLE, braid, chain_weights, hang, over_head, rope, scalp, tress
 from ..head import Face
-from ..shapes import around, curve, rings, smoothstep, tube, unit
+from ..rig import moved
+from ..shapes import around, curve, smoothstep, tube, unit
 
 NAME = "hero"
-FACE = Face(iris=("#262a70", "#3f6fd0", "#86e4f0"), fleck="#ffe2a0", lash="#1d1a36", brow="#3a4378", tilt=0.060, open=0.80)
-#: What the game's shader needs of her (cast.json).
-LOOK = {"hair": "#3a4780", "ends": "#5c9fdd", "skin": "#ffe6da"}
+FACE = Face(iris=("#54343f", "#c98d16", "#ffe53b"), lash="#34201f", brow="#6d6467", lip="#cf6f66", fleck="#fff6b0", tilt=0.035, open=0.95, dusk=0.95, pupil=0.60, size=1.14)
+LOOK = {"hair": "#c8c5c8", "ends": "#b7aeca", "skin": "#ffe9de", "accent": "#35e4ee"}
+atlas, paint_cloth = armour.SHEET.atlas, armour.SHEET.paint
 
-PIECES, SWATCHES, SIZE_PX = cloth.PIECES, cloth.SWATCHES, (cloth.WIDTH, cloth.HEIGHT)
-paint_cloth = cloth.paint_cloth
-atlas = cloth.atlas
+#: The portrait on the sheet: its middle, the height of the eyes, and metres to a pixel.
+MID, EYES, PIXEL = 765, 810, 0.000258
 
-PART = -18
-#: Where the hair is tied, high at the back, and the way the tail leaves it.
-TIED = (180, 50)
-TIE = on_head(*TIED, 0.020)
-AWAY, UPWARD = np.array([0, 0.82, 0.57]), np.array([0, -0.57, 0.82])
+
+def at(px, py, lift=0.0):
+    """A spot of the portrait, on the hair as it lies there: over the head, and below it before the face. `lift`: off it."""
+    x = (px - MID) * PIXEL
+    z = float(moved(BUILD.heights, 1.5585 - (py - EYES) * PIXEL, back=True))
+    out = np.clip(1 - (x / 0.104) ** 2, 0.02, 1)
+    high = max(0.0, (z - 1.612) / 0.128)
+    face = 0.124 * math.sqrt(out)
+    over = 0.131 * math.sqrt(max(0.0, 1 - (x / 0.108) ** 2 - high**2))
+    return np.array([x, MIDDLE[1] - (over if z > 1.612 else face + 0.007 * smoothstep(1.52, 1.612, z)) - lift, z])
+
+
+def aside(px, py, x=0.0):
+    """A spot of the side view on the sheet (its own pixels: the eye is at 205, 370), `x` to her left."""
+    return np.array([x, -0.063 + (px - 205) * 0.000500, float(moved(BUILD.heights, 1.5585 - (py - 370) * 0.000501, back=True))])
 
 
 def hair(m):
-    scalp(m, [(0, 53), (20, 56), (46, 80), (64, 98), (80, 112), (108, 130), (180, 142)], lift=0.0015)
-    _fallen(m)
+    scalp(m, [(0, 50), (20, 53), (46, 76), (66, 96), (84, 98), (100, 112), (116, 138), (180, 146)], lift=0.0015)
     _swept(m)
-    _sides(m)
+    _braids(m)
     _fringe(m)
+    _sides(m)
     _tail(m)
-    _cord(m)
-    _clip(m)
+    _clips(m)
 
 
 def _along(names, start):
     return lambda t: chain_weights(t, names, start)
 
 
-def _fallen(m):
-    """What is too short for the tie: from behind the ears and the nape down to the shoulders, in three layers, turned out at the ends."""
-    rng = np.random.default_rng(12)
-    chains = []
-    for name, turn in (("backA", 100), ("backB", 140), ("backC", 180), ("backD", 220), ("backE", 260)):
-        hang(m, name, [on_head(turn, 84, 0.010), beside(turn, 0.098, 0.116, 1.535), beside(turn, 0.106, 0.122, 1.465), beside(turn, 0.124, 0.140, 1.405)], 3, 0.25)
-        chains.append((turn, [f"{name}{j}" for j in range(3)]))
-
-    def follows(turn, start):
-        at = np.interp(turn, [c[0] for c in chains], np.arange(len(chains)))
-
-        def bones(t):
-            out = {}
-            for k, (_, names) in enumerate(chains):
-                share = max(0.0, 1 - abs(at - k))
-                if share > 0:
-                    for bone, w in chain_weights(t, names, start).items():
-                        out[bone] = out.get(bone, 0) + share * w
-            return out
-
-        return bones
-
-    # Close to the neck, all in the second colour; then the long ones; then shorter ones over them, that stand out more.
-    for k, turn in enumerate(np.linspace(98, 262, 11)):
-        low = 1.418 + rng.uniform(-0.012, 0.012)
-        tress(m, [on_head(turn, 84, 0.002), on_head(turn, 104, 0.003), beside(turn, 0.088, 0.100, 1.500), beside(turn, 0.100, 0.112, 1.455), beside(turn + 4 * (-1) ** k, 0.110, 0.122, low)], 0.0200, bones=follows(turn, 0.35), tip=1.0, shade=0.40, sharp=2.4, rows=14, ink=0.5)
-    for turn in np.linspace(92, 268, 11):
-        swing = (9 if turn > 180 else -9) * rng.uniform(0.3, 1.3)
-        low, flick = 1.392 + rng.uniform(-0.026, 0.022), rng.uniform(0.020, 0.042)
-        path = [on_head(turn, 72, 0.006), on_head(turn, 94, 0.013), beside(turn, 0.101, 0.119, 1.530), beside(turn + swing * 0.3, 0.105, 0.122, 1.470), beside(turn + swing, 0.116 + flick * 0.5, 0.130 + flick * 0.5, low + 0.028), beside(turn + swing * 2, 0.122 + flick, 0.138 + flick, low + 0.006)]
-        tress(m, path, 0.0230 + rng.uniform(-0.002, 0.004), bones=follows(turn, 0.35), tip=0.95, lean=rng.uniform(-0.5, 0.5), forks=((0.40, rng.choice((-1, 1)) * 0.9, 0.50, 0.92),), sharp=2.0)
-    for turn in np.linspace(96, 264, 9):
-        swing = rng.uniform(-14, 14)
-        low, flick = 1.458 + rng.uniform(-0.020, 0.018), rng.uniform(0.028, 0.050)
-        path = [on_head(turn, 64, 0.012), on_head(turn, 84, 0.022), beside(turn, 0.109, 0.128, 1.548), beside(turn + swing * 0.5, 0.112 + flick * 0.35, 0.130 + flick * 0.35, low + 0.026), beside(turn + swing * 1.5, 0.112 + flick, 0.130 + flick, low)]
-        tress(m, path, 0.0185 + rng.uniform(-0.002, 0.003), bones=follows(turn, 0.45), tip=0.65, lean=rng.uniform(-0.6, 0.6), forks=((0.45, rng.choice((-1, 1)) * 1.0, 0.45, 0.9),))
+TIED = (180, 33)
+TIE = over_head((180, 60), TIED, 0.016, 0.0)[-1]
+AWAY, UPWARD = unit(np.array([0, 0.50, 0.86])), unit(np.array([0, -0.86, 0.50]))
 
 
 def _swept(m):
-    """From the hairline up and back into the tie, lock over lock, with air under them."""
-    # (turn, down), how far off the head, how wide.
-    laid = (
-        (180, 104, 0.012, 0.024), (160, 102, 0.013, 0.023), (200, 102, 0.013, 0.023), (140, 96, 0.014, 0.023), (220, 96, 0.014, 0.023),
-        (122, 86, 0.015, 0.022), (238, 86, 0.015, 0.022), (104, 74, 0.017, 0.022), (256, 74, 0.017, 0.022), (88, 60, 0.019, 0.023), (272, 60, 0.019, 0.023),
-        (70, 46, 0.021, 0.023), (290, 46, 0.020, 0.023), (50, 33, 0.021, 0.023), (312, 34, 0.020, 0.023), (24, 24, 0.022, 0.023), (-36, 23, 0.022, 0.023), (-6, 17, 0.025, 0.022),
-    )
-    rng = np.random.default_rng(3)
-    for k, (turn, down, lift, width) in enumerate(laid):
+    """All that isn't before the ears, drawn up smooth to the tie."""
+    # From the nape and behind the ears: where it begins there, and where it is half way.
+    nape = ((0.000, 0.074, 1.500, 180), (0.020, 0.073, 1.500, 168), (0.038, 0.064, 1.502, 156), (0.054, 0.050, 1.508, 143), (0.067, 0.041, 1.524, 128), (0.077, 0.040, 1.552, 114), (0.084, 0.036, 1.580, 104))
+    starts = [((x * s, y, z), turn if s > 0 else 360 - turn) for x, y, z, turn in nape for s in ((1, -1) if x else (1,))]
+    for k, (start, turn) in enumerate(starts):
         a = math.radians(turn)
-        path = over_head((turn, down), TIED, lift, 0.008 + 0.002 * (k % 3))
-        path[-1] = TIE + (0.007 * math.sin(a), 0.002, 0.003 * math.cos(a))
-        # Not straight: each sags or lifts a little on its way.
-        path[2:5] += np.array([0, 0, 1]) * rng.uniform(-0.002, 0.003)
-        tress(m, path, width * 1.25, thick=0.12, root=0.50, end=0.36, full=0.45, sharp=1.3, cup=0.30, tip=0.0, inner=0.7, rows=18)
+        path = [np.array(start), *over_head((turn, 104), TIED, 0.012, 0.004 + 0.0015 * (k % 2), 6)]
+        path[-1] = TIE + (0.010 * math.sin(a), 0.002, 0.004 * math.cos(a))
+        tress(m, path, 0.0290, thick=0.09, root=0.50, end=0.30, full=0.30, sharp=1.25, cup=0.24, tip=0.0, inner=0.4, rows=20, shade=0.47)
+    # From over the ears and the top.
+    for k, (turn, down) in enumerate(((98, 80), (262, 80), (90, 62), (270, 62), (80, 46), (280, 46), (64, 33), (296, 33), (44, 24), (316, 24), (18, 18), (342, 18))):
+        a = math.radians(turn)
+        path = over_head((turn, down), TIED, 0.012, 0.004 + 0.0015 * (k % 2), 8)
+        path[-1] = TIE + (0.010 * math.sin(a), 0.002, 0.004 * math.cos(a))
+        tress(m, path, 0.0240, thick=0.10, root=0.62, end=0.34, full=0.40, sharp=1.25, cup=0.24, tip=0.0, inner=0.4, rows=18, shade=0.48)
+    # Fine hairs at the nape, too short for it.
+    for x, dx in ((0.030, 0.006), (0.008, -0.004), (-0.014, 0.004), (-0.034, -0.007)):
+        tress(m, [(x, 0.070, 1.520), (x, 0.078, 1.504), (x + dx, 0.088, 1.494), (x + dx * 1.6, 0.092, 1.499)], 0.0034, root=0.7, sharp=1.5, rows=10, ink=0.4)
 
 
-def _sides(m):
-    """Before and over the ears: a long lock that bends in at the jaw and away again, one that curls to the cheek, one behind."""
-    for s, name in ((1, "L"), (-1, "R")):
-        at = lambda *p: np.array(p) * (s, 1, 1)  # noqa: B023, E731
-        # Her two sides aren't each other's mirror.
-        d = 0.0 if s > 0 else 0.016
-        long = [on_head(PART * 0.4 + 34 * s, 27, 0.010), on_head(62 * s, 54, 0.015), at(0.0900, -0.0560, 1.590), at(0.0915, -0.0620, 1.535), at(0.0800, -0.0760, 1.478 + d), at(0.0780, -0.0940, 1.430 + d), at(0.0980, -0.1080, 1.385 + d), at(0.1180, -0.1040, 1.372 + d)]
-        hang(m, f"side{name}", long, 4, 0.36)
-        names = [f"side{name}{k}" for k in range(4)]
-        tress(m, long, 0.0250, bones=_along(names, 0.36), tip=0.85, lean=0.5 * s, forks=((0.42, 0.9 * s, 0.50, 0.86), (0.60, -0.8 * s, 0.42, 0.95)), rows=26, sharp=2.1)
-        behind = [on_head(82 * s, 46, 0.014), on_head(86 * s, 70, 0.016), at(0.1000, -0.0060, 1.560), at(0.1020, -0.0140, 1.500), at(0.0980, -0.0340, 1.440 + d), at(0.1130, -0.0560, 1.396), at(0.1360, -0.0580, 1.384)]
-        tress(m, behind, 0.0290, bones=_along(names, 0.38), tip=0.8, lean=0.4 * s, forks=((0.45, -0.9 * s, 0.50, 0.9),), rows=24, sharp=2.1)
-        cheek = [on_head(PART * 0.3 + 44 * s, 36, 0.014), on_head(58 * s, 60, 0.018), at(0.0880, -0.0740, 1.572), at(0.0830, -0.0830, 1.528 + d), at(0.0640, -0.0960, 1.500 + d * 0.6), at(0.0520, -0.1020, 1.4985 + d * 0.6)]
-        tress(m, cheek, 0.0125, bones=_along(names[:2], 0.5), tip=0.45, lean=-0.4 * s, rows=20, sharp=1.8)
-        temple = [on_head(66 * s, 40, 0.010), on_head(72 * s, 62, 0.014), at(0.0910, -0.0300, 1.588), at(0.0890, -0.0340, 1.540), at(0.0800, -0.0460, 1.492), at(0.0820, -0.0560, 1.462)]
-        tress(m, temple, 0.0190, bones=_along(names, 0.45), tip=0.8, lean=0.3 * s, rows=18, shade=0.44)
-        # Short ones that stick out over the ear.
-        for turn, down, z, flick, w in ((98, 62, 1.500, 0.030, 0.0190),):
-            tress(m, [on_head(turn * s, down, 0.014), on_head(turn * s, down + 20, 0.021), beside(turn * s, 0.106, 0.122, z + 0.034), beside((turn - 6) * s, 0.108 + flick * 0.5, 0.122, z + 0.006), beside((turn - 14) * s, 0.108 + flick, 0.118, z - 0.004)], w, bones=_along(names[:2], 0.55), tip=0.5, lean=0.5 * s, rows=16)
+def _braids(m):
+    """One on each side, from above the ear up to the tie."""
+    for s in (1, -1):
+        path = over_head((95 * s, 97), (160 * s, 50), 0.022, 0.004, 7)
+        braid(m, path, 0.0098, lambda t: {"head": np.ones_like(t)}, turns=6)
+        # The lock it begins from.
+        tress(m, over_head((72 * s, 62), (97 * s, 97), 0.017, 0.004, 5), 0.0130, root=0.4, end=0.7, sharp=1.3, rows=10)
 
 
 def _fringe(m):
-    """From the parting, each lock its own way: over her left eye, short in the middle, swept to the right."""
-    hang(m, "fringeM", [on_head(0, 30, 0.02), on_head(2, 56, 0.02), (0.010, -0.124, 1.600), (0.014, -0.120, 1.552)], 2, 0.5)
-    hang(m, "fringeL", [on_head(40, 34, 0.02), on_head(44, 58, 0.02), (0.068, -0.102, 1.595), (0.074, -0.094, 1.530)], 2, 0.5)
-    hang(m, "fringeR", [on_head(-46, 34, 0.02), on_head(-50, 58, 0.02), (-0.066, -0.102, 1.598), (-0.076, -0.092, 1.530)], 2, 0.5)
+    """Parted in the middle in two arcs; the middle lock comes down between the eyes, another crosses it."""
+    hang(m, "fringeM", [at(775, 330), at(790, 560), at(765, 730), at(735, 815)], 2, 0.5)
+    hang(m, "fringeL", [at(850, 320), at(960, 520), at(985, 700), at(1000, 760)], 2, 0.5)
+    hang(m, "fringeR", [at(690, 320), at(575, 520), at(560, 700), at(555, 760)], 2, 0.5)
     M, L, R = (["fringe" + k + str(j) for j in range(2)] for k in "MLR")
-    # Turn at the root, and at the brow; how far off the head; then a point before the brow, one at the bend, and the tip; how wide.
-    laid = (
+    laid = (  # Its way on the portrait; how far off; how wide (pixels); what it follows; what leaves it.
         # Under, to fill.
-        (-34, -28, 0.011, (-0.0420, -0.1100, 1.612), (-0.0480, -0.1080, 1.590), (-0.0560, -0.1040, 1.5660), 0.0190, R),
-        (-4, 2, 0.011, (0.0080, -0.1160, 1.614), (0.0130, -0.1150, 1.594), (0.0200, -0.1120, 1.5720), 0.0190, M),
-        (34, 36, 0.011, (0.0540, -0.1030, 1.610), (0.0620, -0.1000, 1.586), (0.0700, -0.0950, 1.5580), 0.0190, L),
-        (-62, -58, 0.011, (-0.0720, -0.0880, 1.606), (-0.0780, -0.0850, 1.580), (-0.0820, -0.0820, 1.5500), 0.0170, R),
-        (62, 60, 0.011, (0.0760, -0.0840, 1.606), (0.0820, -0.0820, 1.580), (0.0850, -0.0800, 1.5480), 0.0170, L),
-        # Over them, from the outside in: away from the parting, then in again at the tip.
-        (-74, -68, 0.020, (-0.0880, -0.0780, 1.604), (-0.0955, -0.0780, 1.562), (-0.0900, -0.0870, 1.5160), 0.0170, R),
-        (70, 62, 0.020, (0.0860, -0.0820, 1.604), (0.0945, -0.0810, 1.560), (0.0900, -0.0890, 1.5120), 0.0170, L),
-        (-54, -48, 0.022, (-0.0660, -0.1060, 1.610), (-0.0790, -0.1020, 1.570), (-0.0790, -0.1000, 1.5290), 0.0195, R),
-        (46, 42, 0.023, (0.0610, -0.1100, 1.610), (0.0760, -0.1060, 1.568), (0.0770, -0.1030, 1.5230), 0.0200, L),
-        (-36, -30, 0.022, (-0.0430, -0.1210, 1.613), (-0.0560, -0.1180, 1.578), (-0.0590, -0.1140, 1.5440), 0.0175, R),
-        (22, 22, 0.025, (0.0330, -0.1260, 1.612), (0.0500, -0.1220, 1.570), (0.0550, -0.1170, 1.5280), 0.0205, M),
-        (-24, -20, 0.021, (-0.0270, -0.1255, 1.616), (-0.0350, -0.1230, 1.588), (-0.0370, -0.1190, 1.5620), 0.0120, R),
-        (0, 3, 0.026, (0.0080, -0.1310, 1.614), (0.0230, -0.1270, 1.576), (0.0310, -0.1210, 1.5400), 0.0185, M),
+        ([(690, 296), (600, 430), (560, 560), (545, 690)], 0.000, 100, R, ()),
+        ([(740, 300), (715, 430), (700, 560), (690, 680)], 0.000, 100, R, ()),
+        ([(790, 300), (830, 430), (845, 560), (838, 660)], 0.000, 100, M, ()),
+        ([(850, 296), (945, 430), (985, 560), (1000, 690)], 0.000, 100, L, ()),
+        # The sides of it, away from the parting.
+        ([(716, 296), (604, 400), (556, 520), (546, 640), (560, 745)], 0.006, 84, R, ((0.52, -0.6, 0.45, 0.9),)),
+        ([(822, 296), (930, 400), (978, 520), (990, 640), (1008, 752)], 0.006, 84, L, ((0.52, 0.6, 0.45, 0.9),)),
+        ([(738, 300), (668, 400), (632, 520), (642, 650), (700, 792)], 0.009, 76, R, ((0.58, -0.9, 0.50, 0.88),)),
+        ([(806, 300), (868, 400), (900, 520), (884, 650), (806, 786)], 0.009, 76, L, ((0.58, 0.9, 0.50, 0.88),)),
+        # The middle one, and the one across it.
+        ([(782, 296), (790, 420), (786, 560), (768, 700), (706, 826)], 0.013, 112, M, ((0.62, 0.80, 0.42, 0.98),)),
+        ([(756, 298), (722, 420), (726, 540), (768, 632), (832, 684)], 0.019, 34, M, ()),
     )
-    for k, (start, turn, lift, a, b, tip, width, names) in enumerate(laid):
-        lean = 0.20 * (1 if turn > PART else -1)
-        forks = () if k < 5 else ((0.52, 0.9 * (-1) ** k, 0.48, 0.90),)
-        tress(m, [on_head(PART + (start - PART) * 0.70, 19, 0.010), on_head(PART + (turn - PART) * 0.90, 38, lift), a, b, tip], width, thick=0.24, bones=_along(names, 0.5), tip=0.12, inner=0.8, root=0.62, full=0.40, sharp=2.3, lean=lean, forks=forks, rows=22, shade=0.42 if k < 5 else 0.5, cup=0.22)
-    # Thin ones, crossing.
-    for turn, a, b, tip, names in ((14, (0.022, -0.131, 1.610), (0.0300, -0.1290, 1.570), (0.0230, -0.1230, 1.5320), M), (-38, (-0.056, -0.117, 1.608), (-0.0600, -0.1150, 1.570), (-0.0480, -0.1170, 1.5360), R), (50, (0.076, -0.104, 1.602), (0.0900, -0.0990, 1.560), (0.0970, -0.0960, 1.5160), L), (-12, (-0.010, -0.129, 1.614), (-0.0060, -0.1270, 1.584), (-0.0130, -0.1220, 1.5540), M)):
-        tress(m, [on_head(PART + (turn - PART) * 0.5, 18, 0.010), on_head(PART + (turn - PART) * 0.9, 38, 0.026), a, b, tip], 0.0042, bones=_along(names, 0.5), tip=0.2, root=0.6, sharp=1.6, rows=16, ink=0.4)
-    # The lock at the crown that won't lie down.
-    tress(m, [on_head(-6, 12, 0.012), on_head(-14, 12, 0.038), (-0.022, -0.036, 1.764), (-0.046, -0.056, 1.757), (-0.058, -0.068, 1.742)], 0.0080, root=0.7, full=0.3, sharp=1.6, tip=0.35, rows=16)
+    for k, (way, off, wide, names, forks) in enumerate(laid):
+        under = k < 4
+        tress(m, [at(*p, off * smoothstep(290, 400, p[1])) for p in way], wide * PIXEL, thick=0.15, bones=_along(names, 0.5), tip=0.15, inner=0.8, root=0.62, full=0.50, sharp=2.1, cup=0.18, forks=forks, rows=24, shade=0.40 if under else 0.50 - 0.025 * (k % 2))
+    # The two arcs it rises in, at the parting.
+    for s in (1, -1):
+        p = lambda x, y, up=0.0: at(MID + s * x, y, up)  # noqa: B023, E731
+        tress(m, [p(8, 285), p(60, 262, 0.004), p(150, 300, 0.006), p(250, 400, 0.006), p(300, 520, 0.004)], 0.0150, thick=0.22, root=0.35, full=0.45, sharp=2.0, cup=0.2, tip=0.2, rows=18)
 
 
-TAIL = [TIE, TIE + AWAY * 0.046, TIE + (0, 0.084, 0.022), TIE + (0, 0.112, -0.040), TIE + (0, 0.116, -0.150), TIE + (0, 0.100, -0.290), TIE + (0, 0.086, -0.430), TIE + (0, 0.100, -0.560), TIE + (0, 0.130, -0.650)]
+def _sides(m):
+    """Before the ears, down to the collar; short ones at the cheeks, and ends that stand out to the sides."""
+    for s, name in ((1, "L"), (-1, "R")):
+        # The sheet's left and right aren't each other's mirror: a little lower on her right.
+        def q(x, y, deep=None):
+            """A spot of the portrait on this side, and how far forward it is in the side view."""
+            p = at(MID + s * x, y)  # noqa: B023
+            return p if deep is None else np.array([p[0], deep, p[2]])
+
+        long = [q(112, 272), q(290, 400, -0.050), q(356, 560, -0.044), q(350, 800, -0.038), q(300, 1020, -0.040), q(205, 1232, -0.050)]
+        hang(m, f"side{name}", long, 4, 0.36)
+        names = [f"side{name}{k}" for k in range(4)]
+        follows = _along(names, 0.36)
+        tress(m, long, 96 * PIXEL, thick=0.20, bones=follows, tip=0.6, lean=0.25 * s, forks=((0.50, -0.7 * s, 0.45, 0.80),), rows=28, sharp=2.6, full=0.45)
+        outer = [q(140, 262), q(325, 400, -0.024), q(386, 600, -0.014), q(388, 880, -0.008), q(336, 1092, -0.014)]
+        tress(m, outer, 74 * PIXEL, thick=0.20, bones=follows, tip=0.6, lean=0.35 * s, forks=((0.55, 0.8 * s, 0.4, 0.9),), rows=24, shade=0.46, sharp=2.4)
+        cheek = [q(84, 286), q(230, 400, -0.078), q(296, 560, -0.076), q(296, 760, -0.072), q(258, 890, -0.076), q(205, 962, -0.084)]
+        tress(m, cheek, 84 * PIXEL, thick=0.18, bones=_along(names[:2], 0.48), tip=0.3, lean=0.2 * s, forks=((0.55, -0.8 * s, 0.45, 0.84),), rows=24, sharp=2.4, full=0.5)
+        back = [over_head((70 * s, 36), (78 * s, 70), 0.016, 0.0, 4)[k] for k in (0, 2, 3)]
+        behind = [*back, q(382, 700, 0.006), q(384, 860, 0.004), q(350, 1010, -0.004)]
+        tress(m, behind, 84 * PIXEL, thick=0.18, bones=follows, tip=0.6, rows=22, shade=0.44)
+        if s > 0:
+            flick = [q(250, 330), q(362, 480, -0.034), q(398, 620, -0.026), q(440, 724, -0.024), q(522, 778, -0.028)]
+        else:
+            flick = [q(250, 350), q(362, 510, -0.034), q(404, 650, -0.026), q(432, 790, -0.024), q(522, 884, -0.028)]
+        tress(m, flick, 52 * PIXEL, thick=0.24, bones=_along(names[:2], 0.60), tip=0.4, rows=24, sharp=1.9, full=0.55)
+    # A thin one on her right, standing off by itself.
+    tress(m, [at(430, 430), at(345, 590), at(312, 740), at(318, 860), at(352, 942)], 12 * PIXEL, bones=_along(["sideR0", "sideR1"], 0.5), tip=0.7, rows=18, ink=0.6)
+
+
+TAIL = [TIE, TIE + AWAY * 0.040, *(aside(*p) for p in ((556, 26), (618, 38), (660, 140), (648, 330), (640, 480), (646, 640), (684, 820), (730, 1000), (768, 1180), (786, 1330)))]
+
+
+STIFF = 0.20
 
 
 def _tail(m):
-    """High, over and down to the waist: big locks, each with its own wave and its own end."""
-    hang(m, "tail", TAIL, 7, 0.0)
+    """Up out of the tie, over, and down to the waist, wider and looser to its ends."""
+    # Stiff where it leaves the band.
+    hang(m, "tail", TAIL, 7, STIFF)
     names = [f"tail{k}" for k in range(7)]
 
     def bones(t):
-        at = np.clip(t, 0, 1) * 7
-        return {n: (smoothstep(k - 1, k, at) if k else np.ones_like(at)) - (smoothstep(k, k + 1, at) if k < 6 else 0) for k, n in enumerate(names)}
+        return chain_weights(np.clip(t, 0, 1), names, STIFF)
 
-    spine = curve(TAIL, 12)
-    u = np.linspace(0, 1, 12)
+    spine = curve(TAIL, 20)
+    u = np.linspace(0, 1, 20)
     along = unit(np.gradient(spine, axis=0))
     side = np.array([1.0, 0, 0])
-    # Away from the back, or up where the tail goes back.
     out = np.cross(along, side)
-    fan = np.interp(u, (0, 0.12, 0.35, 0.6, 0.85, 1), (0.25, 0.85, 1.1, 1.05, 0.95, 1.0))
+    fan = np.interp(u, (0, 0.07, 0.16, 0.45, 0.75, 1), (0.45, 1.10, 1.20, 1.0, 1.35, 1.55))
     rng = np.random.default_rng(6)
-    # Inside, all in the second colour; round them the rest; over them the smaller ones. (Where round the tail; how far out; how wide; how long.)
-    laid = [(a, 0.016, 0.020, e) for a, e in ((-150, 0.86), (150, 0.92), (-90, 0.80), (90, 0.84), (180, 0.96))]
-    laid += [(a, 0.027, 0.024, e) for a, e in ((-112, 0.62), (112, 0.70), (-66, 0.90), (66, 0.82), (-24, 0.98), (24, 0.74))]
-    laid += [(a, 0.036, 0.017, e) for a, e in ((-84, 0.48), (80, 0.56), (-40, 0.66), (44, 0.92), (2, 0.58))]
+    laid = [(a, 0.013, 0.026, e) for a, e in ((-150, 0.88), (150, 0.93), (-90, 0.84), (90, 0.88), (180, 0.96), (0, 0.9))]
+    laid += [(a, 0.023, 0.031, e) for a, e in ((-118, 0.80), (118, 0.86), (-70, 0.97), (70, 0.90), (-24, 1.0), (24, 0.88))]
+    laid += [(a, 0.029, 0.023, e) for a, e in ((-88, 0.70), (86, 0.78), (-44, 0.84), (46, 0.96), (2, 0.74))]
     for k, (angle, far, width, end) in enumerate(laid):
         a = math.radians(angle)
         way = side * math.sin(a) + out * math.cos(a)
-        wave = 0.011 * np.sin(u * 6.0 + k * 1.9) * smoothstep(0.2, 0.6, u)
-        off = side * math.sin(a) * (far * fan)[:, None] + out * (math.cos(a) * far * 0.72 * fan)[:, None] + side * wave[:, None]
-        # The end turns away from the middle.
-        flick = smoothstep(0.72, 1.0, u / end)[:, None] * np.array([math.sin(a) * 0.034 + 0.012 * (-1) ** k, 0.020 * math.cos(a) + 0.012, 0.010])
-        p = (spine + off + flick)[u <= end + 0.05]
-        outward = curve(way, 28)
-        tress(m, p, width, thick=0.36, bones=lambda t, e=end: bones(t * e), tip=0.98, inner=1.0, root=0.55, full=0.4, sharp=2.2, cup=0.28, outward=outward, round_to=np.array([0, 0.10, 1.40]), lean=rng.uniform(-0.5, 0.5), forks=((0.55, 0.9 * (-1) ** k, 0.50, 0.92), (0.70, -0.9 * (-1) ** k, 0.40, 1.0)), rows=28, shade=0.42 if k < 5 else 0.5)
-
-
-def _cord(m):
-    """Round the tie, knotted in two loops, its ends with a bead and a tassel."""
-    frame = lambda x, away, up: TIE + np.array([1, 0, 0]) * x + AWAY * away + UPWARD * up  # noqa: E731
-    ring = np.linspace(0, math.tau, 19)
+        wave = 0.008 * np.sin(u * 5.0 + k * 1.9) * smoothstep(0.35, 0.8, u)
+        off = side * math.sin(a) * (far * fan)[:, None] + out * (math.cos(a) * far * 0.80 * fan)[:, None] + side * wave[:, None]
+        # The ends turn away from the middle.
+        flick = smoothstep(0.74, 1.0, u / end)[:, None] * np.array([math.sin(a) * 0.026 + 0.010 * (-1) ** k, 0.018 * math.cos(a) + 0.008, 0.006])
+        p = (spine + off + flick)[u <= end + 0.04]
+        tress(m, p, width, thick=0.26, bones=lambda t, e=end: bones(t * e), tip=0.85, inner=0.9, root=0.62, full=0.30, sharp=2.6, cup=0.24, outward=curve(way, 30), round_to=np.array([0, 0.10, 1.40]), lean=rng.uniform(-0.3, 0.3), ink=0.5, forks=((0.70, 0.8 * (-1) ** k, 0.45, 0.98),) if k % 2 else (), rows=30, shade=0.43 if k < 6 else 0.5)
+    # Its band.
+    ring = np.linspace(0, math.tau, 25)
     for k in range(3):
-        m.add("cloth", rope(np.array([frame(math.cos(a) * 0.0245, 0.010 + k * 0.0075, math.sin(a) * 0.0215) for a in ring]), 0.0046), ("glow", 0.5, 0.5), "head", ink=0.6)
-    for s, side in ((1, "L"), (-1, "R")):
-        loop = curve([frame(*p) for p in ((0.004 * s, 0.018, 0.026), (0.034 * s, 0.022, 0.052), (0.066 * s, 0.020, 0.044), (0.060 * s, 0.020, 0.014), (0.014 * s, 0.018, 0.020))], 22)
-        m.add("cloth", rope(loop, 0.0046), ("glow", 0.5, 0.5), "head", ink=0.6)
-        name = f"knot{side}"
-        ends = np.array([frame(0.018 * s, 0.018, 0.016), TIE + (0.052 * s, 0.056, -0.016), TIE + (0.074 * s, 0.084, -0.074), TIE + (0.080 * s, 0.098, -0.136)])
-        m.chains[name] = ("head", list(ends[:-1]))
-        at = np.linspace(0, 1, 20) * 3
-        weights = {f"{name}{k}": ((smoothstep(k - 1, k, at) if k else np.ones(20)) - (smoothstep(k, k + 1, at) if k < 2 else 0))[:, None] for k in range(3)}
-        p = curve(ends, 20)
-        m.add("cloth", rope(p, 0.0038), ("glow", 0.5, 0.5), weights, ink=0.6)
-        x, y, z = p[-1]
-        a = around(14)
-        m.add("cloth", rings([(x, y, z + 0.010, 0.003, 0.003, 0.003), (x, y, z + 0.006, 0.0075, 0.0075, 0.0075), (x, y, z - 0.004, 0.0075, 0.0075, 0.0075), (x, y, z - 0.008, 0.004, 0.004, 0.004)], a), ("gold", 0.5, 0.5), f"{name}2", ink=0.6, caps=(True, True))
-        m.add("cloth", rings([(x, y, z - 0.006, 0.004, 0.004, 0.004), (x, y, z - 0.020, 0.0085, 0.0085, 0.0085), (x, y, z - 0.055, 0.0095, 0.0095, 0.0095), (x, y, z - 0.060, 0.002, 0.002, 0.002)], a), ("accent", 0.5, 0.5), f"{name}2", ink=0.7, caps=(True, True))
+        m.add("cloth", rope(np.array([TIE + np.array([1, 0, 0]) * math.cos(a) * 0.0285 + UPWARD * math.sin(a) * 0.0250 + AWAY * (0.006 + 0.0055 * k) for a in ring]), 0.0048), ("black", 0.5, 0.5), "head", ink=0.5)
 
 
-def _clip(m):
-    """The bracket 「 that begins what someone says, in gold, in the fringe over her left temple."""
-    corner = np.array([0.0780, -0.1090, 1.6180])
-    for end in ((0.0540, -0.1240, 1.6290), (0.0890, -0.1020, 1.5820)):
-        path = np.linspace(corner + (0, 0, 0.002), np.array(end), 4)
-        m.add("cloth", tube(path, np.full((4, 3), 0.0044), around(4, math.pi / 4, math.pi / 4 + math.tau), front=(1, -1, 0)), ("gold", 0.5, 0.5), "fringeL0", ink=0.6, caps=(True, True))
+def _clips(m):
+    """Two, one under the other, slanting, over her left temple."""
+    for (x0, y0), (x1, y1) in (((1008, 524), (1078, 482)), ((1024, 590), (1096, 556))):
+        a, b = at(x0, y0, 0.022), at(x1, y1, 0.022)
+        t = np.linspace(0, 1, 9)
+        path = a + (b - a) * t[:, None]
+        r = np.interp(t, (0, 0.08, 0.3, 0.85, 1), (0.0030, 0.0066, 0.0070, 0.0048, 0.0020))
+        m.add("cloth", tube(path, np.stack([r, r * 0.5, r * 0.5], 1), around(14), front=unit(a - MIDDLE)), ("gunmetal", 0.5, 0.5), "fringeL0", ink=0.6, caps=(True, True))
+        m.add("cloth", tube(path[1:4] + unit(a - MIDDLE) * 0.0030, np.tile((0.0040, 0.0012, 0.0012), (3, 1)), around(10), front=unit(a - MIDDLE)), ("steel", 0.5, 0.5), "fringeL0", ink=0.3, caps=(True, True))
 
 
 def dress(m):
-    outfit.add_outfit(m)
-    m.chains.update({name: ("hips", joints) for name, joints in outfit.coat_chains().items()})
+    armour.dress(m)

@@ -11,7 +11,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import rig
 from .paint import Canvas, Ink, bend
 from .shapes import around, bump, smoothstep, through, unit
 
@@ -32,6 +31,11 @@ class Face:
     lip: str = "#c0625f"
     #: Small lights in the iris, of another colour.
     fleck: str = "#fff0d8"
+    #: How much of the iris's upper half is its deep colour; how large the pupil is.
+    dusk: float = 0.0
+    pupil: float = 1.0
+    #: How large her eyes are.
+    size: float = 1.0
     #: The outer corner up (a cat's) or down (gentle); how far the lid is open.
     tilt: float = 0.0
     open: float = 1.0
@@ -95,7 +99,7 @@ def skull(rows=76, columns=80):
     return np.stack(np.broadcast_arrays(x, y, z), -1), t, np.broadcast_to(np.where(front, 0, under * smoothstep(0.02, 0.25, np.abs(c))), np.broadcast(x, y).shape)
 
 
-def add_head(m, face):
+def add_head(m, face, build):
     points, t, under = skull()
     x, z = points[..., 0], points[..., 2]
     t = t[:, None] * np.ones(points.shape[1])
@@ -110,7 +114,7 @@ def add_head(m, face):
     m.add("face", points, face_uv(x, z), {"head": 1 - neck, "neck": neck}, ink=0.55 * (1 - np.maximum(under > 0, (t > 0.80) & (t < 0.95))) * (1 - bump(x, 0, 0.022) * bump(z, 1.5280, 0.024) * (points[..., 1] < 0)), shade=shade, normals=normals, caps=(True, False))
     for s in (1, -1):
         add_ear(m, s)
-    add_lashes(m, face, points)
+    add_lashes(m, face, points, build)
 
 
 def add_ear(m, s):
@@ -139,7 +143,7 @@ def add_ear(m, s):
 DOWN, STANDS = 0.02, 0.03
 
 
-def add_lashes(m, face, skull_points):
+def add_lashes(m, face, skull_points, build):
     """Off the lids, before the face: along the upper one a dark edge, and out of it lashes that curve up and away to the outside; a few below."""
     front = skull_points[skull_points[..., 1] < -0.02]
 
@@ -152,17 +156,18 @@ def add_lashes(m, face, skull_points):
 
     upper, lower = eye_lines(face)
     shut = closed_line(face)
-    height = lambda y: EYE[1] - (y - 0.5) * EYE_CELL[1]  # noqa: E731
+    cell = (EYE_CELL[0] * face.size, EYE_CELL[1] * face.size)
+    height = lambda y: EYE[1] - (y - 0.5) * cell[1]  # noqa: E731
 
     def add(s, line, width, rise, stands, colour, flip):
         """A strip: `line` along it, each point with the lid's fall there; its two edges `width` apart."""
         fall = np.interp(line[:, 0], shut[:, 0], height(shut[:, 1]))
-        high = lambda z: rig.sized(np.stack([0 * z, 0 * z, z], -1))[:, 2]  # noqa: E731
+        high = lambda z: build.sized(np.stack([0 * z, 0 * z, z], -1))[:, 2]  # noqa: E731
         down = np.clip((high(height(line[:, 1])) - high(fall)) / DOWN, 0, 1) if rise else np.zeros(len(line))
-        root = np.array([[s * (EYE[0] + (x - 0.5) * EYE_CELL[0]), 0, height(y)] for x, y in line])
+        root = np.array([[s * (EYE[0] + (x - 0.5) * cell[0]), 0, height(y)] for x, y in line])
         root[:, 1] = [on_face(p[0], p[2]) for p in root]
         points = root[:, None] + width * (s, 1, 1)
-        uv = np.stack([np.broadcast_to(down[:, None], stands.shape), 0.5 + stands * rig.HEAD_SIZE / STANDS], -1)
+        uv = np.stack([np.broadcast_to(down[:, None], stands.shape), 0.5 + stands * build.head / STANDS], -1)
         m.add("lash", points, uv, "head", ink=0.0, shade=0.5, lining=colour, flip=flip)
 
     for s in (1, -1):
@@ -307,12 +312,15 @@ def _iris(c, face):
     for _ in range(26):
         a, r = rng.uniform(-0.25, np.pi + 0.25), rng.uniform(0.52, 0.84)
         c.dot(*at(a, r), rng.uniform(0.004, 0.010), Ink.of(face.fleck) if rng.uniform() < 0.6 else mixed(below, white, 0.7), opacity=rng.uniform(0.6, 1))
+    if face.dusk:
+        c.fill([(0.02, 0.0), (0.98, 0.0), (0.98, 0.54), (0.5, 0.58), (0.02, 0.54)], above, face.dusk, soft=0.085, within=disc(0.90))
     # The pupil: round, its edge uneven, lit a little from below.
-    c.dot(x, y, rx * 0.455, mixed(middle, below, 0.55), ry * 0.455, opacity=0.70, soft=0.014)
+    size = face.pupil
+    c.dot(x, y, rx * 0.455 * size, mixed(middle, below, 0.55), ry * 0.455 * size, opacity=0.70, soft=0.014)
     a = np.linspace(0, np.pi * 2, 72, endpoint=False)
-    uneven = 0.385 + 0.014 * np.sin(a * 17) * np.sin(a * 5 + 1)
-    c.fill(np.stack([x + np.cos(a) * rx * uneven, y + np.sin(a) * ry * uneven], 1), Ink(tuple(v * 0.20 for v in above.rgb)))
-    c.dot(x, y + 0.090, rx * 0.20, above, ry * 0.13, opacity=0.9, soft=0.026)
+    uneven = 0.385 * size + 0.014 * np.sin(a * 17) * np.sin(a * 5 + 1)
+    c.fill(np.stack([x + np.cos(a) * rx * uneven, y + np.sin(a) * ry * uneven], 1), Ink(tuple(v * (0.20 + 0.35 * face.dusk) for v in above.rgb)))
+    c.dot(x, y + 0.090 * size, rx * 0.20 * size, above, ry * 0.13 * size, opacity=0.9, soft=0.026)
     # The lashes' shadow on it: ragged.
     edge = np.linspace(0.02, 0.98, 25)
     low = 0.325 + 0.050 * np.sin((edge - 0.02) / 0.96 * np.pi) + 0.020 * np.where(np.arange(25) % 2, 1, -1) * rng.uniform(0.3, 1, 25)

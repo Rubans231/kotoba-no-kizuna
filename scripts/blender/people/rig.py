@@ -6,6 +6,7 @@ bends the shoulders best; the game lets them down (motion.ts).
 """
 
 import math
+from dataclasses import dataclass
 
 import bpy
 import numpy as np
@@ -24,29 +25,51 @@ KNUCKLES = WRIST + ARM * 0.083
 LEG = {"leg": (0.080, 0.004, 0.905), "knee": (0.088, -0.006, 0.480), "foot": (0.092, 0.014, 0.095), "toe": (0.093, -0.085, 0.030)}
 
 
-#: The head's proportions, in one place: how high what is modelled at each height is. The face is
-#: longer than it is drawn (chin, eyes), and the skull over it lower (brow, hairline, crown).
-HEIGHTS = [(1.400, 1.400), (1.4708, 1.4708), (1.5110, 1.5150), (1.5510, 1.5585), (1.6000, 1.5985), (1.6600, 1.6370), (1.7180, 1.6710), (1.8000, 1.7250)]
-#: How large it is then, from where the neck meets it, and how much higher: the body is a little over seven heads tall.
-HEAD_SIZE, HEAD_FROM, HEAD_UP = 1.17, np.array([0, 0.018, 1.462]), np.array([0, 0, 0.012])
+@dataclass(frozen=True)
+class Build:
+    """Someone's proportions. Everything is modelled on the same body, and then brought to theirs."""
+
+    #: How high what is modelled of the head at each height is: the face longer than it is drawn, the skull lower.
+    heights: tuple = ((1.400, 1.400), (1.4708, 1.4708), (1.5110, 1.5150), (1.5510, 1.5585), (1.6000, 1.5985), (1.6600, 1.6370), (1.7180, 1.6710), (1.8000, 1.7250))
+    #: How large the head is then, from where the neck meets it, and how much higher: the body is a little over seven heads tall.
+    head: float = 1.17
+    up: float = 0.012
+    #: How high what is modelled of the body at each height is (its arms too): longer legs, a higher waist.
+    stature: tuple = ((0.0, 0.0), (1.6, 1.6))
+
+    def sized(self, points, hangs=True):
+        """What is modelled of the head and its hair, in their proportions and size. What `hangs` from it comes back to the body's size little by little."""
+        p = np.array(points, float)
+        p[..., 2] = moved(self.heights, p[..., 2])
+        # The neck stays as it is, and so does what hangs down the back.
+        share = smoothstep(1.180 if hangs else 1.440, 1.476, p[..., 2:3])
+        return p + ((p - HEAD_FROM) * (self.head - 1) + (0, 0, self.up)) * share
+
+    def stood(self, points):
+        """What is modelled of the body, in theirs."""
+        p = np.array(points, float)
+        p[..., 2] = moved(self.stature, p[..., 2])
+        return p
 
 
-def sized(points, hangs=True):
-    """What is modelled of the head and its hair, in the head's proportions and size. What `hangs` from it comes back to the body's size little by little."""
-    p = np.array(points, float)
-    z = p[..., 2]
-    inside = (z > HEIGHTS[0][0]) & (z < HEIGHTS[-1][0])
-    p[..., 2] = np.where(inside, through(HEIGHTS, at=np.clip(z, HEIGHTS[0][0], HEIGHTS[-1][0]).ravel())[:, 0].reshape(z.shape), np.where(z > 1.6, z + HEIGHTS[-1][1] - HEIGHTS[-1][0], z))
-    # The neck stays as it is, and so does what hangs down the back.
-    share = smoothstep(1.180 if hangs else 1.440, 1.476, p[..., 2:3])
-    return p + ((p - HEAD_FROM) * (HEAD_SIZE - 1) + HEAD_UP) * share
+HEAD_FROM = np.array([0, 0.018, 1.462])
+
+
+def moved(keys, z, back=False):
+    """A height by its table, and beyond it as far as at its end; `back`: from there to where it was modelled."""
+    keys = np.asarray(keys, float)
+    z = np.asarray(z, float)
+    fine = np.linspace(keys[0, 0], keys[-1, 0], 600)
+    to = through(keys, at=fine)[:, 0]
+    a, b = (to, fine) if back else (fine, to)
+    return np.where(z < a[0], z + b[0] - a[0], np.where(z > a[-1], z + b[-1] - a[-1], np.interp(z, a, b)))
 
 
 def mirrored(p, s):
     return np.asarray(p, float) * np.array([s, 1, 1])
 
 
-def bones(hanging):
+def bones(hanging, build):
     """{name: (parent, where, tilted like the arm)}. `hanging`: the chains of what swings, as it was made: {name: (parent, joints)}."""
     out = {
         "hips": (None, (0, 0.006, 0.950), 0), "spine": ("hips", (0, 0.010, 1.045), 0), "chest": ("spine", (0, 0.012, 1.175), 0),
@@ -65,10 +88,12 @@ def bones(hanging):
             out[name + side] = (parent, mirrored(at, s), 0)
             parent = name + side
     # The head, with all that grows on it, is sized after it is modelled (world_character.py).
-    out["head"] = ("neck", sized(out["head"][1]), 0)
+    out = {name: (parent, build.stood(at), tilted) for name, (parent, at, tilted) in out.items()}
+    out["head"] = ("neck", build.sized((0, 0.014, 1.480)), 0)
     # Moves nothing: the middle of the head, which the hair is kept out of.
-    out["brain"] = ("head", sized((0, 0.012, 1.602)), 0)
-    chains = {name: (parent, [sized(p) for p in joints]) for name, (parent, joints) in hanging.items()}
+    out["brain"] = ("head", build.sized((0, 0.012, 1.602)), 0)
+    place = lambda parent: build.sized if parent.startswith(("head", "tail")) else build.stood  # noqa: E731
+    chains = {name: (parent, [place(parent)(p) for p in joints]) for name, (parent, joints) in hanging.items()}
     for name, (parent, joints) in chains.items():
         for k, at in enumerate(joints):
             out[f"{name}{k}"] = (parent, at, 0)

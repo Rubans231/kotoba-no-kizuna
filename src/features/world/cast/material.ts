@@ -46,6 +46,8 @@ export interface Look {
   hair: string;
   /** The hair's second colour, at its ends. */
   ends: string;
+  /** How large her eyes are. */
+  eyes: number;
   /** Her own, instead of the city's. */
   accent?: string;
 }
@@ -136,7 +138,7 @@ uniform sampler2D features;
 uniform float blink, smile, agape, brows;
 uniform vec2 gaze;
 const float EYE_X = 0.0395, EYE_Y = 1.5510;
-const vec2 EYE_CELL = vec2(0.0500, 0.0480);
+const vec2 EYE_CELL = vec2(0.0500, 0.0480) * EYES;
 vec4 cell(float k, vec2 at) {
   vec2 inside = step(vec2(0.004), at) * step(at, vec2(0.996));
   vec2 sheet = (vec2(mod(k, 4.0), floor(k / 4.0)) + clamp(at, 0.004, 0.996)) * vec2(0.25, 0.5);
@@ -208,7 +210,7 @@ vec3 drawFace(vec3 skin, vec2 at, vec2 seen, float lightward) {
   c = mix(c, vec3(0.62, 0.25, 0.22), wedge * 0.72);
   c = mix(c, vec3(1.0), exp(-pow((q + 0.0012) / 0.0014, 2.0) - pow((p.y - 1.5272) / 0.0026, 2.0)) * 0.42);
   // The mouth, small and low.
-  vec2 m = vec2(0.5 + p.x / 0.0500, 0.5 + (1.5030 - p.y) / 0.0500);
+  vec2 m = vec2(0.5 + p.x / 0.0560, 0.5 + (1.5030 - p.y) / 0.0560);
   // One mouth or the other: two at once are a smear.
   float smiles = smoothstep(0.35, 0.55, smile);
   float calm = (1.0 - smiles) * (1.0 - agape);
@@ -455,7 +457,7 @@ void main() {
       colour += (base * 0.5 + 0.10) * pow(saturate(gloss), 18.0) * full * lit * 0.26 * (1.0 + weave * 0.35) * (inner ? 0.0 : 1.0);
       float gleam = smoothstep(0.74, 0.88, gloss) + smoothstep(0.34, 0.16, abs(normal.y + 0.15)) * 0.38;
       colour = mix(colour, base * (0.46 + gleam * 1.05) * full + vec3(0.40, 0.36, 0.28) * smoothstep(0.92, 0.965, gloss) * full, kind.b);
-      colour += accent * kind.g * 1.1;
+      colour += (accent * 1.1 + 0.22) * kind.g;
     #endif
     // A rim of light where the body turns away, most on the side of the sun and of the sky.
     float rim = smoothstep(RIM, 1.0, across) * (0.30 + 0.70 * smoothstep(-0.35, 0.5, dot(normal, toLight))) * mix(0.45, 1.0, open);
@@ -488,6 +490,13 @@ const THROUGH_HAIR = { skin: 0.30, eyes: 0.62 };
 /** A line in the colour of what it goes round, dark. */
 const inkOf = (colour: string, depth = 0.3) => new THREE.Color(colour).multiplyScalar(depth).lerp(new THREE.Color('#1c1030'), 0.35);
 
+/** What a lash is where light falls on it: in the colour of her hair, if that is dark enough. */
+function lashLight({ lash, hair }: Look): THREE.Color {
+  const light = new THREE.Color(lash).lerp(new THREE.Color(hair), 0.75);
+  const { l } = light.getHSL({ h: 0, s: 0, l: 0 });
+  return l < 0.3 ? light : new THREE.Color(lash).multiplyScalar(2.2);
+}
+
 export function makeFigureMaterials(textures: Textures, look: Look, accent: string): FigureMaterials {
   const drawn = { features: { value: textures.face }, blink: { value: 0 }, smile: { value: 0 }, agape: { value: 0 }, brows: { value: 0 }, gaze: { value: new THREE.Vector2() } };
   const { width, height } = textures.cloth.image as { width: number; height: number };
@@ -505,7 +514,7 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
       fog: true,
       side: ink ? THREE.BackSide : bothSides || part === 'lash' ? THREE.DoubleSide : THREE.FrontSide,
       defines: {
-        [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted),
+        [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted), EYES: n(look.eyes),
         CLOTH_MM: `vec2(${n(width)}, ${n(height)})`, ...(ink && { INK: '' }), ...(drawing === 'through' && { THROUGH: n(THROUGH_HAIR.skin), THROUGH_EYES: n(THROUGH_HAIR.eyes) }),
       },
       uniforms: {
@@ -513,10 +522,9 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         tint: { value: new THREE.Color(part === 'hair' ? look.hair : part === 'lash' ? look.lash : look.skin) },
         // Of a line it is the colour itself.
-        shadowTint: { value: ink ? (part === 'hair' ? inkOf(look.hair) : new THREE.Color(how.ink)) : new THREE.Color(...how.shadow) },
+        shadowTint: { value: ink ? (part === 'hair' ? inkOf(look.hair, new THREE.Color(look.hair).g > 0.4 ? 0.16 : 0.3) : new THREE.Color(how.ink)) : new THREE.Color(...how.shadow) },
         accent: { value: new THREE.Color(look.accent ?? accent) },
-        // A lash is lit in the colour of her hair.
-        tips: { value: part === 'lash' ? new THREE.Color(look.lash).lerp(new THREE.Color(look.hair), 0.75) : new THREE.Color(look.ends) },
+        tips: { value: part === 'lash' ? lashLight(look) : new THREE.Color(look.ends) },
         cloth: { value: textures.cloth },
         kinds: { value: textures.kinds },
       },

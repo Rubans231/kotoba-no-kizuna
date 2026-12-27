@@ -7,8 +7,7 @@ import numpy as np
 from ..garments import BARE_LEG, Sheet, Shell, SLEEVE_FOLDS, chest_skin, cord, disc, hands, legs, plain, shoes, skirt, sleeves, tails
 from ..hair import beside, braid, chain_weights, comb, hang, lock, on_head, scalp, wisp
 from ..head import Face
-from ..cloth import line, stitched
-from ..paint import Ink
+from ..paint import Ink, stitched
 from ..shapes import around, curve, smoothstep, tube
 
 NAME = "Aoi"

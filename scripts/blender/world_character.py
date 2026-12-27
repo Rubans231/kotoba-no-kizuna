@@ -10,7 +10,7 @@ Each of scripts/blender/people/cast/ writes to public/world/cast/NAME/:
 - cloth.png and kinds.png: the clothes' colours, and what is accent, glow, metal.
 
 and its colours to src/data/cast.json. The parts are in people/: the head and
-face (head.py), the hair (hair.py), clothes (garments.py, outfit.py), the
+face (head.py), the hair (hair.py), clothes (garments.py, pieces.py), the
 bones (rig.py). The game draws and moves them: src/features/world/cast/.
 """
 
@@ -89,13 +89,17 @@ def make(name, shape_only):
         save_png(os.path.join(out, "cloth.png"), colours)
         save_png(os.path.join(out, "kinds.png"), kinds)
     sculpture = Sculpture(who.atlas)
-    add_head(sculpture, who.FACE)
+    proportions = getattr(who, "BUILD", rig.Build())
+    add_head(sculpture, who.FACE, proportions)
     who.hair(sculpture)
     for material, part in sculpture.parts:
-        part.points = rig.sized(part.points, hangs=material in ("hair", "cloth"))
+        part.points = proportions.sized(part.points, hangs=material in ("hair", "cloth"))
+    of_head = len(sculpture.parts)
     who.dress(sculpture)
+    for _, part in sculpture.parts[of_head:]:
+        part.points = proportions.stood(part.points)
     mesh, used = build(sculpture)
-    joints = rig.bones(sculpture.chains)
+    joints = rig.bones(sculpture.chains, proportions)
     missing = set(used) - set(joints)
     if missing:
         raise RuntimeError(f"no such bones: {sorted(missing)}")
@@ -108,7 +112,7 @@ def make(name, shape_only):
     )
     pack(os.path.join(out, "model.glb"))
     print(f"MADE {name}: {sum(len(p.vertices) - 2 for p in mesh.data.polygons)} triangles, {len(joints)} bones", flush=True)
-    return {**who.LOOK, "lash": who.FACE.lash, "chains": sorted(sculpture.chains)}
+    return {**who.LOOK, "lash": who.FACE.lash, "eyes": who.FACE.size, "chains": sorted(sculpture.chains)}
 
 
 def main():

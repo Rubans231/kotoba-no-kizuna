@@ -132,4 +132,33 @@ describe('what hangs and swings on someone', () => {
     const end = bones[2].localToWorld(new THREE.Vector3(0, -0.2, 0));
     expect(end.z).toBeGreaterThan(0.32);
   });
+
+  it('lays a skirt\'s front forward over a lap, and leaves its back hanging', () => {
+    const body = new THREE.Group();
+    body.position.y = 1;
+    const leg = [0, -0.4].map((y) => {
+      const joint = new THREE.Group();
+      joint.position.set(0.5, y, 0);
+      body.add(joint);
+      return joint;
+    });
+    const hang = (z: number) => {
+      const bones = [0, 1].map((k) => new THREE.Bone().translateY(k ? -0.2 : 0).translateZ(k ? 0 : z));
+      bones[0].add(bones[1]);
+      body.add(bones[0]);
+      return bones;
+    };
+    const [front, behind] = [hang(0.1), hang(-0.1)];
+    const springs = new Springs();
+    for (const bones of [front, behind]) springs.add(bones, LOOK, [], { middle: body, legs: [leg], radius: 0.01 });
+    for (let k = 0; k < 180; k++) {
+      body.updateMatrixWorld(true);
+      springs.update(1 / 60, body, STILL, 0, 0, 1);
+    }
+    body.updateMatrixWorld(true);
+    const at = (bone: THREE.Object3D) => bone.getWorldPosition(new THREE.Vector3());
+    expect(at(front[1]).z).toBeGreaterThan(0.25);
+    expect(at(front[1]).y).toBeGreaterThan(0.85);
+    expect(at(behind[1]).y).toBeCloseTo(0.8, 1);
+  });
 });

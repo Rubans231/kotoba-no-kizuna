@@ -4,12 +4,11 @@ import math
 
 import numpy as np
 
-from ..cloth import stitched
 from ..garments import BARE_LEG, SLEEVE_FOLDS, Sheet, Shell, bow, chest_skin, disc, down, hands, legs, plain, shoes, sleeves, spread
 from ..hair import beside, comb, hang, on_head, scalp, wisp
 from ..head import Face
-from ..outfit import turned_in
-from ..paint import Ink
+from ..pieces import turned_in
+from ..paint import Ink, stitched
 from ..shapes import around, rings, smoothstep, tube
 
 NAME = "Sora"
