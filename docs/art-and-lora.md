@@ -67,7 +67,10 @@ model server rewrites the description; without it, the text is put in front.
 To start over, **Random new look** has the model server invent different hair, clothes and
 colours, and **Same look, new picture** draws the same description again.
 
-**Emotions.** Without a LoRA there is nothing to train, so only what the chat needs is drawn.
+**Chat sprites.** Training images are only made with LoRA training on. Without it, only what the
+chat needs is drawn and reviewed: the sprite she stands in chats with, from her design, and one
+for each emotion. The sprite can be drawn again, as it is or with a change in your words, in the
+review and any time later; approved, it stays (only a new design, or a LoRA, has it redrawn).
 The language model server writes a pose and a prop action for each emotion from her look
 (Aoi's book slips from her hand when she is embarrassed; she pouts and looks away when she
 is angry), once per character; without it, generic poses are used (`src/lib/emotionSet.ts`).
@@ -88,8 +91,8 @@ While the Studio is drawing and you are on another tab, a card on top of the not
 (the bell) shows the progress; its button goes to the Studio.
 
 In `set_review`, select images to discard them together, then draw replacements or approve
-what is left (at least 4). A finished companion can be reopened at any time. Her sprite and
-splash art are redrawn when you approve her again.
+what is left (at least 4 training images). A finished companion can be reopened at any time. With
+a LoRA, her sprite and splash art are redrawn when you approve her again.
 
 Work continues after a restart. After an error, press **Try again** or restart the app.
 

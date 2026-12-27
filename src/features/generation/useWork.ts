@@ -65,7 +65,7 @@ function useStudio(): Notification | null {
   const name = resolvePersona(current.characterId, proceduralCharacters)?.displayName ?? 'A character';
   const goal = lora ? TRAINING_SET_SIZE : EMOTIONS.length;
   const done = current.trainingSetPaths.length;
-  const what = current.stage === 'design' ? 'Drawing her design' : lora ? `Training image ${Math.min(done + 1, goal)} of ${goal}` : `Emotion ${Math.min(done + 1, goal)} of ${goal}`;
+  const what = current.stage === 'design' ? 'Drawing her design' : lora ? `Training image ${Math.min(done + 1, goal)} of ${goal}` : `Chat sprite ${Math.min(done + 1, goal)} of ${goal}`;
   return {
     id: `studio:${current.characterId}:${current.stage}`,
     kind: 'work',

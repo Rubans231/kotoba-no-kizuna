@@ -170,8 +170,8 @@ export async function generateChatScene(persona: CompanionPersona): Promise<void
   log('success', `${persona.displayName}: chat scene ready`);
 }
 
-/** The transparent character layered over the scene. Re-rolls when SAM2 can't find her in the render. */
-export async function generateSprite(persona: CompanionPersona): Promise<void> {
+/** The transparent character layered over the scene. Re-rolls when SAM2 can't find her in the render. `change`: what the player wants otherwise. */
+export async function generateSprite(persona: CompanionPersona, change = ''): Promise<void> {
   const identity = identityOf(persona);
   const MAX_ATTEMPTS = 3;
 
@@ -183,7 +183,7 @@ export async function generateSprite(persona: CompanionPersona): Promise<void> {
         purpose: 'sprite',
         background: true,
         kind: identity.kind,
-        prompt: buildSpritePrompt(identity),
+        prompt: [change, buildSpritePrompt(identity)].filter(Boolean).join(', '),
         negative: SPRITE_NEGATIVE,
         references: identity.referenceImagePaths,
         lora: identity.lora,

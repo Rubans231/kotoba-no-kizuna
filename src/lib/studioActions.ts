@@ -3,7 +3,8 @@ import type { CompanionPersona } from '../core/types/companion';
 import type { CharacterImageKind } from '../core/types/characterImage';
 import type { StudioState } from '../core/types/studio';
 import { queueMissingArt } from './artQueue';
-import { markArtOutdated } from './characterArt';
+import { generateSprite, markArtOutdated } from './characterArt';
+import { requestGeneration } from './generation/queue';
 import { inventLook, reviseLook } from './characterLook';
 import { processLoraTraining } from './loraTraining';
 import { resolvePersona } from './personaResolver';
@@ -117,14 +118,27 @@ export function editDesign(characterId: string, edit: ImageEdit): Promise<void> 
 
 export function approveDesign(characterId: string): void {
   patchStudioState(characterId, { stage: 'training_set', errorMessage: null });
+  // What there is shows an earlier design.
+  markArtOutdated(characterId);
   // She can be used at once: her sprite and splash from the design, first in line.
   queueMissingArt(characterId, { urgent: true });
   void processStudio();
 }
 
 // ---------------------------------------------------------------------------
-// The training images
+// The chat sprites, and with a LoRA the training images
 // ---------------------------------------------------------------------------
+
+/** Where the work on her chat sprite is shown. */
+export const spriteJob = (characterId: string) => `${characterId}:sprite`;
+
+/** Draws her chat sprite again, with a change in the player's words if there is one. Her faces are drawn over the new one. */
+export function redrawSprite(characterId: string, change = ''): Promise<void> {
+  return runJob(spriteJob(characterId), 'Redrawing', async () => {
+    await generateSprite(load(characterId).persona, change);
+    requestGeneration();
+  });
+}
 
 /** Redraws one view or training image and puts the result in its place. */
 export function editSetImage(characterId: string, path: string, edit: ImageEdit): Promise<void> {
@@ -178,12 +192,13 @@ export function approveSet(characterId: string): void {
   const minimum = useBoundStore.getState().settings.loraEnabled ? MIN_TRAINING_IMAGES : MIN_EMOTIONS;
   if (state.trainingSetPaths.length < minimum) return;
   patchStudioState(characterId, { stage: 'ready', errorMessage: null });
-  markArtOutdated(characterId);
+  // With a LoRA these images change how she is drawn. Without, her sprite was just approved: it stays.
+  if (useBoundStore.getState().settings.loraEnabled) markArtOutdated(characterId);
   queueMissingArt(characterId, { urgent: true });
   void processLoraTraining();
 }
 
-/** Goes back to changing the training images of a finished character. */
+/** Goes back to changing the chat sprites (or training images) of a finished character. */
 export function reopenSet(characterId: string): Promise<void> {
   return runJob(characterId, 'Opening', async () => {
     assertNotTraining(characterId);

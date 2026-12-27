@@ -15,18 +15,21 @@ import type { StudioState } from '../../../core/types/studio';
 import type { CompanionPersona } from '../../../core/types/companion';
 import { ImageEditor } from './ImageEditor';
 import { SetReview } from './SetReview';
+import { ChatSprite } from './ChatSprite';
 import { StartOverButtons } from './StartOverButtons';
 import { FixButton } from '../../shell/FixButton';
 import '../../../panels.css';
 import './studio.css';
 
-const STAGE_LABELS: Record<StudioState['stage'], string> = {
-  design: 'drawing the design',
-  design_review: 'design to review',
-  training_set: 'drawing training images',
-  set_review: 'images to review',
-  ready: 'ready',
-};
+/** What a stage is called; training images are only made for LoRA training. */
+const stageLabel = (stage: StudioState['stage'], lora: boolean): string =>
+  ({
+    design: 'drawing the design',
+    design_review: 'design to review',
+    training_set: lora ? 'drawing training images' : 'drawing chat sprites',
+    set_review: lora ? 'images to review' : 'chat sprites to review',
+    ready: 'ready',
+  })[stage];
 
 function CharacterStudio({ persona, state }: { persona: CompanionPersona; state: StudioState }) {
   const of = (text: string) => aboutThem(text, persona);
@@ -82,7 +85,7 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
                 else approveDesign(characterId);
               }}
             >
-              {of(loraEnabled ? 'Yes, draw her training images' : 'Yes, draw her emotions')}
+              {of(loraEnabled ? 'Yes, draw her training images' : 'Yes, draw her chat sprites')}
             </button>
           </div>
           <label className="row" style={{ cursor: 'pointer', marginBottom: 8 }}>
@@ -164,11 +167,12 @@ function CharacterStudio({ persona, state }: { persona: CompanionPersona; state:
           </div>
           <div className="row">
             <button className="btn" disabled={busy} onClick={() => void reopenSet(characterId)}>
-              {of('Change her training images')}
+              {of(loraEnabled ? 'Change her training images' : 'Change her chat sprites')}
             </button>
             <StartOverButtons characterId={characterId} disabled={busy} confirm />
           </div>
           {jobStatus}
+          <ChatSprite characterId={characterId} editable />
         </div>
       )}
       {preview && <ImagePreview path={preview} onClose={() => setPreview(null)} />}
@@ -183,6 +187,7 @@ export function StudioPanel() {
   const studioStates = useBoundStore((s) => s.studioStates);
   const setStudioCharacterId = useBoundStore((s) => s.setStudioCharacterId);
   const chosen = useBoundStore((s) => s.studioCharacterId);
+  const lora = useBoundStore((s) => s.settings.loraEnabled);
   const trainingHasGpu = useBoundStore((s) => s.activeLoraTraining !== null && s.loraTrainingStatus !== null);
 
   // The built-in ones come with their art.
@@ -200,7 +205,7 @@ export function StudioPanel() {
           return (
             <button key={id} className={`btn ${id === current ? 'btn--primary' : ''}`} onClick={() => setStudioCharacterId(id)}>
               {resolvePersona(id, proceduralCharacters)?.displayName ?? id}
-              <span style={{ opacity: 0.7 }}> · {stage ? STAGE_LABELS[stage] : 'queued'}</span>
+              <span style={{ opacity: 0.7 }}> · {stage ? stageLabel(stage, lora) : 'queued'}</span>
               {needsReview(studioStates[id]) && <span style={{ color: 'var(--gold)' }}> ●</span>}
             </button>
           );

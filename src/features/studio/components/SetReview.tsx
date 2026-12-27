@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import { artSrc } from '../../../lib/artUrl';
-import { approveSet, discardSetImages, editSetImage, fillSet } from '../../../lib/studioActions';
+import { ChatSprite } from './ChatSprite';
+import { approveSet, discardSetImages, editSetImage, fillSet, spriteJob } from '../../../lib/studioActions';
 import { MIN_TRAINING_IMAGES, missingImages } from '../../../lib/trainingSet';
 import { EMOTIONS, MIN_EMOTIONS, missingEmotions } from '../../../lib/emotionSet';
 import { ImagePreview } from './ImagePreview';
@@ -32,7 +33,11 @@ function Tile({ path, onOpen, selected, onSelect, label }: TileProps) {
   );
 }
 
-/** The views and training images: read-only while they are drawn, then editable. */
+/**
+ * The chat sprites (the one she stands in chats with, and one for each
+ * emotion), and only with LoRA training on, the views and training images:
+ * read-only while they are drawn, then editable.
+ */
 export function SetReview({ state, editable }: { state: StudioState; editable: boolean }) {
   const { characterId, viewProfilePaths, trainingSetPaths } = state;
   const jobs = useBoundStore((s) => s.studioJobs);
@@ -49,6 +54,7 @@ export function SetReview({ state, editable }: { state: StudioState; editable: b
   const selected = trainingSetPaths.map((image) => image.path).filter((path) => selection.includes(path));
   const busy = Boolean(jobs[characterId]?.label) || all.some((path) => jobs[path]?.label);
   const missing = emotionSet ? missingEmotions(trainingSetPaths).length : missingImages(trainingSetPaths).length;
+  const spriteBusy = useBoundStore((s) => s.artInFlight.includes(`${characterId}:sprite`) || Boolean(s.studioJobs[spriteJob(characterId)]?.label));
   const open = openPath && all.includes(openPath) ? openPath : null;
 
   const toggle = (path: string) =>
@@ -56,7 +62,8 @@ export function SetReview({ state, editable }: { state: StudioState; editable: b
 
   return (
     <>
-      {viewProfilePaths.length > 0 && (
+      <ChatSprite characterId={characterId} editable={editable} />
+      {!emotionSet && viewProfilePaths.length > 0 && (
         <>
           <h3>Front and back</h3>
           <div className="image-grid">
@@ -68,7 +75,7 @@ export function SetReview({ state, editable }: { state: StudioState; editable: b
       )}
 
       <h3>
-        {emotionSet ? `Emotions (${trainingSetPaths.length} of ${EMOTIONS.length})` : `Training images (${trainingSetPaths.length})`}
+        {emotionSet ? `Chat sprites for each emotion (${trainingSetPaths.length} of ${EMOTIONS.length})` : `Training images (${trainingSetPaths.length})`}
       </h3>
       {editable && (
         <div className="row" style={{ marginBottom: 10 }}>
@@ -116,10 +123,10 @@ export function SetReview({ state, editable }: { state: StudioState; editable: b
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <button
               className="btn btn--primary"
-              disabled={busy || trainingSetPaths.length < minimum}
+              disabled={busy || spriteBusy || trainingSetPaths.length < minimum}
               onClick={() => approveSet(characterId)}
             >
-              Approve these images
+              {emotionSet ? 'Approve the chat sprites' : 'Approve these images'}
             </button>
             <StartOverButtons characterId={characterId} disabled={busy} confirm />
           </div>

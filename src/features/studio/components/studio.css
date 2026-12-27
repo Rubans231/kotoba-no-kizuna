@@ -218,3 +218,10 @@
 .archive-card--gone { opacity: 0.6; }
 .archive-card__face { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-sunken); font-size: 32px; }
 .archive-card__face img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+/* The chat sprite, to approve. */
+.studio-sprite { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+.studio-sprite .image-tile { width: 190px; flex: none; }
+.studio-sprite__none { display: grid; place-items: center; aspect-ratio: 3 / 4; color: var(--muted); font-size: 13px; }
+.studio-sprite__side { display: flex; flex: 1 1 260px; flex-direction: column; align-items: flex-start; gap: 10px; }
+.studio-sprite__side p { margin: 0; }

@@ -4,6 +4,7 @@ import { useBoundStore } from '../store/useBoundStore';
 import type { CompanionPersona } from '../core/types/companion';
 import type { StudioState } from '../core/types/studio';
 import { hasBuiltInArt } from '../data/companionArt';
+import { markArtOutdated } from './characterArt';
 import { notify } from './notify';
 import { resolvePersona } from './personaResolver';
 import { referenceWorkflow, renderImage } from './renderImage';
@@ -70,6 +71,7 @@ async function drawDesign(persona: CompanionPersona, state: StudioState): Promis
   if (useBoundStore.getState().settings.autoStudio) {
     log('info', `${persona.displayName}: design approved automatically`);
     patchStudioState(persona.characterId, { stage: 'training_set' });
+    markArtOutdated(persona.characterId);
     queueMissingArt(persona.characterId, { urgent: true });
     return;
   }
@@ -87,16 +89,16 @@ async function approveAutomatically(persona: CompanionPersona, what: string): Pr
 
 const posesKey = (characterId: string) => `emotionposes:${characterId}`;
 
-/** Draws the image of one emotion, in a pose that goes with it. Without a LoRA this is the whole set. */
+/** Draws the chat sprite of one emotion, in a pose that goes with it. Without a LoRA these are all there is: nothing is trained, so no training images. */
 async function drawNextEmotion(persona: CompanionPersona, state: StudioState): Promise<void> {
   const { characterId } = persona;
   const base = state.baseImagePath as string;
   const [emotion] = missingEmotions(state.trainingSetPaths);
   if (!emotion) {
-    if (useBoundStore.getState().settings.autoStudio) return approveAutomatically(persona, 'her expressions');
+    if (useBoundStore.getState().settings.autoStudio) return approveAutomatically(persona, 'the chat sprites');
     patchStudioState(characterId, { stage: 'set_review' });
-    log('success', `${persona.displayName}: her expressions are ready - open the Studio tab to review them`);
-    notify({ kind: 'done', title: `${persona.displayName}'s expressions are ready`, action: OPEN_STUDIO });
+    log('success', `${persona.displayName}: the chat sprites are ready - open the Studio tab to review them`);
+    notify({ kind: 'done', title: `${persona.displayName}'s chat sprites are ready`, text: 'Have a look, and keep or change them.', action: OPEN_STUDIO });
     return;
   }
   const look = lookOf(persona, state).prompt;
