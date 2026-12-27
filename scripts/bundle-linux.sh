@@ -4,6 +4,7 @@
 #   scripts/bundle-linux.sh              the complete edition
 #   scripts/bundle-linux.sh --install    and installs it as ~/Applications/kotoba-no-kizuna.AppImage,
 #                                        after backing up your progress
+#   scripts/bundle-linux.sh --run        the same, and starts it: only if it is the new one
 #   scripts/bundle-linux.sh --lean       without the engines inside
 #
 # linuxdeploy, which packs the AppImage, looks at every file in every folder
@@ -17,14 +18,24 @@ cd "$(dirname "$0")/.."
 
 install=false
 lean=false
+run=false
 for option in "$@"; do
   case "$option" in
     --install) install=true ;;
+    --run) install=true; run=true ;;
     --lean) lean=true ;;
-    -h | --help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "Unknown option: $option (see --help)" >&2; exit 2 ;;
   esac
 done
+
+# Whatever goes wrong, the app installed before is still there, and starts as if nothing had happened.
+failed() {
+  echo >&2
+  echo "NOT BUILT: the reason is above." >&2
+  if $install; then echo "~/Applications/kotoba-no-kizuna.AppImage is still the old one." >&2; fi
+}
+trap '[[ $? -eq 0 ]] || failed' EXIT
 
 app_id=com.rubans231.kotobanokizuna
 if $install && pgrep -x kotoba-no-kizun >/dev/null 2>&1; then
@@ -76,11 +87,21 @@ if ! $lean; then
   build+=(--config src-tauri/tauri.complete.conf.json)
 fi
 
-bundles=src-tauri/target/release/bundle/appimage
+# Where Cargo builds to: not always src-tauri/target (CARGO_TARGET_DIR, ~/.cargo/config.toml).
+target_dir=$(cd src-tauri && cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+bundles="$target_dir/release/bundle/appimage"
+echo "Building $(git log -1 --format='%h %s' 2>/dev/null || echo "this folder")"
+started=$(mktemp)
 # The Arch-based systems' libraries are too new for linuxdeploy's own strip.
 NO_STRIP=true "${build[@]}"
 
-appimage=$(ls -t "$bundles"/*.AppImage | head -n 1)
+# One from an earlier build doesn't count.
+appimage=$(find "$bundles" -maxdepth 1 -name '*.AppImage' -newer "$started" | head -n 1)
+rm -f "$started"
+if [[ -z "$appimage" ]]; then
+  echo "The build ended, but there is no new AppImage in $bundles." >&2
+  exit 1
+fi
 echo "Built: $appimage"
 
 if $install; then
@@ -94,5 +115,8 @@ if $install; then
   target="$HOME/Applications/kotoba-no-kizuna.AppImage"
   install -D -m 755 "$appimage" "$target"
   echo "Installed: $target"
+  if $run; then
+    WEBKIT_DISABLE_DMABUF_RENDERER=1 exec "$target"
+  fi
   echo "Start it with: WEBKIT_DISABLE_DMABUF_RENDERER=1 $target"
 fi

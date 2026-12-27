@@ -99,6 +99,7 @@ NO_STRIP=true pnpm tauri build --config src-tauri/tauri.complete.conf.json
 
   ```bash
   scripts/bundle-linux.sh --install   # builds the AppImage, backs up your progress, installs it
+  scripts/bundle-linux.sh --run       # the same, and starts it; if the build fails, nothing starts
   ```
 
 **Don't publish these.** CachyOS has a very new glibc, and a Linux build only runs on
