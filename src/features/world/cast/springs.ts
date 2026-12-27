@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
 /**
- * What hangs and swings on the hero: the hair, the cord in it, the coat's
- * tails. Chains of bones that go with the body, pulled back to how they were
+ * What hangs and swings on someone: hair, a cord in it, a coat's tails, a
+ * skirt. Chains of bones that go with the body and turn with it, pulled back to how they were
  * modelled, down by their weight, and away by the air they go through; kept
  * out of the body. They move in steps of the same length, and going fast is a
- * wind and not a jump, so they swing the same at any frame rate.
+ * wind and not a jump, so they swing the same at any frame rate. A joint never
+ * bends further than it should, whatever happens.
  */
 
 export interface SpringLook {
@@ -19,12 +20,25 @@ export interface SpringLook {
   air: number;
   /** Its thickness, for what it lies against. */
   radius: number;
+  /** How far a joint bends from how it was modelled, radians. */
+  limit: number;
+  /** How much of the body's own turning it goes along with at once, 0 to 1: the rest is its swing. */
+  follow: number;
 }
 
 /** A round-ended stick it can't go into, from one bone's place to another's. */
 export interface Capsule {
   from: THREE.Object3D;
   to: THREE.Object3D;
+  radius: number;
+}
+
+/** What a skirt goes round: cloth lies across the legs and never between them. */
+export interface Drape {
+  /** What it hangs from: the way out is away from its middle. */
+  middle: THREE.Object3D;
+  /** Each leg, from the hip down. */
+  legs: THREE.Object3D[][];
   radius: number;
 }
 
@@ -41,6 +55,9 @@ interface Chain {
   joints: Joint[];
   look: SpringLook;
   against: Capsule[];
+  drape?: Drape;
+  /** Away from the middle, as modelled, in its space. */
+  out: THREE.Vector3;
 }
 
 const STEP = 1 / 90;
@@ -48,6 +65,10 @@ const STEP = 1 / 90;
 const JUMPED = 2;
 /** Air faster than this doesn't pull harder, m/s. */
 const FASTEST = 9;
+/** A skirt lies on what of a leg is within this of its own height, m; looked for at so many places along each bone. */
+const NEAR = 0.09;
+const PLACES = 6;
+const STRAIGHT = new THREE.Quaternion();
 
 export class Springs {
   private readonly chains: Chain[] = [];
@@ -57,6 +78,10 @@ export class Springs {
   /** The air as the body feels it: the wind, less its own way. */
   private readonly air = new THREE.Vector3();
   private readonly speed = new THREE.Vector3();
+  private readonly facing = new THREE.Quaternion();
+  private readonly faced = new THREE.Quaternion();
+  private readonly turned = new THREE.Quaternion();
+  private readonly part = new THREE.Quaternion();
   private left = 0;
   private fresh = true;
   // Scratch.
@@ -70,19 +95,24 @@ export class Springs {
   private readonly c = new THREE.Vector3();
 
   /** Bones one under the other, from the one that stays to the tip. */
-  add(bones: THREE.Object3D[], look: SpringLook, against: Capsule[] = []): void {
+  add(bones: THREE.Object3D[], look: SpringLook, against: Capsule[] = [], drape?: Drape): void {
     const joints = bones.map((bone, k) => {
       const rest = (bones[k + 1] ?? bone).position.clone();
       return { bone, rest, length: rest.length(), tip: new THREE.Vector3(), before: new THREE.Vector3() };
     });
-    this.chains.push({ joints, look, against });
+    const out = bones[0].position.clone().setY(0).normalize();
+    this.chains.push({ joints, look, against, drape, out });
   }
 
-  /** `body`: what it all hangs on, its world matrices up to date. `wind`, m/s. `floor`: nothing hangs lower. */
-  update(dt: number, body: THREE.Object3D, wind: THREE.Vector3, floor: number): void {
+  /** `body`: what it all hangs on, its world matrices up to date. `wind`, m/s. `floor`: nothing hangs lower; `seat`: nor anything that lies on what they sit on. */
+  update(dt: number, body: THREE.Object3D, wind: THREE.Vector3, floor: number, seat = floor): void {
     this.at.setFromMatrixPosition(body.matrixWorld);
     this.went.subVectors(this.at, this.last);
     this.last.copy(this.at);
+    body.getWorldQuaternion(this.facing);
+    // What the body turned since.
+    this.turned.copy(this.facing).multiply(this.part.copy(this.faced).invert());
+    this.faced.copy(this.facing);
     if (this.fresh || this.went.length() > JUMPED) {
       this.fresh = false;
       this.left = 0;
@@ -97,12 +127,12 @@ export class Springs {
     const steps = Math.floor(this.left / STEP);
     this.left -= steps * STEP;
     for (const chain of this.chains) {
+      this.part.identity().slerp(this.turned, chain.look.follow);
       for (const joint of chain.joints) {
-        joint.tip.add(this.went);
-        joint.before.add(this.went);
+        for (const p of [joint.tip, joint.before]) p.add(this.went).sub(this.at).applyQuaternion(this.part).add(this.at);
       }
       // No step fell in this frame: the bones still follow the body.
-      for (let k = 0; k < Math.max(1, steps); k++) this.swing(chain, steps > 0 ? STEP : 0, floor);
+      for (let k = 0; k < Math.max(1, steps); k++) this.swing(chain, steps > 0 ? STEP : 0, chain.drape ? floor : seat);
     }
   }
 
@@ -125,7 +155,7 @@ export class Springs {
     parent.getWorldQuaternion(this.turn);
   }
 
-  private swing({ joints, look, against }: Chain, h: number, floor: number): void {
+  private swing({ joints, look, against, drape, out }: Chain, h: number, floor: number): void {
     this.start(joints[0]);
     const keep = Math.exp(-look.drag * h);
     for (const joint of joints) {
@@ -143,10 +173,24 @@ export class Springs {
       for (const capsule of against) this.keepOut(tip, capsule, look.radius);
       if (tip.y < floor + look.radius) tip.y = floor + look.radius;
       this.hold(tip, length);
+      if (drape) {
+        // Out, and at its length again, which brings it in a little: twice is near enough.
+        for (let k = 0; k < 2; k++) {
+          this.layOver(tip, before, out, drape, look.radius);
+          this.hold(tip, length);
+        }
+      }
       // The bone's turn, from how it was modelled to there.
       this.a.copy(rest).normalize();
       this.b.subVectors(tip, this.head).normalize().applyQuaternion(this.bent.copy(this.turn).invert());
       joint.bone.quaternion.setFromUnitVectors(this.a, this.b);
+      const bend = 2 * Math.acos(Math.min(1, Math.abs(joint.bone.quaternion.w)));
+      if (bend > look.limit) {
+        joint.bone.quaternion.slerp(STRAIGHT, 1 - look.limit / bend);
+        tip.copy(rest).applyQuaternion(this.bent.copy(this.turn).multiply(joint.bone.quaternion)).add(this.head);
+        // It stopped there: it doesn't push on.
+        before.lerp(tip, 0.5);
+      }
       this.turn.multiply(joint.bone.quaternion);
       this.head.copy(tip);
     }
@@ -157,6 +201,25 @@ export class Springs {
     this.a.subVectors(tip, this.head);
     const far = this.a.length();
     if (far > 1e-6) tip.copy(this.head).addScaledVector(this.a, length / far);
+  }
+
+  /** Out as far as the leg that is furthest out on its side, at its height. */
+  private layOver(tip: THREE.Vector3, before: THREE.Vector3, out: THREE.Vector3, { middle, legs, radius }: Drape, thick: number): void {
+    this.c.copy(out).transformDirection(middle.matrixWorld).setY(0).normalize();
+    let furthest = -Infinity;
+    for (const leg of legs) {
+      for (let k = 1; k < leg.length; k++) {
+        this.a.setFromMatrixPosition(leg[k - 1].matrixWorld);
+        this.b.setFromMatrixPosition(leg[k].matrixWorld);
+        for (let j = 0; j < PLACES; j++) {
+          this.now.lerpVectors(this.a, this.b, j / (PLACES - 1));
+          if (Math.abs(this.now.y - tip.y) < NEAR) furthest = Math.max(furthest, this.now.dot(this.c));
+        }
+      }
+    }
+    const short = furthest + radius + thick - tip.dot(this.c);
+    // Laid there, not thrown.
+    if (short > 0) for (const p of [tip, before]) p.addScaledVector(this.c, short);
   }
 
   private keepOut(tip: THREE.Vector3, { from, to, radius }: Capsule, thick: number): void {

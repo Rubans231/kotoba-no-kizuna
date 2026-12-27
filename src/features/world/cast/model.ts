@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Stage } from '../../scene3d/engine/stage';
-import { PARTS, makeHeroMaterials } from './material';
+import cast from '../../../data/cast.json';
+import { PARTS, makeFigureMaterials } from './material';
 import type { Expression, Part } from './material';
 
-/** The hero's mesh and bones (public/world/hero/, made by scripts/blender/world_character.py), in their materials and ink. */
+/**
+ * The main character's and the companions' meshes and bones (public/world/cast/,
+ * made by scripts/blender/world_character.py), in their materials and ink.
+ */
+
+/** Who has a model. */
+export type CastName = keyof typeof cast;
+export const hasModel = (name: string): name is CastName => name in cast;
 
 export interface Bone {
   object: THREE.Bone;
@@ -13,18 +21,18 @@ export interface Bone {
   turn: THREE.Quaternion;
 }
 
-export interface HeroModel {
+export interface Model {
   readonly root: THREE.Group;
   bone(name: string): Bone;
-  /** The bones of a chain, from the first to the last: `coatLa` is coatLa0, coatLa1... */
-  chain(name: string): THREE.Bone[];
+  /** What hangs and swings: the bones of each chain, from the first to the last. */
+  readonly chains: { name: string; bones: THREE.Bone[] }[];
   express(expression: Expression): void;
 }
 
-const at = (file: string) => `${import.meta.env.BASE_URL}world/hero/${file}`;
-
-export async function loadHero(stage: Stage, accent: string): Promise<HeroModel> {
-  const [gltf, face, cloth, kinds] = await Promise.all([new GLTFLoader().loadAsync(at('hero.glb')), ...['face.png', 'cloth.png', 'kinds.png'].map((file) => stage.loadTexture(at(file)))]);
+export async function loadModel(stage: Stage, name: CastName, accent: string): Promise<Model> {
+  const at = (file: string) => `${import.meta.env.BASE_URL}world/cast/${name}/${file}`;
+  const look = cast[name];
+  const [gltf, face, cloth, kinds] = await Promise.all([new GLTFLoader().loadAsync(at('model.glb')), ...['face.png', 'cloth.png', 'kinds.png'].map((file) => stage.loadTexture(at(file)))]);
   for (const texture of [face, cloth, kinds]) {
     // As glTF has them: the first row is the top.
     texture.flipY = false;
@@ -34,7 +42,7 @@ export async function loadHero(stage: Stage, accent: string): Promise<HeroModel>
   // Not colours, but how much of each.
   kinds.colorSpace = THREE.NoColorSpace;
 
-  const materials = makeHeroMaterials({ face, cloth, kinds }, accent);
+  const materials = makeFigureMaterials({ face, cloth, kinds }, look, accent);
   const bones = new Map<string, Bone>();
   const meshes: THREE.SkinnedMesh[] = [];
   gltf.scene.traverse((object) => {
@@ -55,22 +63,27 @@ export async function loadHero(stage: Stage, accent: string): Promise<HeroModel>
     ink.bind(mesh.skeleton, mesh.bindMatrix);
     ink.frustumCulled = false;
     mesh.parent?.add(ink);
+    if (part === 'face') {
+      const through = new THREE.SkinnedMesh(mesh.geometry, materials.through());
+      through.bind(mesh.skeleton, mesh.bindMatrix);
+      through.frustumCulled = false;
+      mesh.parent?.add(through);
+    }
   }
   const root = new THREE.Group();
   root.add(gltf.scene);
   return {
     root,
-    bone(name) {
-      const bone = bones.get(name);
-      if (!bone) throw new Error(`The hero has no bone ${name}`);
+    bone(called) {
+      const bone = bones.get(called);
+      if (!bone) throw new Error(`${name} has no bone ${called}`);
       return bone;
     },
-    chain(name) {
-      const chain: THREE.Bone[] = [];
-      for (let k = 0; bones.has(`${name}${k}`); k++) chain.push((bones.get(`${name}${k}`) as Bone).object);
-      if (chain.length === 0) throw new Error(`The hero has no chain ${name}`);
-      return chain;
-    },
+    chains: look.chains.map((chain) => {
+      const joints: THREE.Bone[] = [];
+      for (let k = 0; bones.has(`${chain}${k}`); k++) joints.push((bones.get(`${chain}${k}`) as Bone).object);
+      return { name: chain, bones: joints };
+    }),
     express: (expression) => materials.express(expression),
   };
 }

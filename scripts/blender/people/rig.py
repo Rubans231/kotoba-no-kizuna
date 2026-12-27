@@ -11,7 +11,6 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from .hair import BACK, CORDS, FRINGE, SIDE, TAIL
 from .shapes import smoothstep
 
 SIDES = (("L", 1), ("R", -1))
@@ -26,7 +25,7 @@ LEG = {"leg": (0.080, 0.004, 0.905), "knee": (0.088, -0.006, 0.480), "foot": (0.
 
 
 #: An anime head: this much larger than the one modelled, from where the neck meets it.
-HEAD_SIZE, HEAD_FROM = 1.08, np.array([0, 0.018, 1.462])
+HEAD_SIZE, HEAD_FROM = 1.14, np.array([0, 0.018, 1.462])
 
 
 def larger(points):
@@ -40,8 +39,8 @@ def mirrored(p, s):
     return np.asarray(p, float) * np.array([s, 1, 1])
 
 
-def bones(coat):
-    """{name: (parent, where, tilted like the arm)}. `coat`: the chains of the coat's tails (outfit.py)."""
+def bones(hanging):
+    """{name: (parent, where, tilted like the arm)}. `hanging`: the chains of what swings, as it was made: {name: (parent, joints)}."""
     out = {
         "hips": (None, (0, 0.006, 0.950), 0), "spine": ("hips", (0, 0.010, 1.045), 0), "chest": ("spine", (0, 0.012, 1.175), 0),
         "neck": ("chest", (0, 0.020, 1.415), 0), "head": ("neck", (0, 0.014, 1.480), 0),
@@ -58,18 +57,11 @@ def bones(coat):
         for name, at in LEG.items():
             out[name + side] = (parent, mirrored(at, s), 0)
             parent = name + side
-    chains = {"tail": ("head", TAIL[:-1])}
-    for side, s in SIDES:
-        chains["cord" + side] = ("tail0", CORDS[s][:-1])
-        chains["side" + side] = ("head", SIDE[s])
-    for k in "MLR":
-        chains["fringe" + k] = ("head", FRINGE[k])
-        chains["back" + k] = ("head", BACK[k])
     # The head, with all that grows on it, is made a little larger than modelled (world_character.py).
     out["head"] = ("neck", larger(out["head"][1]), 0)
-    chains = {name: (parent, [larger(p) for p in joints]) for name, (parent, joints) in chains.items()}
-    for name, joints in coat.items():
-        chains[name] = ("hips", joints)
+    # Moves nothing: the middle of the head, which the hair is kept out of.
+    out["brain"] = ("head", larger((0, 0.012, 1.602)), 0)
+    chains = {name: (parent, [larger(p) for p in joints]) for name, (parent, joints) in hanging.items()}
     for name, (parent, joints) in chains.items():
         for k, at in enumerate(joints):
             out[f"{name}{k}"] = (parent, at, 0)

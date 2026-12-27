@@ -2,17 +2,24 @@ import * as THREE from 'three';
 import type { SceneFactory } from '../features/scene3d/Scene3D';
 import { makeAtmosphere } from '../features/world/city/atmosphere';
 import type { Hour } from '../features/world/city/atmosphere';
-import { makeHero } from '../features/world/hero/hero';
-import type { Motion } from '../features/world/hero/hero';
+import { SEAT_DROP, makeFigure } from '../features/world/cast/figure';
+import { move } from '../features/world/cast/locomotion';
+import type { CastName } from '../features/world/cast/model';
+import type { Motion } from '../features/world/cast/figure';
 
 /**
- * Development only: the main character on their own under the city's sky, to
- * look at from any side in any motion (sceneLab.set({ ... })). They stay in
- * place; the ground goes by under them, so a foot that slides is seen.
+ * Development only: the main character, or a companion (?who=rin_slang), on their own under the city's sky, to
+ * look at from any side in any motion (sceneLab.set({ ... })). The camera goes
+ * along with them; the tiles of the ground show a foot that slides.
  */
 export interface HeroLabParams extends Partial<Motion> {
+  who: CastName;
   hour: Hour;
   accent: string;
+  /** How fast they want to go: they pick it up and brake to it as in the game (instead of `speed` at once). */
+  wanted: number;
+  /** The way they go, radians. */
+  way: number;
   /** Where the camera is: round them (0 in front), up, how far, and how high it looks. */
   yaw: number;
   pitch: number;
@@ -20,7 +27,7 @@ export interface HeroLabParams extends Partial<Motion> {
   height: number;
 }
 
-export const HERO_LAB: HeroLabParams = { hour: 'day', accent: '#ff4f8f', yaw: 0.5, pitch: 0.05, distance: 4.2, height: 0.95 };
+export const HERO_LAB: HeroLabParams = { who: 'hero', wanted: 0, way: 0, hour: 'day', accent: '#ff4f8f', yaw: 0.5, pitch: 0.05, distance: 4.2, height: 0.95 };
 
 export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => {
   let params = initial;
@@ -46,23 +53,34 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: 0.9 }));
   floor.receiveShadow = true;
   scene.add(floor);
-  const hero = await makeHero(stage, initial.accent);
+  const hero = await makeFigure(stage, initial.who, initial.accent);
   scene.add(hero.root);
-  let gone = 0;
+  (window as { heroLab?: unknown }).heroLab = {
+    /** Where a bone is, from under the body: to its left, up, ahead. For measuring a motion. */
+    bone: (name: string) => {
+      const bone = hero.root.getObjectByName(name);
+      return bone && hero.root.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).toArray();
+    },
+  };
+  let velocity = { x: 0, z: 0 };
   let height = 0;
+  const at = hero.root.position;
   stage.onFrame((t, dt) => {
     shared.time.value = t;
-    const motion: Motion = { speed: 0, turning: 0, airborne: false, rising: 0, look: 0, ...params };
-    gone += motion.speed * dt;
-    // The body goes on; the camera and the ground go along.
+    velocity = move(velocity, { x: Math.sin(params.way) * params.wanted, z: Math.cos(params.way) * params.wanted }, dt);
+    const speed = Math.hypot(velocity.x, velocity.z);
+    const before = hero.root.rotation.y;
+    if (speed > 0.1) hero.root.rotation.y += Math.atan2(Math.sin(params.way - before), Math.cos(params.way - before)) * (1 - Math.exp(-9 * dt));
+    const motion: Motion = { turning: dt > 0 ? (hero.root.rotation.y - before) / dt : 0, airborne: false, rising: 0, look: 0, ...params, speed };
     height += ((motion.airborne ? 0.6 : 0) - height) * Math.min(1, dt * 8);
-    hero.root.position.set(0, height - (motion.sitting ? 0.42 : 0), gone);
+    at.set(at.x + velocity.x * dt, height - (motion.sitting ? SEAT_DROP : 0), at.z + velocity.z * dt);
     hero.update(t, dt, motion);
-    floor.position.z = gone - (gone % 1);
+    // The camera goes along; the ground goes by under them.
+    floor.position.set(Math.round(at.x), 0, Math.round(at.z));
     const { yaw, pitch, distance } = params;
-    camera.position.set(Math.sin(yaw) * Math.cos(pitch) * distance, params.height + Math.sin(pitch) * distance, gone + Math.cos(yaw) * Math.cos(pitch) * distance);
-    camera.lookAt(0, params.height, gone);
-    atmosphere.update(dt, hero.root.position);
+    camera.position.set(at.x + Math.sin(yaw) * Math.cos(pitch) * distance, params.height + Math.sin(pitch) * distance, at.z + Math.cos(yaw) * Math.cos(pitch) * distance);
+    camera.lookAt(at.x, params.height, at.z);
+    atmosphere.update(dt, at);
   });
   return {
     update(next) {

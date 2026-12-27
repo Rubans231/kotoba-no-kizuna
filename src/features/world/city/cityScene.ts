@@ -7,7 +7,7 @@ import type { SceneFactory } from '../../scene3d/Scene3D';
 import type { WorldPerson, WorldStatus } from '../worldScene';
 import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
-import { SEAT_DROP, makeHero } from '../hero/hero';
+import { SEAT_DROP, makeFigure } from '../cast/figure';
 import { Cutout } from './cutout';
 import { addExtras } from './extras';
 import type { ExtraOption, SceneExtras } from './extras';
@@ -155,7 +155,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   camera.updateProjectionMatrix();
   renderer.info.autoReset = false;
 
-  const [pieces, hero] = await Promise.all([loadPieces(stage), makeHero(stage, style.accents[0])]);
+  const [pieces, hero] = await Promise.all([loadPieces(stage), makeFigure(stage, 'hero', style.accents[0])]);
   const shared: Shared = { time: { value: 0 }, night: { value: 0 } };
   const materials = makeMaterials(style.accents[0]);
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Springs } from './springs';
 import type { SpringLook } from './springs';
 
-const LOOK: SpringLook = { stiff: 200, drag: 7, weight: 8, air: 2.5, radius: 0.02 };
+const LOOK: SpringLook = { stiff: 200, drag: 7, weight: 8, air: 2.5, radius: 0.02, limit: 1.2, follow: 0.8 };
 const STILL = new THREE.Vector3();
 
 /** A body with a tail of bones hanging from it, 10 cm each. */
@@ -32,7 +32,7 @@ function hung(look = LOOK, thick = 0) {
   return { body, step, end };
 }
 
-describe('what swings on the hero', () => {
+describe('what hangs and swings on someone', () => {
   it('hangs as modelled, and keeps its length', () => {
     const { body, step, end } = hung();
     for (let k = 0; k < 120; k++) step(1 / 60);
@@ -82,11 +82,54 @@ describe('what swings on the hero', () => {
     expect(low.end().y).toBeGreaterThan(1.65);
   });
 
+  it('is not flung out when the body spins round, nor ever bent further than it goes', () => {
+    const { body, step, end } = hung({ ...LOOK, limit: 0.4 });
+    for (let k = 0; k < 120; k++) {
+      // As fast as the player turns, and then some.
+      body.rotation.y += 14 / 60;
+      step(1 / 60);
+      // 0.2 m behind, as it hangs; out by no more than its joints allow.
+      const out = Math.hypot(end().x, end().z);
+      expect(out).toBeGreaterThan(0.05);
+      expect(out).toBeLessThan(0.2 + 0.3);
+      body.traverse((bone) => (bone as THREE.Bone).isBone && expect(2 * Math.acos(Math.min(1, Math.abs(bone.quaternion.w)))).toBeLessThan(0.401));
+    }
+  });
+
   it('is not flung about when the player is put somewhere else', () => {
     const { body, step, end } = hung();
     for (let k = 0; k < 30; k++) step(1 / 60);
     body.position.set(300, 2, -80);
     step(1 / 60);
     expect(end().distanceTo(new THREE.Vector3(300, 1.5, -80.2))).toBeLessThan(0.001);
+  });
+
+  it('lays a skirt over the leg that is in front, between the legs too', () => {
+    const body = new THREE.Group();
+    body.position.y = 1;
+    const bones = [0, 1, 2].map((k) => {
+      const bone = new THREE.Bone();
+      bone.position.set(0, k ? -0.2 : 0, k ? 0 : 0.1);
+      return bone;
+    });
+    bones.reduce((above, bone) => (above.add(bone), bone));
+    body.add(bones[0]);
+    // One leg straight down, the other 30 cm ahead at the knee; the skirt's front hangs between them.
+    const legs = [0, 0.3].map((ahead, k) => [0, -0.4, -0.8].map((y, j) => {
+      const joint = new THREE.Group();
+      joint.position.set(k ? 0.1 : -0.1, y, j ? ahead : 0);
+      body.add(joint);
+      return joint;
+    }));
+    const springs = new Springs();
+    springs.add(bones, LOOK, [], { middle: body, legs, radius: 0.05 });
+    for (let k = 0; k < 120; k++) {
+      body.updateMatrixWorld(true);
+      springs.update(1 / 60, body, STILL, 0);
+    }
+    body.updateMatrixWorld(true);
+    expect(bones[2].getWorldPosition(new THREE.Vector3()).z).toBeGreaterThan(0.17);
+    const end = bones[2].localToWorld(new THREE.Vector3(0, -0.2, 0));
+    expect(end.z).toBeGreaterThan(0.32);
   });
 });

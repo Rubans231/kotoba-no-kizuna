@@ -129,6 +129,12 @@ class Sculpture:
     def __init__(self, atlas):
         self.parts = []
         self.atlas = atlas
+        #: What hangs and swings: {name: (the bone it hangs on, its joints)}. Bones name0, name1...
+        self.chains = {}
+
+    def painted(self, name):
+        """Whether a name is a painted piece of cloth, not a plain colour."""
+        return name in getattr(getattr(self.atlas, "__self__", None), "pieces", ())
 
     def add(self, material, points, uv=(0.0, 0.0), bones="hips", **how):
         """`uv`: its place in the texture, or (a painted piece's name, across it, down it)."""

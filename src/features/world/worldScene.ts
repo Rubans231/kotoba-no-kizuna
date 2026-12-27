@@ -6,7 +6,7 @@ import type { WorldPlan } from '../../lib/world/generate';
 import { Obstacles, moveWithCollisions } from '../../lib/world/movement';
 import type { SceneFactory, SceneHandle } from '../scene3d/Scene3D';
 import type { Stage } from '../scene3d/engine/stage';
-import { makeHero } from './hero/hero';
+import { makeFigure } from './cast/figure';
 
 /**
  * The world, in three.js: the ground and water of the plan, a painted sky,
@@ -320,7 +320,7 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
   }
 
   // --- The player: the same main character as in the city. ---
-  const hero = await makeHero(stage, biome.palette.accent);
+  const hero = await makeFigure(stage, 'hero', biome.palette.accent);
   const player = hero.root;
   player.position.set(plan.spawn.x, heightAt(plan, plan.spawn.x, plan.spawn.z), plan.spawn.z);
   scene.add(player);

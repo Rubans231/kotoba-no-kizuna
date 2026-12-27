@@ -120,7 +120,7 @@ const CASES: Case[] = [
       return <StoryPlayer />;
     },
   },
-  { id: 'hero', label: 'World: main character', make: () => <SceneLab load={() => import('./heroScene').then((m) => m.heroScene)} initial={HERO_LAB} /> },
+  { id: 'hero', label: 'World: main character', make: () => <SceneLab load={() => import('./heroScene').then((m) => m.heroScene)} initial={{ ...HERO_LAB, who: (new URLSearchParams(location.search).get('who') ?? HERO_LAB.who) as typeof HERO_LAB.who }} /> },
   {
     id: 'sprite',
     label: 'Chat sprite: poses and talking',

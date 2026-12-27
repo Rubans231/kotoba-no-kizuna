@@ -1,0 +1,28 @@
+{
+  "hero": {
+    "chains": [
+      "backA",
+      "backB",
+      "backC",
+      "backD",
+      "backE",
+      "coatLa",
+      "coatLb",
+      "coatLc",
+      "coatRa",
+      "coatRb",
+      "coatRc",
+      "cordL",
+      "cordR",
+      "fringeL",
+      "fringeM",
+      "fringeR",
+      "sideL",
+      "sideR",
+      "tail"
+    ],
+    "ends": "#5c9fdd",
+    "hair": "#3a4780",
+    "skin": "#ffe6da"
+  }
+}

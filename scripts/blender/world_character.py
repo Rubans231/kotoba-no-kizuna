@@ -1,21 +1,21 @@
-"""Models, paints and rigs the world's main character, from code.
+"""Models, paints and rigs the world's people, from code: the main character and the companions.
 
-    blender -b --factory-startup --python scripts/blender/world_character.py
+    blender -b --factory-startup --python scripts/blender/world_character.py [-- NAME...] [--shape-only]
 
-An original anime hero, 1.72 m, for whom words are bonds: the brackets 「 」
-on the back and in the hair, a knotted cord, ことば down the sleeve and a case
-of word cards on the thigh. Writes to public/world/hero/:
+Each of scripts/blender/people/cast/ writes to public/world/cast/NAME/:
 
-- hero.glb: the mesh, skinned, in four materials (skin, face, hair, cloth),
-  with what the shader needs in the vertex colours (hero/shapes.py, Part);
+- model.glb: the mesh, skinned, in four materials (skin, face, hair, cloth),
+  with what the shader needs in the vertex colours (people/shapes.py, Part);
 - face.png: the eyes, lids, brows and mouths, put on the face by the game;
 - cloth.png and kinds.png: the clothes' colours, and what is accent, glow, metal.
 
-The parts are in hero/: the head and face (head.py), the hair (hair.py), the
-clothes (outfit.py) and what is painted on them (cloth.py), the bones (rig.py).
-The game draws and moves it: src/features/world/hero/.
+and its colours to src/data/cast.json. The parts are in people/: the head and
+face (head.py), the hair (hair.py), clothes (garments.py, outfit.py), the
+bones (rig.py). The game draws and moves them: src/features/world/cast/.
 """
 
+import importlib
+import json
 import os
 import sys
 import traceback
@@ -25,14 +25,16 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from hero import cloth, rig  # noqa: E402
-from hero.hair import add_hair  # noqa: E402
-from hero.head import add_head, paint_features  # noqa: E402
-from hero.outfit import add_outfit, coat_chains  # noqa: E402
-from hero.paint import save_png  # noqa: E402
-from hero.shapes import Sculpture  # noqa: E402
+from people import rig  # noqa: E402
+from people.head import add_head, paint_features  # noqa: E402
+from people.pack import pack  # noqa: E402
+from people.paint import save_png  # noqa: E402
+from people.shapes import Sculpture  # noqa: E402
 
-OUT = os.path.normpath(os.path.join(HERE, "..", "..", "public", "world", "hero"))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+OUT = os.path.join(ROOT, "public", "world", "cast")
+LOOKS = os.path.join(ROOT, "src", "data", "cast.json")
+CAST = sorted(f[:-3] for f in os.listdir(os.path.join(HERE, "people", "cast")) if f.endswith(".py") and f != "__init__.py")
 #: As many bones as the graphics card blends for a point.
 INFLUENCES = 4
 
@@ -76,22 +78,24 @@ def build(sculpture):
     return obj, names
 
 
-def main():
+def make(name, shape_only):
+    who = importlib.import_module(f"people.cast.{name}")
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    os.makedirs(OUT, exist_ok=True)
-    if "--shape-only" not in sys.argv:
-        save_png(os.path.join(OUT, "face.png"), paint_features())
-        colours, kinds = cloth.paint_cloth()
-        save_png(os.path.join(OUT, "cloth.png"), colours)
-        save_png(os.path.join(OUT, "kinds.png"), kinds)
-    sculpture = Sculpture(cloth.atlas)
+    out = os.path.join(OUT, name)
+    os.makedirs(out, exist_ok=True)
+    if not shape_only:
+        save_png(os.path.join(out, "face.png"), paint_features(who.FACE))
+        colours, kinds = who.paint_cloth()
+        save_png(os.path.join(out, "cloth.png"), colours)
+        save_png(os.path.join(out, "kinds.png"), kinds)
+    sculpture = Sculpture(who.atlas)
     add_head(sculpture)
-    add_hair(sculpture)
+    who.hair(sculpture)
     for _, part in sculpture.parts:
         part.points = rig.larger(part.points)
-    add_outfit(sculpture)
+    who.dress(sculpture)
     mesh, used = build(sculpture)
-    joints = rig.bones(coat_chains())
+    joints = rig.bones(sculpture.chains)
     missing = set(used) - set(joints)
     if missing:
         raise RuntimeError(f"no such bones: {sorted(missing)}")
@@ -99,10 +103,26 @@ def main():
     mesh.parent = armature
     mesh.modifiers.new("Armature", "ARMATURE").object = armature
     bpy.ops.export_scene.gltf(
-        filepath=os.path.join(OUT, "hero.glb"), export_format="GLB", export_yup=True, export_normals=True, export_apply=False,
+        filepath=os.path.join(out, "model.glb"), export_format="GLB", export_yup=True, export_normals=True, export_apply=False,
         export_materials="EXPORT", export_colors=True, export_skins=True, export_animations=False,
     )
-    print(f"HERO {sum(len(p.vertices) - 2 for p in mesh.data.polygons)} triangles, {len(joints)} bones", flush=True)
+    pack(os.path.join(out, "model.glb"))
+    print(f"MADE {name}: {sum(len(p.vertices) - 2 for p in mesh.data.polygons)} triangles, {len(joints)} bones", flush=True)
+    return {**who.LOOK, "chains": sorted(sculpture.chains)}
+
+
+def main():
+    asked = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    names = [a for a in asked if not a.startswith("--")] or CAST
+    looks = {}
+    if os.path.exists(LOOKS):
+        with open(LOOKS) as f:
+            looks = json.load(f)
+    for name in names:
+        looks[name] = make(name, "--shape-only" in asked)
+        with open(LOOKS, "w") as f:
+            json.dump(looks, f, indent=2, sort_keys=True)
+            f.write("\n")
 
 
 if __name__ == "__main__":
