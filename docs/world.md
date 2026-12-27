@@ -285,6 +285,33 @@ sit in them, who is inside and what is sold is `src/lib/world/city/interior.ts` 
 rooms, drawn far below the city with their own light, `src/features/world/city/interiorScene.ts`;
 the furniture is modelled in Blender with the kit (`int_*` in `scripts/blender/world_city.py`).
 
+## The main character
+
+You: an original character, the same in the city and the countryside. Words are bonds (the app's
+name), so the brackets 「 」 that open and close what someone says are on the back of the jacket and
+in the hair, with a knotted cord between them; ことば runs down the sleeve, and a case of word cards
+is strapped to the thigh. The trim, the cord and the coat's lining take the city's accent colour.
+
+- **Looks** (`src/features/world/hero/material.ts`): drawn as anime, in one shader. Light and shadow
+  with a clean edge, each material's shadow in a colour of its own, a ring of light on the hair, a
+  rim against the sky, and an ink line in the colour of what it goes round. How bright they are is
+  kept between limits, so they read by day, at night and in the shade. The eyes, brows and mouth
+  are put on the face by the shader: they blink, look where you look, smile and gasp.
+- **Moves** (`hero.ts`): standing with the weight on one leg (now and then a stretch, a hand to the
+  headphones, a cuff put straight), walking, running and sprinting, leaning into turns, jumping
+  and landing, sitting, punching (R), waving (V), holding things in the hand. A planted foot goes
+  back exactly as fast as the body goes forward (`gait.ts`, tested) and the legs are solved to
+  reach it (`legs.ts`), so feet don't slide at any speed.
+- **Swings** (`springs.ts`, tested): the hair, the ponytail and its cord, and the coat's tails hang
+  on springs; going fast is a wind on them. The same at any frame rate.
+- **Made** by `scripts/blender/world_character.py` from the curves in `scripts/blender/hero/`: the
+  mesh (73,000 triangles, 81 bones) and its three textures, into `public/world/hero/`. Add
+  `-- --shape-only` to leave the textures as they are.
+
+`pnpm dev`, then `/animation-lab.html?play=hero&q=high` has them alone under the city's sky, to look
+at from any side: `sceneLab.set({ yaw: 0.4, distance: 1.2, height: 1.55, speed: 9.5, hour: 'night' })`
+(`src/dev/heroScene.ts`).
+
 ## The countryside
 
 - **Places**: the library in the middle, where you start, and one place for each topic of the
@@ -327,10 +354,10 @@ app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
   `walk.ts`, `traffic.ts`, `cab.ts`, `interior.ts`). `src/features/world/city/`: its scene, a file
   for each thing it draws (`facade`, `streets`, `signs`, `life`, `riders` (who is in the cars),
   `figures` (people drawn from the walker's parts, standing or sitting, in the world or in a
-  car), `interiorScene`, `atmosphere`, `character`). The vehicles' windows (`windscreen`) are
+  car), `interiorScene`, `atmosphere`). The vehicles' windows (`windscreen`) are
   seen through.
-- The city's kit and the main character are modelled, and the character rigged, in Blender
-  from code. The walking, running and jumping are animated in `character.ts`:
+- The city's kit and the main character (see [The main character](#the-main-character)) are
+  modelled in Blender from code:
 
   ```bash
   blender -b --factory-startup --python scripts/blender/world_city.py
@@ -345,5 +372,4 @@ app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
   It writes `public/world/kit.glb` and `src/data/worldKit.json`. Faces are coloured by role
   (leaf, roof, window...) from the biome's palette, over a shade baked into each vertex.
-  Characters are pictures standing in the world (their sprites); 3D models for the main
-  companions come later.
+  The companions are pictures standing in the world (their sprites); 3D models of them come later.

@@ -37,7 +37,7 @@ const DRAWN: Partial<Record<ThingKind, { piece: string; most: number; lift: numb
 };
 
 export interface Townsfolk {
-  update(t: number, dt: number, player: { x: number; y: number; z: number; turn: number; holding: number | null }): void;
+  update(t: number, dt: number, player: { x: number; y: number; z: number; turn: number; holding: number | null; hand: THREE.Vector3 }): void;
 }
 
 export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials: Materials): Townsfolk {
@@ -121,7 +121,7 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
   };
 
   /** Draws a thing: in a hand, rolled behind, at the chest, or lying where it is. */
-  const drawThing = (thing: Thing, at: 'ground' | { x: number; z: number; turn: number; ground: number; size: number; side: 1 | -1; swing: number; moving: boolean; drinking?: boolean; lean?: number }) => {
+  const drawThing = (thing: Thing, at: 'ground' | { x: number; z: number; turn: number; ground: number; size: number; side: 1 | -1; swing: number; moving: boolean; drinking?: boolean; lean?: number; hand?: THREE.Vector3 }) => {
     const d = DRAWN[thing.kind];
     const slot = drawn.get(thing.kind);
     if (!d || !slot || slot.used >= slot.most) return;
@@ -146,7 +146,7 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
       slot.many.set(k, placed(matrix, x, ground, z, turn, size));
       return;
     }
-    const h = handAt(x, z, turn, side, swing, size, ground, at.drinking ? 0.31 : 0.56, at.lean ?? 0);
+    const h = at.hand ?? handAt(x, z, turn, side, swing, size, ground, at.drinking ? 0.31 : 0.56, at.lean ?? 0);
     slot.many.set(k, placed(matrix, h.x, h.y + (at.drinking ? 0.12 : 0), h.z, turn, size));
   };
 
@@ -246,7 +246,7 @@ export function addTownsfolk(stage: Stage, town: Town, pieces: Pieces, materials
       // The player's.
       if (player.holding !== null) {
         held.add(player.holding);
-        drawThing(town.things.all[player.holding], { x: player.x, z: player.z, turn: player.turn, ground: player.y, size: 1, side: -1, swing: -0.15, moving: false });
+        drawThing(town.things.all[player.holding], { x: player.x, z: player.z, turn: player.turn, ground: player.y, size: 1, side: -1, swing: -0.15, moving: false, hand: player.hand });
       }
       // Whatever lies about.
       for (const thing of town.things.portable) {

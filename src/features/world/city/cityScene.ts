@@ -7,7 +7,7 @@ import type { SceneFactory } from '../../scene3d/Scene3D';
 import type { WorldPerson, WorldStatus } from '../worldScene';
 import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
-import { loadCharacter } from './character';
+import { SEAT_DROP, makeHero } from '../hero/hero';
 import { Cutout } from './cutout';
 import { addExtras } from './extras';
 import type { ExtraOption, SceneExtras } from './extras';
@@ -131,13 +131,15 @@ const JUMP = 6.2;
 const GRAVITY = 17;
 const RADIUS = 0.35;
 const TALK_DISTANCE = 3.4;
-/** Sitting, the body comes down this far onto the seat. */
-const SEAT_DROP = 0.42;
 const BOOST = 1.4;
 const INTRO_S = 4;
 const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't', 'u', 'q', 'f', 'g', 'v', 'r', '1', '2', '3', '4']);
 /** A punch, out and back, s. */
 const PUNCH_S = 0.35;
+/** A wave, up, to and fro, and down, s. */
+const WAVE_S = 1.9;
+/** What is held up in one hand; a parcel in both arms, and luggage hangs. */
+const HELD_UP = new Set<ThingKind>(['can', 'empty', 'food', 'wrapper', 'newspaper', 'flowers', 'ball']);
 /** How often the director may have something happen around the player, s. */
 const DIRECT_EVERY = 6;
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -153,7 +155,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   camera.updateProjectionMatrix();
   renderer.info.autoReset = false;
 
-  const [pieces, hero] = await Promise.all([loadPieces(stage), loadCharacter(stage, style.accents[0])]);
+  const [pieces, hero] = await Promise.all([loadPieces(stage), makeHero(stage, style.accents[0])]);
   const shared: Shared = { time: { value: 0 }, night: { value: 0 } };
   const materials = makeMaterials(style.accents[0]);
 
@@ -365,6 +367,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   };
   /** A punch at whoever is right in front (or at the air). */
   let punchAt = -10;
+  let waveAt = -10;
   const punch = () => {
     if (now - punchAt < PUNCH_S + 0.15 || seat) return;
     punchAt = now;
@@ -463,6 +466,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     else if (key === 'r') punch();
     else if (key === 'v') {
       town.wave(mine());
+      waveAt = now;
       say('You wave.');
     }
     else if (key === 'm') params.onKey('map');
@@ -607,7 +611,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     // Where the camera looks; from the front, back at you.
     const ahead = turnTo(player.rotation.y, view.yaw + Math.PI);
     const look = speed > 0.5 ? 0 : Math.abs(ahead) > 1.9 ? turnTo(player.rotation.y, view.yaw) : ahead;
-    hero.update(t, dt, { speed, turning, airborne, rising, look, sitting: seat !== null || !!carried?.sitting, punch: t - punchAt < PUNCH_S ? (t - punchAt) / PUNCH_S : 0 });
+    const held = params.player.holding !== null ? town.things.all[params.player.holding].kind : undefined;
+    hero.update(t, dt, { speed, turning, airborne, rising, look, sitting: seat !== null || !!carried?.sitting, punch: t - punchAt < PUNCH_S ? (t - punchAt) / PUNCH_S : 0, wave: t - waveAt < WAVE_S ? (t - waveAt) / WAVE_S : 0, holding: held && (HELD_UP.has(held) ? 'hand' : held === 'parcel' ? 'arms' : undefined) });
 
     // The camera swings in behind you as you go, unless you are looking around.
     if (speed > 1 && forward > 0 && strafe !== 0 && !dragging && t - view.lastDragged > 1.5) view.yaw -= strafe * 0.45 * dt;
@@ -716,7 +721,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     // Inside, the street isn't drawn.
     if (!rooms.inside) {
       riders.update(t, camera.position);
-      folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, holding: me.holding });
+      folk.update(t, dt, { x: player.position.x, y: height, z: player.position.z, turn: player.rotation.y, holding: me.holding, hand: hero.hand });
     }
     for (const event of town.events.splice(0)) {
       if (event.kind === 'sound') {

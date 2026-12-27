@@ -6,6 +6,7 @@ import type { WorldPlan } from '../../lib/world/generate';
 import { Obstacles, moveWithCollisions } from '../../lib/world/movement';
 import type { SceneFactory, SceneHandle } from '../scene3d/Scene3D';
 import type { Stage } from '../scene3d/engine/stage';
+import { makeHero } from './hero/hero';
 
 /**
  * The world, in three.js: the ground and water of the plan, a painted sky,
@@ -318,13 +319,9 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
     instances += placed.length;
   }
 
-  // --- The player: the traveller, until there is art. ---
-  const player = new THREE.Group();
-  for (const { geometry, role } of kit.get('traveler') ?? []) {
-    const mesh = new THREE.Mesh(geometry, material(role));
-    mesh.castShadow = stage.quality.shadows !== false;
-    player.add(mesh);
-  }
+  // --- The player: the same main character as in the city. ---
+  const hero = await makeHero(stage, biome.palette.accent);
+  const player = hero.root;
   player.position.set(plan.spawn.x, heightAt(plan, plan.spawn.x, plan.spawn.z), plan.spawn.z);
   scene.add(player);
 
@@ -401,10 +398,15 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
   const cameraTarget = new THREE.Vector3();
   const right = new THREE.Vector3();
   const companionLast = new THREE.Vector3();
+  /** Where the player was a frame ago. */
+  const was = { x: 0, z: 0, turn: 0 };
 
   stage.onFrame((t, dt) => {
     time.value = t;
     // --- Move the player, relative to where the camera looks. ---
+    was.x = player.position.x;
+    was.z = player.position.z;
+    was.turn = player.rotation.y;
     const forward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
     const strafe = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const moving = forward !== 0 || strafe !== 0;
@@ -422,7 +424,11 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
     }
     player.position.y = heightAt(plan, player.position.x, player.position.z);
     player.rotation.y += (Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y))) * Math.min(1, dt * 10);
-    player.children.forEach((part) => (part.position.y = moving ? Math.abs(Math.sin(t * 9)) * 0.05 : 0));
+    const gone = Math.hypot(player.position.x - was.x, player.position.z - was.z);
+    // Where the camera looks; from the front, back at you.
+    const ahead = Math.atan2(Math.sin(view.yaw + Math.PI - player.rotation.y), Math.cos(view.yaw + Math.PI - player.rotation.y));
+    const turned = Math.atan2(Math.sin(player.rotation.y - was.turn), Math.cos(player.rotation.y - was.turn));
+    hero.update(t, dt, { speed: dt > 0 ? gone / dt : 0, turning: dt > 0 ? turned / dt : 0, airborne: false, rising: 0, look: moving || Math.abs(ahead) > 1.9 ? 0 : ahead });
 
     // --- The camera, behind and above, never under the ground. ---
     view.distance += (view.targetDistance - view.distance) * Math.min(1, dt * 8);
