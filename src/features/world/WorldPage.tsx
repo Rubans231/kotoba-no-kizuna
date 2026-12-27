@@ -11,6 +11,8 @@ import { hashText } from '../../lib/world/random';
 import { Scene3D } from '../scene3d/Scene3D';
 import { use3d } from '../scene3d/use3d';
 import type { WorldPerson, WorldSceneParams, WorldStatus } from './worldScene';
+import { toggleWalk } from './walking';
+import { WalkButton } from './WalkButton';
 import { CityView } from './city/CityView';
 import './world.css';
 
@@ -33,6 +35,7 @@ export function WorldPage() {
   const procedural = useBoundStore((s) => s.proceduralCharacters);
   const characterArt = useBoundStore((s) => s.characterArt);
   const quality = use3d();
+  const walking = useBoundStore((s) => s.settings.world.walking ?? false);
   const [stress, setStress] = useState(false);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState<WorldStatus | null>(null);
@@ -72,7 +75,7 @@ export function WorldPage() {
   }, []);
   // The scene keeps what it was made with; only these callbacks reach it later.
   const onStatus = useRef(setStatus).current;
-  const params = useMemo<WorldSceneParams | null>(() => plan && { plan, companion, people, onStatus, onTalk: talk }, [plan, companion, people, onStatus, talk]);
+  const params = useMemo<WorldSceneParams | null>(() => plan && { plan, companion, people, walking, onWalk: toggleWalk, onStatus, onTalk: talk }, [plan, companion, people, walking, onStatus, talk]);
 
   const newWorld = () => {
     if (!subject) return;
@@ -134,6 +137,7 @@ export function WorldPage() {
         </div>
         <div className="world-tools">
           {landSwitch}
+          <WalkButton />
           <button className={`btn btn--small ${stress ? 'btn--active' : ''}`} aria-pressed={stress} onClick={() => setStress((s) => !s)} title={`${STRESS} times the plants, to see how much this computer draws`}>
             <Gauge size={13} /> Stress test
           </button>
@@ -158,7 +162,7 @@ export function WorldPage() {
         <kbd>W</kbd>
         <kbd>A</kbd>
         <kbd>S</kbd>
-        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · drag to look around · wheel to zoom · <kbd>E</kbd> talk
+        <kbd>D</kbd> {walking ? 'walk' : 'jog'} · <kbd>C</kbd> {walking ? 'jog' : 'walk'} · <kbd>Shift</kbd> sprint · drag to look around · wheel to zoom · <kbd>E</kbd> talk
       </footer>
       {!status && <div className="world-loading muted">Making the world…</div>}
     </div>

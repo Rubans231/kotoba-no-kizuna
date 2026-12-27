@@ -8,6 +8,7 @@ import type { WorldPerson, WorldStatus } from '../worldScene';
 import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
 import { SEAT_DROP, makeFigure } from '../cast/figure';
+import { JOG, SPRINT, WALK, move } from '../cast/locomotion';
 import { Cutout } from './cutout';
 import { addExtras } from './extras';
 import type { ExtraOption, SceneExtras } from './extras';
@@ -104,6 +105,8 @@ export interface CitySceneParams {
   travel: { x: number; z: number } | null;
   /** Where the quest beacon stands, if anywhere. */
   target: { x: number; z: number } | null;
+  /** Walking, instead of jogging (C). */
+  walking: boolean;
   /** Running faster until then (Date.now()): a drink from a machine. */
   boostUntil: number;
   /** The people of the city (src/lib/world/city/people/), and what the player does with them. */
@@ -118,22 +121,20 @@ export interface CitySceneParams {
   onStatus: (status: CityStatus) => void;
   /** E on what is near (CityStatus.action); talking to a passer-by has already stopped them. */
   onAction: (action: CityAction) => void;
-  onKey: (key: 'map' | 'hour') => void;
+  onKey: (key: 'map' | 'hour' | 'walk') => void;
   /** What the map and the phone add (extras.ts): nameplates, the cab, a companion out with you. */
   extras?: SceneExtras;
   /** Where to start, instead of the spawn (where the player left off): no flight in. */
   start?: { x: number; z: number; facing: number } | null;
 }
 
-const WALK = 4;
-const RUN = 9.5;
 const JUMP = 6.2;
 const GRAVITY = 17;
 const RADIUS = 0.35;
 const TALK_DISTANCE = 3.4;
 const BOOST = 1.4;
 const INTRO_S = 4;
-const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't', 'u', 'q', 'f', 'g', 'v', 'r', '1', '2', '3', '4']);
+const KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'm', 't', 'u', 'q', 'f', 'g', 'v', 'r', 'c', '1', '2', '3', '4']);
 /** A punch, out and back, s. */
 const PUNCH_S = 0.35;
 /** A wave, up, to and fro, and down, s. */
@@ -471,6 +472,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     }
     else if (key === 'm') params.onKey('map');
     else if (key === 't') params.onKey('hour');
+    else if (key === 'c') params.onKey('walk');
   };
   const onKeyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
   const onBlur = () => keys.clear();
@@ -565,19 +567,20 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     // Sitting, a key to walk stands you up first.
     if (seat && going) standUp();
     const boosted = Date.now() < params.boostUntil ? BOOST : 1;
-    const pace = going && !seat ? (keys.has('shift') ? RUN : WALK) * boosted : 0;
+    const pace = going && !seat ? (keys.has('shift') ? SPRINT : params.walking ? WALK : JOG) * boosted : 0;
     const way = heading(view.yaw, forward, strafe);
-    const blend = ease(airborne ? 2 : going ? 9 : 12);
-    velocity.x += (Math.sin(way) * pace - velocity.x) * blend;
-    velocity.y += (Math.cos(way) * pace - velocity.y) * blend;
-    if (!going && velocity.length() < 0.05) velocity.set(0, 0);
+    // Picked up and lost as feet do it; in the air there is little to push against.
+    const next = move({ x: velocity.x, z: velocity.y }, { x: Math.sin(way) * pace, z: Math.cos(way) * pace }, airborne ? dt * 0.2 : dt);
+    velocity.set(next.x, next.z);
     const { x, z } = player.position;
     const moved = (rooms.inside ? rooms : solids).move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
     const speed = dt > 0 ? Math.hypot(moved.x - x, moved.z - z) / dt : 0;
+    // Against a wall there is no going on.
+    if (dt > 0 && speed < velocity.length() * 0.6) velocity.set((moved.x - x) / dt, (moved.z - z) / dt);
     player.position.x = moved.x;
     player.position.z = moved.z;
     const before = player.rotation.y;
-    if (going) player.rotation.y += turnTo(before, way) * ease(11);
+    if (going && !seat) player.rotation.y += turnTo(before, way) * ease(speed > JOG + 1 ? 7 : 9);
     const turning = dt > 0 ? turnTo(before, player.rotation.y) / dt : 0;
 
     const floor = rooms.inside ? rooms.floor : groundAt(moved.x, moved.z);
@@ -639,7 +642,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       camera.position.y += (Math.random() - 0.5) * shake * 0.6;
     }
     camera.lookAt(aim);
-    const fov = 55 + Math.max(0, Math.min(1, (speed - WALK) / (RUN - WALK))) * 8;
+    const fov = 55 + Math.max(0, Math.min(1, (speed - JOG) / (SPRINT - JOG))) * 7;
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov += (fov - camera.fov) * ease(4);
       camera.updateProjectionMatrix();
@@ -656,7 +659,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       if (gap > 24) {
         besideYou();
       } else if (gap > 0.25 && dt > 0) {
-        const step = Math.min(gap, Math.min(RUN * 1.3, gap * 3.2) * dt);
+        const step = Math.min(gap, Math.min(SPRINT * 1.2, gap * 2.2) * dt);
         const to = solids.move(at.x, at.z, ((sx - at.x) / gap) * step, ((sz - at.z) / gap) * step, 0.3);
         sideways = ((to.x - at.x) * right.x + (to.z - at.z) * right.z) / dt;
         at.set(to.x, groundAt(to.x, to.z), to.z);
@@ -778,7 +781,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
       });
       if (!airborne && speed > 0.5 && !seat) {
         playerWalked += speed * dt;
-        if (playerWalked > (speed > WALK + 1 ? 1.3 : 0.75)) {
+        if (playerWalked > (speed > 2.3 ? 1.25 : 0.78)) {
           playerWalked = 0;
           sound.footstep(player.position.x, height, player.position.z, 0.5);
         }

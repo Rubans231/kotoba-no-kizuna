@@ -7,6 +7,7 @@ import { Obstacles, moveWithCollisions } from '../../lib/world/movement';
 import type { SceneFactory, SceneHandle } from '../scene3d/Scene3D';
 import type { Stage } from '../scene3d/engine/stage';
 import { makeFigure } from './cast/figure';
+import { JOG, SPRINT, WALK, move } from './cast/locomotion';
 
 /**
  * The world, in three.js: the ground and water of the plan, a painted sky,
@@ -43,14 +44,15 @@ export interface WorldStatus {
 export interface WorldSceneParams {
   plan: WorldPlan;
   companion: { name: string; sprite: string | null } | null;
+  /** Walking, instead of jogging (C). */
+  walking: boolean;
+  onWalk: () => void;
   people: WorldPerson[];
   onStatus: (status: WorldStatus) => void;
   onTalk: (id: string) => void;
 }
 
 const KIT_URL = `${import.meta.env.BASE_URL}world/kit.glb`;
-const WALK = 4.5;
-const RUN = 8.5;
 const PERSON_HEIGHT = 1.65;
 const TALK_DISTANCE = 3.2;
 /** Roles that move in the wind, and how much. */
@@ -350,13 +352,14 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
     const el = target as HTMLElement | null;
     return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
   };
-  const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'e']);
+  const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'e', 'c']);
   const onKeyDown = (event: KeyboardEvent) => {
     if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
     if (!MOVE_KEYS.has(key)) return;
     event.preventDefault();
     if (key === 'e' && !event.repeat && near) params.onTalk(near.id);
+    if (key === 'c' && !event.repeat) params.onWalk();
     keys.add(key);
   };
   const onKeyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
@@ -400,6 +403,7 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
   const companionLast = new THREE.Vector3();
   /** Where the player was a frame ago. */
   const was = { x: 0, z: 0, turn: 0 };
+  let velocity = { x: 0, z: 0 };
 
   stage.onFrame((t, dt) => {
     time.value = t;
@@ -410,20 +414,19 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
     const forward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
     const strafe = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const moving = forward !== 0 || strafe !== 0;
-    if (moving) {
-      const speed = (keys.has('shift') ? RUN : WALK) * dt;
-      // Forward is away from the camera (yaw + π); right turns clockwise from it, seen from above,
-      // so strafing subtracts. (Adding it had A and D mirrored.)
-      const angle = view.yaw + Math.PI - Math.atan2(strafe, forward);
-      const dx = Math.sin(angle) * speed;
-      const dz = Math.cos(angle) * speed;
-      const moved = moveWithCollisions(plan, obstacles, player.position.x, player.position.z, dx, dz, 0.35);
+    const pace = !moving ? 0 : keys.has('shift') ? SPRINT : params.walking ? WALK : JOG;
+    // Forward is away from the camera (yaw + π); right turns clockwise from it, seen from above,
+    // so strafing subtracts. (Adding it had A and D mirrored.)
+    const angle = view.yaw + Math.PI - Math.atan2(strafe, forward);
+    velocity = move(velocity, { x: Math.sin(angle) * pace, z: Math.cos(angle) * pace }, dt);
+    if (moving) facing = angle;
+    if (velocity.x !== 0 || velocity.z !== 0) {
+      const moved = moveWithCollisions(plan, obstacles, player.position.x, player.position.z, velocity.x * dt, velocity.z * dt, 0.35);
       player.position.x = moved.x;
       player.position.z = moved.z;
-      facing = angle;
     }
     player.position.y = heightAt(plan, player.position.x, player.position.z);
-    player.rotation.y += (Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y))) * Math.min(1, dt * 10);
+    player.rotation.y += (Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y))) * Math.min(1, dt * 9);
     const gone = Math.hypot(player.position.x - was.x, player.position.z - was.z);
     // Where the camera looks; from the front, back at you.
     const ahead = Math.atan2(Math.sin(view.yaw + Math.PI - player.rotation.y), Math.cos(view.yaw + Math.PI - player.rotation.y));
@@ -459,7 +462,7 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
       companionLast.copy(root);
       const gap = Math.hypot(spot.x - root.x, spot.z - root.z);
       if (gap > 0.4) {
-        const pace = Math.min(gap, (gap > 6 ? RUN * 1.15 : WALK * 1.05) * dt);
+        const pace = Math.min(gap, (gap > 6 ? SPRINT * 1.1 : JOG * 1.05) * dt);
         const moved = moveWithCollisions(plan, obstacles, root.x, root.z, ((spot.x - root.x) / gap) * pace, ((spot.z - root.z) / gap) * pace, 0.3);
         root.x = moved.x;
         root.z = moved.z;

@@ -11,6 +11,8 @@ import { Town, newPlayer } from '../../../lib/world/city/people/town';
 import { cityThings } from '../../../lib/world/city/people/things';
 import { NO_TENDENCIES, fade } from '../../../lib/world/city/people/tendencies';
 import { compilePlan, sceneForModel } from '../../../lib/world/city/people/director';
+import { toggleWalk } from '../walking';
+import { WalkButton } from '../WalkButton';
 import { CitySolids } from '../../../lib/world/city/walk';
 import { civicPlaces } from '../../../lib/world/city/civic';
 import { canWrite } from '../../../lib/barScript';
@@ -159,11 +161,13 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
     () => plan.districts.slice(1).flatMap((district, i) => (others[i] ? [{ ...others[i], ...district.spot }] : [])),
     [plan, others],
   );
-  const onKey = useCallback((key: 'map' | 'hour') => {
-    if (key === 'map') setMapMode((mode) => (mode ? null : 'browse'));
+  const onKey = useCallback((key: 'map' | 'hour' | 'walk') => {
+    if (key === 'walk') toggleWalk();
+    else if (key === 'map') setMapMode((mode) => (mode ? null : 'browse'));
     else setHourIndex((i) => (i + 1) % HOURS.length);
   }, []);
   const hour = HOURS[hourIndex];
+  const walking = useBoundStore((s) => s.settings.world.walking ?? false);
   // --- The map's names, and what the map and the phone add to the scene. ---
   const civic = town.civic;
   const named = useMemo(() => nameStreets(plan.seed, language), [plan.seed, language]);
@@ -249,8 +253,8 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
   const target = useMemo(() => beacon, [targetKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const params = useMemo<CitySceneParams>(
     // No companion walks along by default: hanging out, asked from the phone, brings her (extras.ts).
-    () => ({ plan, language: subject.language, topics, companion: null, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, town, player, sound, nameOf: play.nameOf, onTownEvent: play.onTownEvent, onStatus: setStatus, onAction, onKey, extras, start }),
-    [plan, subject.language, topics, people, hour.hour, travel, target, play.boostUntil, town, player, sound, play.nameOf, play.onTownEvent, onAction, onKey, extras, start],
+    () => ({ plan, language: subject.language, topics, companion: null, people, hour: hour.hour, travel, target, boostUntil: play.boostUntil, town, player, sound, nameOf: play.nameOf, onTownEvent: play.onTownEvent, onStatus: setStatus, onAction, onKey, extras, start, walking }),
+    [plan, subject.language, topics, people, hour.hour, travel, target, play.boostUntil, town, player, sound, play.nameOf, play.onTownEvent, onAction, onKey, extras, start, walking],
   );
   // The scene is made once: it is made again when what it was made from changes.
   const madeFrom = JSON.stringify([subject.id, subject.name, topics, seed, style, stress, companionKey, companion?.sprite, people.map((p) => [p.id, p.sprite])]);
@@ -303,6 +307,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
             <MapIcon size={13} /> Map
           </button>
           {phone.button}
+          <WalkButton />
           <button className={`btn btn--small ${stress ? 'btn--active' : ''}`} aria-pressed={stress} onClick={() => setStress((s) => !s)} title="A far busier city, to see how much this computer draws">
             <Gauge size={13} /> Stress test
           </button>
@@ -391,7 +396,7 @@ export function CityView({ subject, seed, quality, companion, companionKey, othe
         <kbd>W</kbd>
         <kbd>A</kbd>
         <kbd>S</kbd>
-        <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>P</kbd> phone · <kbd>T</kbd> time · <kbd>E</kbd> do · <kbd>1</kbd>–<kbd>4</kbd> more · <kbd>V</kbd> wave · <kbd>R</kbd> punch
+        <kbd>D</kbd> {walking ? 'walk' : 'jog'} · <kbd>C</kbd> {walking ? 'jog' : 'walk'} · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump · drag to look · <kbd>M</kbd> map · <kbd>P</kbd> phone · <kbd>T</kbd> time · <kbd>E</kbd> do · <kbd>1</kbd>–<kbd>4</kbd> more · <kbd>V</kbd> wave · <kbd>R</kbd> punch
       </footer>
       {!status && <div className="world-loading city-loading">Building the city…</div>}
     </div>
