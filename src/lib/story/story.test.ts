@@ -181,10 +181,10 @@ describe('a story that slipped into English', () => {
     const ja = { ...meta, language: 'ja' };
     expect(readStory(slipped, cast, ja)).toBe('language');
     const lines = englishLines(slipped, 'ja');
-    expect(lines.map((l) => l.say)).toEqual(['Good morning!', 'It is cold.']);
-    expect(translationPrompt(lines.map((l) => l.say), 'ja', 'N5')).toContain('2. It is cold.');
-    Object.assign(lines[0].beat, { say: 'おはようございます！', meaning: 'Good morning!' });
-    Object.assign(lines[1].beat, { say: '寒いです。', meaning: 'It is cold.' });
+    expect(lines.map((l) => l.say)).toEqual(['The Blob That Ate Lunch', 'Amoebas move and eat with pseudopods.', 'Good morning!', 'It is cold.']);
+    expect(translationPrompt(lines.map((l) => l.say), 'ja', 'N5')).toContain('4. It is cold.');
+    Object.assign(lines[2].holder, { say: 'おはようございます！', meaning: 'Good morning!' });
+    Object.assign(lines[3].holder, { line: '寒いです。', meaning: 'It is cold.' });
     expect(readStory(slipped, cast, ja)).toMatchObject({ language: 'ja' });
     expect(englishLines('nonsense', 'ja')).toEqual([]);
   });
@@ -253,14 +253,18 @@ describe("a language subject's story", () => {
   });
 
   it('knows an old story in English is in the wrong language for a language subject, and only then', () => {
-    expect(wrongLanguage({ kind: 'story' }, 'ja')).toBe(true);
-    expect(wrongLanguage({ kind: 'story', language: '' }, 'ja')).toBe(true);
-    expect(wrongLanguage({ kind: 'story', language: 'ja' }, 'ja')).toBe(false);
-    expect(wrongLanguage({ kind: 'story' }, '')).toBe(false);
-    expect(wrongLanguage({ kind: 'story', language: 'ja' }, '')).toBe(true);
+    const said = (say: string, over: object) => ({ kind: 'story' as const, scenes: [{ place: '', beats: [{ kind: 'line' as const, who: 'a', say, mood: 'neutral' as const }] }], ...over });
+    const [ja, en] = ['お辞儀をしましょう。', 'Let us bow.'];
+    expect(wrongLanguage(said(en, {}), 'ja')).toBe(true);
+    expect(wrongLanguage(said(en, { language: '' }), 'ja')).toBe(true);
+    expect(wrongLanguage(said(ja, { language: 'ja' }), 'ja')).toBe(false);
+    expect(wrongLanguage(said(en, {}), '')).toBe(false);
+    expect(wrongLanguage(said(ja, { language: 'ja' }), '')).toBe(true);
+    // One that passed for Japanese because of a word of it.
+    expect(wrongLanguage(said('Hontō ni... Rin-san, konnichiwa! (Really... Rin-san, hello!) Today, we shall explore the beautiful art of the お辞儀 (ojigi).', { language: 'ja' }), 'ja')).toBe(true);
     // Its subject gone, or a moment: left alone.
-    expect(wrongLanguage({ kind: 'story' }, undefined)).toBe(false);
-    expect(wrongLanguage({ kind: 'moment' }, 'ja')).toBe(false);
+    expect(wrongLanguage(said(en, {}), undefined)).toBe(false);
+    expect(wrongLanguage({ ...said(en, {}), kind: 'moment' }, 'ja')).toBe(false);
   });
 });
 

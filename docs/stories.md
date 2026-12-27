@@ -7,7 +7,10 @@ studying. Each is made entirely in the background while you use the app (group "
 and moments" in the generation bar), one step at a time, so there is always one ready:
 
 1. **Script**: the language model writes 2–3 scenes about the next topic of your current
-   subject (`Subject.topics`, round and round), starring up to two companions who have a
+   subject (`Subject.topics`), or for a language, the next theme of its culture or of her own
+   life (`src/data/storyThemes.ts`): whatever was told about least. It is told what was told
+   before, and one with much the same title or words to learn is written again
+   (`src/lib/story/variety.ts`). It stars up to two companions who have a
    picture, in their own personalities. It includes a question for you in each scene and
    3–5 flashcards of what was learned. `normalizeStory` (`src/lib/story/story.ts`, tested)
    makes whatever the model wrote safe to play.
@@ -44,7 +47,10 @@ every line, the narration, the title, and each question and its explanation, wit
 read (kana, pinyin) and its meaning in English under it once it is typed out. **かな / Pinyin**
 and **EN** hide either (`settings.storyText`). A question's choices are in the language when
 it asks how to say something, in English when it asks what something means; the lesson at the
-end stays in English. Other subjects are told in English.
+end is in the language too. What slips into English is translated on its own, and a line is only
+in the language if most of it is (one word of it in an English sentence isn't). Its words have the
+chat's tools (**Words**, **Furigana**): point at one or click it for its meaning, a card or an
+explanation, or select any passage; Auto waits while you look. Other subjects are told in English.
 
 A story or moment that comes back mostly not in the language's script (the model slipped back
 into English) is written again. Each keeps the language it is in: older stories in English are

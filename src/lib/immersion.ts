@@ -33,19 +33,34 @@ const SCRIPTS: Record<string, RegExp> = {
   hi: /\p{Script=Devanagari}/u,
 };
 
-/** Whether a text is written in a language: for those with a script of their own, it has some of it. Others can't be told: yes. Pure. */
+/** Everyday words only English has, among the languages that are learned in Latin letters. */
+const ENGLISH = new Set('the and you your we they this that with have has what when where which would could should there because about it\'s i\'m don\'t let\'s are is was were'.split(' '));
+
+/**
+ * Whether a text is written in a language. With a script of its own, most of
+ * its letters are of it: an English sentence with お辞儀 in it, or with romaji,
+ * isn't Japanese. In Latin letters, it isn't plainly English. Pure.
+ */
 export function inLanguage(text: string, language: string): boolean {
   const script = SCRIPTS[language];
-  return script ? script.test(text) : true;
+  if (script) {
+    const own = [...text].filter((c) => script.test(c)).length;
+    // A letter of a syllabary or a character says more than a Latin one: names and brand names are fine.
+    const weight = language === 'ja' || language === 'zh' || language === 'ko' ? 2 : 1;
+    return own > 0 && own * weight >= (text.match(/\p{Script=Latin}/gu)?.length ?? 0);
+  }
+  if (!language || language === 'en') return true;
+  const words = text.toLowerCase().match(/[\p{L}']+/gu) ?? [];
+  const english = words.filter((w) => ENGLISH.has(w)).length;
+  return english < 2 || english < words.length * 0.2;
 }
 
 /**
  * Whether a reply meant to be in a language slipped into English: it has
- * words, and none of the language's own script. Only for languages with a
- * script of their own; for the others it can't be told (no). Pure.
+ * words, and they aren't in the language (inLanguage). Pure.
  */
 export function slippedIntoEnglish(text: string, language: string): boolean {
-  if (!language || !SCRIPTS[language]) return false;
+  if (!language) return false;
   return /\p{L}{2,}/u.test(text) && !inLanguage(text, language);
 }
 
@@ -54,6 +69,10 @@ export function mostlyInLanguage(lines: string[], language: string, share = 0.7)
   if (!language || lines.length === 0) return true;
   return lines.filter((l) => inLanguage(l, language)).length >= lines.length * share;
 }
+
+/** So that a manner of speaking doesn't become a tic: for every prompt that writes what a character says. */
+export const NO_TICS =
+  'A way of speaking is a manner, not a catchphrase: show it in what is said and how, never by repeating a word. No two lines or turns begin with the same word or sound (not "Really...", "本当に…", "もう、" again and again); at most one pet phrase in all of it. No words in romaji or in another language for colour, and never a line followed by its own translation.';
 
 /** Levels at which lines are kept very short and simple. */
 export const FIRST_STEPS = /begin|n5|n4|a1|a2|hsk ?[12]\b|novice|elementary/i;

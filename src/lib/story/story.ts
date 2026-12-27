@@ -1,6 +1,7 @@
 import { EXPRESSIONS, isExpression } from '../../core/types/expression';
 import type { Expression } from '../../core/types/expression';
-import { FIRST_STEPS, READ_ALOUD, inLanguage, mostlyInLanguage, languageName as languageNameOf, readingFor, saidRules } from '../immersion';
+import { FIRST_STEPS, NO_TICS, READ_ALOUD, inLanguage, mostlyInLanguage, languageName as languageNameOf, readingFor, saidRules } from '../immersion';
+import { withoutTics } from './variety';
 
 /**
  * A story the companions act out, to learn from: written by the language
@@ -124,8 +125,12 @@ export interface Story {
   title: string;
   titleReading?: string;
   titleMeaning?: string;
-  /** What it teaches, in one sentence, in English (like a card's back). */
+  /** What it teaches, in one sentence; in a language story in the language, with its reading and meaning. */
   lesson: string;
+  lessonReading?: string;
+  lessonMeaning?: string;
+  /** What it was asked to be about (a topic, or a theme of storyThemes.ts), so that the next is about something else. */
+  theme?: string;
   cast: string[];
   places: Place[];
   props: Prop[];
@@ -144,6 +149,8 @@ interface Draft {
   title_reading?: unknown;
   title_meaning?: unknown;
   lesson?: unknown;
+  lesson_reading?: unknown;
+  lesson_meaning?: unknown;
   places?: unknown;
   props?: unknown;
   scenes?: unknown;
@@ -152,8 +159,8 @@ interface Draft {
   quiz?: unknown;
 }
 
-/** Why what the model wrote can't be played: hardly anything in it, not in the language, or nothing to ask. */
-export type StoryProblem = 'empty' | 'language' | 'question';
+/** Why what the model wrote can't be played: hardly anything in it, not in the language, nothing to ask, or told before. */
+export type StoryProblem = 'empty' | 'language' | 'question' | 'told';
 
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -272,10 +279,14 @@ export { READ_ALOUD, inLanguage } from '../immersion';
  * subject's stories are in that language, others in English. Stories from
  * before the language was kept are in English. Pure.
  */
-export function wrongLanguage(story: Pick<Story, 'kind' | 'language'>, subjectLanguage: string | undefined): boolean {
+export function wrongLanguage(story: Pick<Story, 'kind' | 'language' | 'scenes'>, subjectLanguage: string | undefined): boolean {
   if (story.kind !== 'story' || subjectLanguage === undefined) return false;
-  return (story.language ?? '') !== subjectLanguage;
+  return (story.language ?? '') !== subjectLanguage || !toldInItsLanguage(story);
 }
+
+/** Whether its lines are in the language it says: one with a few words of it in English sentences once passed for it. */
+export const toldInItsLanguage = (story: Pick<Story, 'language' | 'scenes'>) =>
+  mostlyInLanguage(story.scenes.flatMap((s) => s.beats).flatMap((b) => (b.kind === 'line' ? [b.say] : [])), story.language ?? '');
 
 /**
  * Her moment waiting to be seen, in the language of the chat it comes up in
@@ -283,16 +294,16 @@ export function wrongLanguage(story: Pick<Story, 'kind' | 'language'>, subjectLa
  * language was kept were written in English. Pure.
  */
 export function waitingMoment(known: Story[], characterId: string, language: string, ready = true): Story | undefined {
-  return known.find((s) => s.kind === 'moment' && !s.seen && s.cast[0] === characterId && (s.language ?? '') === language && (!ready || s.status === 'ready'));
+  return known.find((s) => s.kind === 'moment' && !s.seen && s.cast[0] === characterId && (s.language ?? '') === language && toldInItsLanguage(s) && (!ready || s.status === 'ready'));
 }
 
 /**
- * Her unseen moments from before moments were written in the language (in
- * English), once one in the language is ready to take their place. Pure.
+ * Her unseen moments that are in English (from before moments were written in
+ * the language, or that passed for it), once one in the language is ready to take their place. Pure.
  */
 export function outdatedMoments(known: Story[], characterId: string, language: string): Story[] {
   if (!language || !waitingMoment(known, characterId, language)) return [];
-  return known.filter((s) => s.kind === 'moment' && !s.seen && s.cast[0] === characterId && s.language === undefined);
+  return known.filter((s) => s.kind === 'moment' && !s.seen && s.cast[0] === characterId && (s.language === undefined || (s.language === language && !toldInItsLanguage(s))));
 }
 
 /**
@@ -391,6 +402,8 @@ export function readStory(draft: Draft, cast: { id: string; name: string }[], me
     }
     if (beats.length) scenes.push({ place: places.some((p) => p.id === place) ? place : (places[0]?.id ?? ''), beats });
   }
+  const tics = new Map<string, Set<string>>();
+  for (const scene of scenes) scene.beats = withoutTics(scene.beats, tics);
   const lines = scenes.flatMap((s) => s.beats).filter((b) => b.kind === 'line');
   if (lines.length < 2 || (meta.kind === 'story' && places.length === 0)) return 'empty';
   // Mostly in English: small models slip back into it.
@@ -414,13 +427,18 @@ export function readStory(draft: Draft, cast: { id: string; name: string }[], me
   const title = text(draft.title, 80) || 'A story';
   const titleReading = readingOf(draft.title_reading, title);
   const titleMeaning = meaningOf(draft.title_meaning, title);
+  const lesson = text(draft.lesson, 200);
+  const lessonReading = readingOf(draft.lesson_reading, lesson);
+  const lessonMeaning = meaningOf(draft.lesson_meaning, lesson);
   return {
     ...meta,
     language,
     title,
     ...(titleReading && { titleReading }),
     ...(titleMeaning && { titleMeaning }),
-    lesson: text(draft.lesson, 200),
+    lesson,
+    ...(lessonReading && { lessonReading }),
+    ...(lessonMeaning && { lessonMeaning }),
     cast: cast.map((c) => c.id),
     places,
     // Only props that appear are made.
@@ -442,18 +460,38 @@ export function normalizeStory(...args: Parameters<typeof readStory>): Story | n
 export const PROBLEMS: Record<StoryProblem, (language: string) => string> = {
   empty: () => 'That had no scenes with lines in "beats", or no "places". Write the whole JSON object again, exactly in the shape asked for.',
   language: (language) => `Most of the lines ("say") were in English. Write it all again with every "say" in ${language}; English goes only in "meaning".`,
+  told: () => 'It was told before. Write another one: about something else, with another title, another trouble and other words to learn.',
   question: () => 'It had no question that works: one with "quiz", "choices" and "answer" among the "beats" of a scene, and no takeaways. Write it all again with them.',
 };
 
-/** The lines of a draft that slipped into English, where they are in it. */
-export function englishLines(draft: unknown, language: string): { beat: Record<string, unknown>; say: string }[] {
-  return list(record(draft)?.scenes)
-    .flatMap((scene) => list(record(scene)?.beats))
-    .flatMap((raw) => {
+/** Something of a draft that should be in the language: where it is, and the names of its words, reading and meaning there. */
+export interface Slip {
+  holder: Record<string, unknown>;
+  keys: [say: string, reading: string, meaning: string];
+  say: string;
+}
+
+/** What of a draft slipped into English: its title and lesson, lines, questions and why their answers are right. */
+export function englishLines(draft: unknown, language: string): Slip[] {
+  const slips: Slip[] = [];
+  const look = (holder: Record<string, unknown> | null, ...keys: Slip['keys']) => {
+    const say = text(holder?.[keys[0]], LIMITS.say);
+    if (holder && say && !inLanguage(say, language)) slips.push({ holder, keys, say });
+  };
+  const story = record(draft);
+  look(story, 'title', 'title_reading', 'title_meaning');
+  look(story, 'lesson', 'lesson_reading', 'lesson_meaning');
+  for (const scene of list(story?.scenes)) {
+    for (const raw of list(record(scene)?.beats)) {
       const beat = record(raw);
-      const say = text(beat?.say ?? beat?.line ?? beat?.text, LIMITS.say);
-      return beat && say && !inLanguage(say, language) ? [{ beat, say }] : [];
-    });
+      if (!beat) continue;
+      look(beat, beat.say !== undefined ? 'say' : beat.line !== undefined ? 'line' : 'text', 'reading', 'meaning');
+      const quiz = record(beat.quiz) ?? record(beat.question) ?? beat;
+      look(quiz, quiz.quiz !== undefined ? 'quiz' : 'question', 'quiz_reading', 'quiz_meaning');
+      look(quiz, 'why', 'why_reading', 'why_meaning');
+    }
+  }
+  return slips;
 }
 
 /** The instructions to put those lines in the language: small, so that small models can. */
@@ -507,6 +545,8 @@ export interface StoryBrief {
   /** For a personal story: what the host has been up to lately. */
   hostLife?: string;
   languageName?: string;
+  /** What was told before, in a line each: not again. */
+  told?: string[];
   /** A story that was written in the wrong language, to write again in the right one: the same story, its places and props kept. */
   retell?: Story;
 }
@@ -514,9 +554,9 @@ export interface StoryBrief {
 const MODE_RULES: Record<StoryMode, (b: StoryBrief) => string> = {
   lesson: (b) => `This story teaches: ${b.topic}. Every scene teaches something true and concrete about it.`,
   culture: (b) =>
-    `This story is about the culture of ${b.languageName ?? 'the language'}: a custom, a food, a festival, manners, everyday life or pop culture${b.topic ? ` (it may touch on: ${b.topic})` : ''}. Through it, the reader picks up useful words and short phrases, as people use them in conversation.`,
+    `This story is about the culture of ${b.languageName ?? 'the language'}: ${b.topic}. One particular day, place and people, with a small thing that goes wrong or surprises; not a lecture on customs, and not about bowing or greetings unless that is what it is about. Through it, the reader picks up useful words and short phrases, as people use them in conversation.`,
   personal: (b) =>
-    `This story is ${b.cast[0].name}'s own: something from her life she tells and acts out${b.hostLife ? ` (lately: ${b.hostLife})` : ''}. Through it, the reader picks up useful words and phrases${b.topic ? ` around: ${b.topic}` : ''}.`,
+    `This story is ${b.cast[0].name}'s own: ${b.topic}. She tells it and acts it out, as it happened to her${b.hostLife ? ` (lately in her life: ${b.hostLife})` : ''}. Through it, the reader picks up useful words and phrases.`,
 };
 
 /**
@@ -537,7 +577,7 @@ function languageRules(brief: StoryBrief): string {
     `- A prop's "name" is in English (to find its picture); its "word" is its name in ${language}${reading ? ', with its "reading"' : ''}.`,
     `- Quizzes are about the ${language} of the story (what a line or a word means, how to say something). The question ("quiz") and "why" are in ${language} too, as simple as the lines, each with its${reading ? ' reading ("quiz_reading", "why_reading") and' : ''} meaning in English ("quiz_meaning", "why_meaning"). The choices are short: in ${language} when the question asks how to say something, in English when it asks what something means.`,
     `- Takeaways: "front" is a ${language} word or phrase from the story${reading ? ', "reading" how it is read' : ''}, "back" its meaning in English.`,
-    `- "title" is in ${language}${reading ? ', "title_reading" how it is read' : ''}, "title_meaning" in English. "lesson" is in English: what the reader learns.`,
+    `- "title" is in ${language}${reading ? ', "title_reading" how it is read' : ''}, "title_meaning" in English. "lesson" (what the reader learns, one simple sentence) is in ${language} too,${reading ? ' "lesson_reading" how it is read,' : ''} "lesson_meaning" in English.`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -549,7 +589,7 @@ function retelling(story: Story, language: string): string {
     .map((scene, i) => `Scene ${i + 1} (place "${scene.place}"):\n${scene.beats.map((b) => (b.kind === 'line' ? `  ${b.who}: ${b.say}${b.show ? ` [shows "${b.show}"]` : ''}` : `  Quiz: ${b.question}`)).join('\n')}`)
     .join('\n');
   const props = story.props.length ? ` and prop ids (${story.props.map((p) => `"${p.id}"`).join(', ')})` : '';
-  return `\nWRITE THIS STORY AGAIN in ${language}: it was written in the wrong language by mistake. The same story, people and scenes, retold as the rules below say (its quizzes and takeaways about the ${language} in it). Keep the same place ids (${story.places.map((p) => `"${p.id}"`).join(', ')})${props}, with the same looks.\nTitle: ${story.title}\nLesson: ${story.lesson}\n${script}\n`;
+  return `\nWRITE THIS STORY AGAIN in ${language}: it was written in the wrong language by mistake. The same story, people and scenes, retold as the rules below say (its quizzes and takeaways about the ${language} in it). Keep the same place ids (${story.places.map((p) => `"${p.id}"`).join(', ')})${props}, with the same looks.\nTitle: ${story.title}\nLesson: ${story.lessonMeaning ?? story.lesson}\n${script}\n`;
 }
 
 /** The instructions for the model, for a story. */
@@ -571,13 +611,14 @@ ${
   grounding
     ? `\nSOURCE (${grounding.from === 'material' ? "the reader's own study material: teach from it first" : 'a trusted reference'}). Base the facts, words and examples on it; add nothing that contradicts it:\n"""\n${grounding.text}\n"""\n`
     : ''
-}${brief.retell ? retelling(brief.retell, language || 'English') : ''}
+}${brief.told?.length ? `\nTOLD BEFORE (something else this time: another subject, place, trouble, title and words to learn):\n${brief.told.map((t) => `- ${t}`).join('\n')}\n` : ''}${brief.retell ? retelling(brief.retell, language || 'English') : ''}
 It is ${host.name}'s story: she hosts it${guests.length ? `, and ${guests.map((g) => g.name).join(' and ')} ${guests.length > 1 ? 'are' : 'is'} her guest` : ''}. Like two hosts of a show: she leads, ${guests.length ? 'her guest reacts, asks, jokes and gets things wrong, they banter and' : 'she'} sometimes turn${guests.length ? '' : 's'} to the reader ("you").
 The cast:
 ${cast.map((c) => `- id "${c.id}", ${c.name}: ${c.personality} Speaks: ${c.speechStyle}`).join('\n')}
 
 Rules:
 - 2 scenes, 5 to 8 lines each. Lines are short (one or two sentences), in character, fun.
+- ${NO_TICS}
 - Show, don't lecture: they discover, argue, make mistakes and correct each other.
 - Set scenes somewhere with life when it fits: a café, a train, a street market, a park, a festival, a classroom, a beach at dusk. Each place has a "sound", one of: ${SOUNDS.join(', ')}.
 - "mood" is one of: ${EXPRESSIONS.join(', ')}.
@@ -587,7 +628,7 @@ Rules:
 ${languageRules(brief)}
 
 Reply with only JSON, no markdown:
-{"title": "...",${code ? `${reading ? ' "title_reading": "...",' : ''} "title_meaning": "in English",` : ''} "lesson": "what the reader learns, one sentence",
+{"title": "...",${code ? `${reading ? ' "title_reading": "...",' : ''} "title_meaning": "in English",` : ''} "lesson": "what the reader learns, one sentence",${code ? `${reading ? ' "lesson_reading": "...",' : ''} "lesson_meaning": "in English",` : ''}
  "places": [{"id": "short_id", "look": "what it looks like, for a painter, no people", "sound": "cafe"}],
  "props": [{"id": "short_id", "name": "...",${code ? ` "word": "in ${language}",${reading ? ' "reading": "...",' : ''}` : ''} "real": false, "look": "what it looks like"}],
  "scenes": [{"place": "short_id", "beats": [${line}, ${quiz}]}],
@@ -613,6 +654,7 @@ export function momentPrompt(
     : `{"who": "${persona.id}", "say": "...", "mood": "happy"}`;
   return `Write a tiny scene (4 to 7 lines) where ${persona.name} suddenly ${mood}, talking to the reader ("you") in her room, as if it just happened in the middle of a chat. She is: ${persona.personality} She speaks: ${persona.speechStyle}
 ${recent ? `Lately you two talked about: ${recent}` : ''}
+${NO_TICS}
 Keep it warm and in character, a little playful; short lines; vary her mood (one of: ${EXPRESSIONS.join(', ')}).
 ${code ? `${saidRules(code, subject.level)}\n"title" in English.\n` : ''}Reply with only JSON, no markdown:
 {"title": "...", "scenes": [{"place": "room", "beats": [${line}]}]}`;

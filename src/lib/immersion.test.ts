@@ -13,6 +13,11 @@ describe('immersion', () => {
     expect(slippedIntoEnglish('Hello', 'es')).toBe(false);
     expect(slippedIntoEnglish('Hello', '')).toBe(false);
     expect(inLanguage('Привет', 'ru')).toBe(true);
+    // A word of it in an English sentence isn't it; a name in Latin letters in a line of it is fine.
+    expect(inLanguage('Today, we shall explore the art of the お辞儀.', 'ja')).toBe(false);
+    expect(inLanguage('新しいiPhoneを買いました。', 'ja')).toBe(true);
+    expect(inLanguage('Did you know that this is the best thing to have with coffee?', 'es')).toBe(false);
+    expect(inLanguage('¿Sabías que es lo mejor para tomar con café?', 'es')).toBe(true);
   });
 
   it('says how many lines may slip', () => {

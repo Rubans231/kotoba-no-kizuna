@@ -1,3 +1,4 @@
+import { NO_TICS } from './immersion';
 import type { ChatMessage } from '../core/types/chat';
 import { humanGap } from './life';
 
@@ -19,7 +20,7 @@ import { humanGap } from './life';
  * small model starts each turn afresh, jumps topics and thanks the player
  * for what they never said.
  */
-export const CONVERSATION_RULES = `ONE CONVERSATION: the messages above are what was just said between you, and this is the middle of it. Talk like a real person would: pick up from your own last line and from what they just said, answer what they actually asked, and let each turn follow from the one before, referring back naturally ("like the cushion words we just talked about"). Don't restart, greet again, or jump to something unrelated unless they do; to change topic, bridge to it. Never thank them for, agree with, or answer something they didn't say.`;
+export const CONVERSATION_RULES = `ONE CONVERSATION: the messages above are what was just said between you, and this is the middle of it. Talk like a real person would: pick up from your own last line and from what they just said, answer what they actually asked, and let each turn follow from the one before, referring back naturally ("like the cushion words we just talked about"). Don't restart, greet again, or jump to something unrelated unless they do; to change topic, bridge to it. Never thank them for, agree with, or answer something they didn't say. ${NO_TICS} Look at how your last turns began, and begin differently.`;
 
 export const BRACKET_RULES = `NOTES IN BRACKETS: a message in [square brackets] is not something the player said: they said nothing, it only tells you what is happening (they stay silent, they just came back). Never thank them, agree with them or answer them as if they had spoken. Never quote it or mention brackets; react to the situation naturally, in character, as a real person in the room would. Silence after your question: ask again more simply; if still nothing, check whether they really don't want to answer (the way you would say "you really don't wanna answer?"); if still nothing, let the question go in your own way and move on. Always in your own personality and voice: teasing, sulky, gentle, dry, whatever you are. Silence otherwise: go on by yourself from where you left off, with the next small step of what you were just talking about.`;
 

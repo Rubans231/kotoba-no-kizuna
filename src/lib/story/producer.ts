@@ -13,6 +13,9 @@ import { voiceOf } from '../voice/voices';
 import { notify } from '../notify';
 import { canDraw, recordAsset, waitToDraw } from '../generation/assets';
 import { deleteGeneratedAssets } from '../db';
+import { CULTURE_THEMES, PERSONAL_THEMES } from '../../data/storyThemes';
+import { hashText } from '../world/random';
+import { about, alike, leastTold } from './variety';
 import type { GenerationTask, Producer } from '../generation/queue';
 import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
@@ -88,11 +91,11 @@ function currentSubject() {
   return subjects.find((s) => s.id === activeSubjectId) ?? subjects[0] ?? null;
 }
 
-/** The next topic of a subject that no story has been about yet, round and round. */
-function nextTopic(subject: { id: string; name: string; description: string; topics: string[] }): string {
-  const told = allStories().filter((s) => s.subjectId === subject.id).length;
-  const topics = subject.topics.length ? subject.topics : [subject.description || subject.name];
-  return topics[told % topics.length];
+/** What the next story is about: for a language, a theme of its culture or of her life; else the subject's topics. The one told about least. */
+function nextTheme(subject: Subject, mode: StoryMode, told: Story[]): string {
+  const themes = mode === 'culture' ? CULTURE_THEMES : mode === 'personal' ? PERSONAL_THEMES : subject.topics.length ? subject.topics : [subject.description || subject.name];
+  // Lessons follow the topics in order; themes begin somewhere else for each subject.
+  return leastTold(themes, told.map((s) => s.theme), mode === 'lesson' ? 0 : hashText(subject.id) % themes.length);
 }
 
 /** `before`: what was wrong with what it wrote before. */
@@ -184,6 +187,7 @@ const WRONG: Record<StoryProblem, (language: string) => string> = {
   empty: () => 'a story with no scenes to play',
   language: (language) => `a story in English instead of ${language}`,
   question: () => 'a story with nothing to ask about',
+  told: () => 'a story told before',
 };
 
 /**
@@ -191,34 +195,43 @@ const WRONG: Record<StoryProblem, (language: string) => string> = {
  * translated on their own, which small models do well; anything else that is
  * wrong with it is said, and it is written again.
  */
-async function writeUntilItWorks(prompt: string, subject: { language: string; level: string }, read: (draft: unknown) => Story | StoryProblem): Promise<Story> {
+async function writeUntilItWorks(prompt: string, subject: { language: string; level: string }, told: Story[], read: (draft: unknown) => Story | StoryProblem): Promise<Story> {
   const language = LANGUAGE_NAMES[subject.language] ?? subject.language;
   let wrong: StoryProblem | null = null;
+  let good: Story | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     const draft = await write(prompt, wrong ? PROBLEMS[wrong](language) : undefined);
-    let result = read(draft);
-    if (result === 'language' && (await translateEnglish(draft, subject))) result = read(draft);
-    if (typeof result !== 'string') return result;
-    wrong = result;
+    // Also a title or a line here and there in a story that is otherwise right.
+    if (subject.language) await translateEnglish(draft, subject);
+    const result = read(draft);
+    if (typeof result === 'string') wrong = result;
+    else if (!alike(result, told)) return result;
+    else {
+      good = result;
+      wrong = 'told';
+    }
   }
+  // Rather one much like another than none.
+  if (good) return good;
   throw new Error(`The model wrote ${WRONG[wrong!](language)}, three times. A larger model does better (Settings > Models).`);
 }
 
-/** The English lines of a draft, put into the language where they are. Whether it could. */
-async function translateEnglish(draft: unknown, { language, level }: { language: string; level: string }): Promise<boolean> {
+/** What of a draft is in English, put into the language where it is. Nothing happens if that can't be done. */
+async function translateEnglish(draft: unknown, { language, level }: { language: string; level: string }): Promise<void> {
   const lines = englishLines(draft, language);
-  if (lines.length === 0) return false;
+  if (lines.length === 0) return;
   try {
     const reply = (await write(translationPrompt(lines.map((l) => l.say), language, level))) as { lines?: unknown };
-    if (!Array.isArray(reply.lines)) return false;
+    if (!Array.isArray(reply.lines)) return;
     for (const [i, raw] of reply.lines.entries()) {
       const { n, say, reading, meaning } = (raw ?? {}) as Record<string, unknown>;
       const line = lines[Number.isInteger(n) ? Number(n) - 1 : i];
-      if (line && typeof say === 'string' && inLanguage(say, language)) Object.assign(line.beat, { say, reading, meaning: meaning || line.say });
+      if (!line || typeof say !== 'string' || !inLanguage(say, language)) continue;
+      const [said, read, means] = line.keys;
+      Object.assign(line.holder, { [said]: say, [read]: reading, [means]: meaning || line.say });
     }
-    return true;
   } catch {
-    return false;
+    // What it is then is for readStory to say.
   }
 }
 
@@ -236,8 +249,9 @@ async function writeOneStory(retell?: Story): Promise<void> {
   const cast = kept.length ? kept : pickCast(castable(), allStories().filter((s) => s.kind === 'story'), wanted);
   if (!subject || cast.length === 0) return;
   const [host] = cast;
-  const topic = retell ? (retell.lesson || retell.title).replace(/[.!?]+$/, '') : nextTopic(subject);
   const mode: StoryMode = retell?.mode ?? (subject.language ? languageMode(host) : 'lesson');
+  const told = allStories().filter((s) => s.kind === 'story' && s.subjectId === subject.id && s.id !== retell?.id);
+  const topic = retell ? (retell.lesson || retell.title).replace(/[.!?]+$/, '') : nextTheme(subject, mode, told);
   // What the context has room for, beside the instructions and the story written back.
   const chars = Math.min(3500, charsFor((await contextTokens()) * 0.2));
   // A story written again already has its facts in its script.
@@ -252,12 +266,14 @@ async function writeOneStory(retell?: Story): Promise<void> {
     hostLife: retell ? undefined : diaryOf(host.characterId).at(-1)?.arc,
     languageName: LANGUAGE_NAMES[subject.language],
     retell,
+    told: retell ? undefined : told.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 15).map(about),
   };
-  const story = await writeUntilItWorks(storyPrompt(brief) + cast.map(genderNote).join(''), subject, (draft) =>
+  const story = await writeUntilItWorks(storyPrompt(brief) + cast.map(genderNote).join(''), subject, retell ? [] : told, (draft) =>
     readStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString(), language: subject.language }),
   );
   story.host = host.characterId;
   story.mode = mode;
+  story.theme = retell ? retell.theme : topic;
   if (grounding) story.sources = grounding.sources;
   if (retell) {
     story.replaces = retell.id;
@@ -288,7 +304,7 @@ async function writeMoment(persona: CompanionPersona): Promise<void> {
   const language = subject?.language ?? '';
   // Her own room: the picture behind her in chat.
   const room = builtInArt(persona.characterId)?.scene ?? useBoundStore.getState().characterArt[persona.characterId]?.chatBackgroundImagePath ?? '';
-  const moment = await writeUntilItWorks(momentPrompt(who, mood, recent, { language, level: subject?.level ?? '' }) + genderNote(persona), { language, level: subject?.level ?? '' }, (draft) =>
+  const moment = await writeUntilItWorks(momentPrompt(who, mood, recent, { language, level: subject?.level ?? '' }) + genderNote(persona), { language, level: subject?.level ?? '' }, [], (draft) =>
     readStory({ ...(draft as Record<string, unknown>), places: [{ id: 'room', look: 'her room' }] }, [who], {
       id: crypto.randomUUID().slice(0, 8),
       kind: 'moment',

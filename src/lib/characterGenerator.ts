@@ -46,6 +46,8 @@ Also write visual_tags: the SAME physical design, but as comma-separated, lowerc
 
 Decide background_style based on their personality: "splash" for a dynamic, expressive, action-posed background (fits energetic/dramatic personalities), or "regular" for a calm, ambient, everyday scene (fits quieter/homier personalities). Then write background_scene_prompt: a natural-language description of that scene, consistent with their design and one of their daily routine activities.
 
+Write speech_style as a manner (how formal, how fast, what they joke about, how they explain), never as a catchphrase or a word they keep repeating.
+
 Fill in a short one-sentence daily routine for each of morning/afternoon/evening/late_night describing what they are doing at that time, in character.
 
 Respond with ONLY the JSON object in the required shape - no commentary, no markdown fences.${themeBlock(theme)}`;
