@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NARRATOR, answerIndex, guessSound, inLanguage, madeShare, momentPrompt, nextToMake, normalizeStory, outdatedMoments, stageOf, storyPrompt, waitingMoment, wrongLanguage } from './story';
+import { NARRATOR, answerIndex, choicesOf, englishLines, guessSound, inLanguage, madeShare, momentPrompt, nextToMake, normalizeStory, outdatedMoments, readStory, stageOf, storyPrompt, translationPrompt, waitingMoment, wrongLanguage } from './story';
 import type { Story } from './story';
 
 const cast = [
@@ -139,6 +139,54 @@ describe('a question in a story', () => {
     expect(normalizeStory(broken, cast, meta)).toBeNull();
     // A moment has no questions.
     expect(normalizeStory({ scenes: [{ place: 'room', beats: [{ who: 'Aoi', say: 'Hi!' }, { who: 'Aoi', say: 'Bye!' }] }] }, cast, { ...meta, kind: 'moment' })).not.toBeNull();
+  });
+});
+
+describe('a question written another way', () => {
+  const say = [{ who: 'Aoi', say: 'Quiz time!' }, { who: 'Rin', say: 'Go on.' }];
+  const quiz = { question: 'How does it move?', choices: ['A) Legs', 'B) Pseudopods'], answer: 'B' };
+  const told = (scene: object, more: object = {}) => normalizeStory({ ...draft, scenes: [{ place: 'science lab', ...scene }], ...more }, cast, meta)?.scenes[0].beats.at(-1);
+  const right = { kind: 'quiz', question: 'How does it move?', choices: ['Legs', 'Pseudopods'], answer: 1 };
+  it('is found in an object of its own, beside the lines, or beside the scenes', () => {
+    expect(told({ beats: [...say, { quiz }] })).toMatchObject(right);
+    expect(told({ beats: [...say, { type: 'quiz', ...quiz }] })).toMatchObject(right);
+    expect(told({ beats: say, quiz })).toMatchObject(right);
+    expect(told({ beats: say, quizzes: [quiz] })).toMatchObject(right);
+    expect(told({ beats: say }, { quizzes: [quiz] })).toMatchObject(right);
+  });
+  it('has its choices as a list or by letter', () => {
+    expect(choicesOf({ A: 'Legs', B: 'Wings' })).toEqual(['Legs', 'Wings']);
+    expect(choicesOf([{ text: '1. Legs' }, 'A big one'])).toEqual(['Legs', 'A big one']);
+    expect(choicesOf('Legs')).toEqual([]);
+  });
+  it('is made from what the story teaches when none works', () => {
+    const takeaways = [{ front: '駅', reading: 'えき', back: 'station' }, { front: '電車', reading: 'でんしゃ', back: 'train' }, { front: '切符', back: 'ticket' }];
+    const beats = [{ who: 'Aoi', say: '駅はどこ？', meaning: 'Where is the station?' }, { who: 'Rin', say: 'あそこ！', meaning: 'Over there!' }];
+    const story = normalizeStory({ ...draft, scenes: [{ place: 'science lab', beats }], takeaways }, cast, { ...meta, language: 'ja' })!;
+    const made = story.scenes[0].beats.at(-1)!;
+    expect(made).toMatchObject({ kind: 'quiz', question: '「駅」はどういう意味ですか？', questionReading: '「えき」はどういういみですか？', questionMeaning: 'What does “駅” mean?' });
+    expect(made.kind === 'quiz' && made.choices[made.answer]).toBe('station');
+    expect(made.kind === 'quiz' && [...made.choices].sort()).toEqual(['station', 'ticket', 'train']);
+    // Cut off before the takeaways: from the lines.
+    const cut = normalizeStory({ ...draft, scenes: [{ place: 'science lab', beats }], takeaways: undefined }, cast, { ...meta, language: 'ja' })!;
+    const last = cut.scenes[0].beats.at(-1)!;
+    expect(last.kind === 'quiz' && last.choices[last.answer]).toBe('Where is the station?');
+  });
+});
+
+describe('a story that slipped into English', () => {
+  const scenes = [{ place: 'science lab', beats: [{ who: 'Aoi', say: 'Good morning!' }, { who: 'Rin', say: 'おはよう！' }, { who: 'Aoi', line: 'It is cold.' }] }];
+  it('is said to be, and its English lines are found, to be put right where they are', () => {
+    const slipped = structuredClone({ ...draft, scenes });
+    const ja = { ...meta, language: 'ja' };
+    expect(readStory(slipped, cast, ja)).toBe('language');
+    const lines = englishLines(slipped, 'ja');
+    expect(lines.map((l) => l.say)).toEqual(['Good morning!', 'It is cold.']);
+    expect(translationPrompt(lines.map((l) => l.say), 'ja', 'N5')).toContain('2. It is cold.');
+    Object.assign(lines[0].beat, { say: 'おはようございます！', meaning: 'Good morning!' });
+    Object.assign(lines[1].beat, { say: '寒いです。', meaning: 'It is cold.' });
+    expect(readStory(slipped, cast, ja)).toMatchObject({ language: 'ja' });
+    expect(englishLines('nonsense', 'ja')).toEqual([]);
   });
 });
 

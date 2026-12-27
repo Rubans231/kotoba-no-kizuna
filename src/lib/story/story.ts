@@ -1,6 +1,6 @@
 import { EXPRESSIONS, isExpression } from '../../core/types/expression';
 import type { Expression } from '../../core/types/expression';
-import { FIRST_STEPS, READ_ALOUD, inLanguage, languageName as languageNameOf, readingFor, saidRules } from '../immersion';
+import { FIRST_STEPS, READ_ALOUD, inLanguage, mostlyInLanguage, languageName as languageNameOf, readingFor, saidRules } from '../immersion';
 
 /**
  * A story the companions act out, to learn from: written by the language
@@ -148,7 +148,12 @@ interface Draft {
   props?: unknown;
   scenes?: unknown;
   takeaways?: unknown;
+  quizzes?: unknown;
+  quiz?: unknown;
 }
+
+/** Why what the model wrote can't be played: hardly anything in it, not in the language, or nothing to ask. */
+export type StoryProblem = 'empty' | 'language' | 'question';
 
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -183,6 +188,79 @@ export function answerIndex(raw: unknown, choices: string[]): number {
   if (exact >= 0) return exact;
   const partial = choices.map((c, i) => [i, plain(c)] as const).filter(([, c]) => c && (plain(said).includes(c) || c.includes(plain(said))));
   return partial.length === 1 ? partial[0][0] : -1;
+}
+
+const record = (value: unknown): Record<string, unknown> | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
+
+/** The choices of a question, as a list or by letter ({"A": "..."}), without the letters before them. Pure. */
+export function choicesOf(raw: unknown): string[] {
+  const values = Array.isArray(raw) ? raw : Object.values(record(raw) ?? {});
+  return values
+    .map((c) => text(record(c)?.text ?? record(c)?.choice ?? c, 80).replace(/^\(?[A-Da-d1-4][).:]\s+/, ''))
+    .filter(Boolean)
+    .slice(0, 4);
+}
+
+/** A question wherever its words were put: among the lines, or in an object of its own ({"quiz": {"question": ...}}). */
+function asBeat(raw: unknown): Record<string, unknown> {
+  const beat = record(raw) ?? {};
+  const own = record(beat.quiz) ?? record(beat.question);
+  return own ? { ...beat, ...own, quiz: own.question ?? own.quiz ?? own.text } : beat;
+}
+
+/** The questions beside a scene's lines, or beside the scenes: small models put them there. */
+const besides = (holder: Record<string, unknown>) => [...list(holder.quizzes), ...(Array.isArray(holder.quiz) ? holder.quiz : record(holder.quiz) ? [holder] : [])].map(asBeat).map(({ beats: _, ...quiz }) => quiz);
+
+/** "What does ... mean?" in each language, with how it is read where the story shows that. */
+const WHAT_DOES_IT_MEAN: Record<string, { ask: (word: string) => string; why: (word: string, meaning: string) => string; reading?: { ask: (read: string) => string; why: (read: string, meaning: string) => string } }> = {
+  ja: {
+    ask: (w) => `「${w}」はどういう意味ですか？`,
+    why: (w, m) => `「${w}」は “${m}” という意味です。`,
+    reading: { ask: (r) => `「${r}」はどういういみですか？`, why: (r, m) => `「${r}」は “${m}” といういみです。` },
+  },
+  zh: {
+    ask: (w) => `“${w}”是什么意思？`,
+    why: (w, m) => `“${w}”的意思是“${m}”。`,
+    reading: { ask: (r) => `“${r}” shì shénme yìsi?`, why: (r, m) => `“${r}” de yìsi shì “${m}”.` },
+  },
+  ko: { ask: (w) => `“${w}”, 무슨 뜻이에요?`, why: (w, m) => `“${w}”: “${m}”라는 뜻이에요.` },
+  es: { ask: (w) => `¿Qué significa «${w}»?`, why: (w, m) => `«${w}» significa “${m}”.` },
+  fr: { ask: (w) => `Que veut dire « ${w} » ?`, why: (w, m) => `« ${w} » veut dire “${m}”.` },
+  de: { ask: (w) => `Was bedeutet „${w}“?`, why: (w, m) => `„${w}“ bedeutet “${m}”.` },
+  it: { ask: (w) => `Che cosa significa «${w}»?`, why: (w, m) => `«${w}» significa “${m}”.` },
+  pt: { ask: (w) => `O que significa «${w}»?`, why: (w, m) => `«${w}» significa “${m}”.` },
+};
+
+/**
+ * A question made from the story itself, for one that came without one that
+ * works: what a word it teaches means (in a language, else a line of it),
+ * among the meanings of the others. Null with nothing to choose between. Pure.
+ */
+export function questionFrom(takeaways: Story['takeaways'], beats: Beat[], language: string): Extract<Beat, { kind: 'quiz' }> | null {
+  const said = language ? beats.flatMap((b) => (b.kind === 'line' && b.meaning && b.say.length <= 40 ? [{ front: b.say, back: b.meaning, reading: b.reading }] : [])) : [];
+  const pairs = [...takeaways, ...said].filter((p, i, all) => p.back.length <= 80 && all.findIndex((q) => q.back === p.back || q.front === p.front) === i).slice(0, 3);
+  if (pairs.length < 2) return null;
+  const [asked, ...others] = pairs;
+  const answer = [...asked.front].reduce((sum, c) => sum + (c.codePointAt(0) ?? 0), 0) % pairs.length;
+  const choices = others.map((p) => p.back);
+  choices.splice(answer, 0, asked.back);
+  const words = WHAT_DOES_IT_MEAN[language];
+  if (!words) {
+    // A card's front may be a question already.
+    const question = /\?$/.test(asked.front) ? asked.front : language ? `What does “${asked.front}” mean?` : `Which of these is about “${asked.front}”?`;
+    return { kind: 'quiz', question, choices, answer, why: `${asked.front}: ${asked.back}` };
+  }
+  const read = asked.reading;
+  return {
+    kind: 'quiz',
+    question: words.ask(asked.front),
+    ...(words.reading && read && { questionReading: words.reading.ask(read), whyReading: words.reading.why(read, asked.back) }),
+    questionMeaning: `What does “${asked.front}” mean?`,
+    choices,
+    answer,
+    why: words.why(asked.front, asked.back),
+    whyMeaning: `“${asked.front}” means “${asked.back}”.`,
+  };
 }
 
 export const LIMITS = { places: 3, props: 4, beats: 28, quizzes: 2, takeaways: 5, say: 240 } as const;
@@ -221,10 +299,11 @@ export function outdatedMoments(known: Story[], characterId: string, language: s
  * A story from what the model wrote, made safe to play: names of the cast
  * mapped to their IDs, anyone else the narrator, unknown moods neutral,
  * props and places that are named but not described dropped, quizzes with
- * an answer among their choices, and everything kept short. Null if nothing
+ * an answer among their choices, and everything kept short. A story without
+ * a question that works gets one made from it. What is wrong, if nothing
  * playable is left.
  */
-export function normalizeStory(draft: Draft, cast: { id: string; name: string }[], meta: Pick<Story, 'id' | 'kind' | 'subjectId' | 'createdAt'> & { language?: string }): Story | null {
+export function readStory(draft: Draft, cast: { id: string; name: string }[], meta: Pick<Story, 'id' | 'kind' | 'subjectId' | 'createdAt'> & { language?: string }): Story | StoryProblem {
   const language = meta.language ?? '';
   // How a line is read, for the languages that have one; not the line again, and for Japanese, only kana.
   const readingOf = (value: unknown, said: string): string => readingFor(value, said, language, LIMITS.say * 2);
@@ -263,15 +342,15 @@ export function normalizeStory(draft: Draft, cast: { id: string; name: string }[
   let beatsLeft = LIMITS.beats;
   let quizzesLeft = LIMITS.quizzes;
   const scenes: Scene[] = [];
-  for (const raw of list(draft.scenes)) {
-    const scene = raw as Record<string, unknown>;
-    const place = slug(text(scene?.place, 40));
+  const written = list(draft.scenes).map((raw) => record(raw) ?? {});
+  for (const [index, scene] of written.entries()) {
+    const place = slug(text(scene.place, 40));
     const beats: Beat[] = [];
-    for (const b of list(scene?.beats)) {
+    const last = index === written.length - 1;
+    for (const beat of [...list(scene.beats).map(asBeat), ...besides(scene), ...(last ? besides(draft as Record<string, unknown>) : [])]) {
       if (beatsLeft <= 0) break;
-      const beat = b as Record<string, unknown>;
       const question = text(beat?.quiz ?? beat?.question, 200);
-      const choices = list(beat?.choices).map((c) => text(c, 80)).filter(Boolean).slice(0, 4);
+      const choices = choicesOf(beat.choices ?? beat.options ?? beat.answers);
       const answer = answerIndex(beat?.answer ?? beat?.correct ?? beat?.answer_index ?? beat?.right, choices);
       if (question && choices.length >= 2) {
         if (quizzesLeft > 0 && answer >= 0) {
@@ -313,11 +392,9 @@ export function normalizeStory(draft: Draft, cast: { id: string; name: string }[
     if (beats.length) scenes.push({ place: places.some((p) => p.id === place) ? place : (places[0]?.id ?? ''), beats });
   }
   const lines = scenes.flatMap((s) => s.beats).filter((b) => b.kind === 'line');
-  if (lines.length < 2 || (meta.kind === 'story' && places.length === 0)) return null;
-  // A language story mostly in English (small models slip back into it) is written again.
-  if (language && lines.filter((b) => inLanguage(b.say, language)).length < lines.length * 0.7) return null;
-  // A story asks the reader at least once; without a question that works, it is written again.
-  if (meta.kind === 'story' && !scenes.some((s) => s.beats.some((b) => b.kind === 'quiz'))) return null;
+  if (lines.length < 2 || (meta.kind === 'story' && places.length === 0)) return 'empty';
+  // Mostly in English: small models slip back into it.
+  if (!mostlyInLanguage(lines.map((b) => b.say), language)) return 'language';
   const takeaways = list(draft.takeaways)
     .map((t) => t as Record<string, unknown>)
     .map((t) => {
@@ -327,6 +404,12 @@ export function normalizeStory(draft: Draft, cast: { id: string; name: string }[
     })
     .filter((t) => t.front && t.back)
     .slice(0, LIMITS.takeaways);
+  // A story asks the reader at least once.
+  if (meta.kind === 'story' && !scenes.some((s) => s.beats.some((b) => b.kind === 'quiz'))) {
+    const question = questionFrom(takeaways, lines, language);
+    if (!question) return 'question';
+    scenes[scenes.length - 1].beats.push(question);
+  }
   const used = new Set(scenes.flatMap((s) => s.beats).flatMap((b) => (b.kind === 'line' && b.show ? [b.show] : [])));
   const title = text(draft.title, 80) || 'A story';
   const titleReading = readingOf(draft.title_reading, title);
@@ -347,6 +430,40 @@ export function normalizeStory(draft: Draft, cast: { id: string; name: string }[
     status: 'drawing',
     seen: false,
   };
+}
+
+/** The story, or null if it can't be played. */
+export function normalizeStory(...args: Parameters<typeof readStory>): Story | null {
+  const read = readStory(...args);
+  return typeof read === 'string' ? null : read;
+}
+
+/** What to tell the model about what it wrote, to put it right. */
+export const PROBLEMS: Record<StoryProblem, (language: string) => string> = {
+  empty: () => 'That had no scenes with lines in "beats", or no "places". Write the whole JSON object again, exactly in the shape asked for.',
+  language: (language) => `Most of the lines ("say") were in English. Write it all again with every "say" in ${language}; English goes only in "meaning".`,
+  question: () => 'It had no question that works: one with "quiz", "choices" and "answer" among the "beats" of a scene, and no takeaways. Write it all again with them.',
+};
+
+/** The lines of a draft that slipped into English, where they are in it. */
+export function englishLines(draft: unknown, language: string): { beat: Record<string, unknown>; say: string }[] {
+  return list(record(draft)?.scenes)
+    .flatMap((scene) => list(record(scene)?.beats))
+    .flatMap((raw) => {
+      const beat = record(raw);
+      const say = text(beat?.say ?? beat?.line ?? beat?.text, LIMITS.say);
+      return beat && say && !inLanguage(say, language) ? [{ beat, say }] : [];
+    });
+}
+
+/** The instructions to put those lines in the language: small, so that small models can. */
+export function translationPrompt(lines: string[], language: string, level: string): string {
+  const reading = READ_ALOUD[language];
+  return `Put these lines of a story into ${languageNameOf(language)}, for a learner at level "${level || 'beginner'}": natural, short and simple, each as its speaker would say it.
+${lines.map((line, i) => `${i + 1}. ${line}`).join('\n')}
+
+Reply with only JSON, no markdown, every line in order:
+{"lines": [{"n": 1, "say": "in ${languageNameOf(language)}",${reading ? ` "reading": "${reading}",` : ''} "meaning": "in English"}]}`;
 }
 
 export type Slot = 'left' | 'center' | 'right';
@@ -465,7 +582,7 @@ Rules:
 - Set scenes somewhere with life when it fits: a café, a train, a street market, a park, a festival, a classroom, a beach at dusk. Each place has a "sound", one of: ${SOUNDS.join(', ')}.
 - "mood" is one of: ${EXPRESSIONS.join(', ')}.
 - A "prop" is an object the story shows (a diagram, an animal, a dish, a tool). Set "real": true for real things best shown as a photograph (a living cell, a planet, a landmark, a dish).
-- In each scene, put one quiz for the reader where it fits: ${quiz}.
+- The last beat of each scene is a quiz for the reader, in "beats" like the lines. "answer" is the place of the right choice, counted from 0.
 - "takeaways": 3 to 5 flashcards of what was learned.
 ${languageRules(brief)}
 
@@ -473,7 +590,7 @@ Reply with only JSON, no markdown:
 {"title": "...",${code ? `${reading ? ' "title_reading": "...",' : ''} "title_meaning": "in English",` : ''} "lesson": "what the reader learns, one sentence",
  "places": [{"id": "short_id", "look": "what it looks like, for a painter, no people", "sound": "cafe"}],
  "props": [{"id": "short_id", "name": "...",${code ? ` "word": "in ${language}",${reading ? ' "reading": "...",' : ''}` : ''} "real": false, "look": "what it looks like"}],
- "scenes": [{"place": "short_id", "beats": [${line}]}],
+ "scenes": [{"place": "short_id", "beats": [${line}, ${quiz}]}],
  "takeaways": [{"front": "...",${reading ? ' "reading": "...",' : ''} "back": "..."}]}`;
 }
 

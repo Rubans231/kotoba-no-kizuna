@@ -15,12 +15,12 @@ import { deleteGeneratedAssets } from '../db';
 import type { GenerationTask, Producer } from '../generation/queue';
 import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
-import { MOMENT_MOODS, momentPrompt, nextToMake, normalizeStory, outdatedMoments, storyPrompt, waitingMoment, wrongLanguage } from './story';
-import type { Story, StoryBrief, StoryMode, StorySource } from './story';
+import { MOMENT_MOODS, PROBLEMS, englishLines, inLanguage, momentPrompt, nextToMake, outdatedMoments, readStory, storyPrompt, translationPrompt, waitingMoment, wrongLanguage } from './story';
+import type { Story, StoryBrief, StoryMode, StoryProblem, StorySource } from './story';
 import { isTrusted, languageMode, pickCast } from './casting';
 import { diaryOf } from '../life';
 import { contextTokens } from '../harness/model';
-import { charsFor } from '../harness/budget';
+import { charsFor, estimateTokens } from '../harness/budget';
 import { excerpt, rankPassages, splitPassages } from '../text/passages';
 import { LANGUAGE_NAMES } from '../../core/types/subject';
 import type { Subject } from '../../core/types/subject';
@@ -94,19 +94,20 @@ function nextTopic(subject: { id: string; name: string; description: string; top
   return topics[told % topics.length];
 }
 
-async function write(prompt: string): Promise<unknown> {
+/** `before`: what was wrong with what it wrote before. */
+async function write(prompt: string, before?: string): Promise<unknown> {
   let lastError: unknown = null;
+  const talk = [
+    { role: 'system' as const, content: prompt },
+    { role: 'user' as const, content: before ? `Write it now, as JSON only. You wrote it once already. ${before}` : 'Write it now, as JSON only.' },
+  ];
+  // Japanese with its readings and meanings is long: all the room the context has, or the end is cut off.
+  const room = (await contextTokens()) - talk.reduce((sum, m) => sum + estimateTokens(m.content), 0) - 200;
+  const tokens = Math.min(8192, Math.max(2048, room));
   // Small models sometimes break the JSON: twice more, then give up until next time.
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const reply = await askModel(
-        [
-          { role: 'system', content: prompt },
-          { role: 'user', content: 'Write it now, as JSON only.' },
-        ],
-        [],
-        4096,
-      );
+      const reply = await askModel(talk, [], tokens);
       return parseModelJson(reply.content ?? '');
     } catch (err) {
       lastError = err;
@@ -178,6 +179,48 @@ function castOf(story: Story): CompanionPersona[] {
   return story.cast.map((id) => now.find((p) => p.characterId === id)).filter((p): p is CompanionPersona => Boolean(p));
 }
 
+const WRONG: Record<StoryProblem, (language: string) => string> = {
+  empty: () => 'a story with no scenes to play',
+  language: (language) => `a story in English instead of ${language}`,
+  question: () => 'a story with nothing to ask about',
+};
+
+/**
+ * What the model writes, put right: lines that slipped into English are
+ * translated on their own, which small models do well; anything else that is
+ * wrong with it is said, and it is written again.
+ */
+async function writeUntilItWorks(prompt: string, subject: { language: string; level: string }, read: (draft: unknown) => Story | StoryProblem): Promise<Story> {
+  const language = LANGUAGE_NAMES[subject.language] ?? subject.language;
+  let wrong: StoryProblem | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const draft = await write(prompt, wrong ? PROBLEMS[wrong](language) : undefined);
+    let result = read(draft);
+    if (result === 'language' && (await translateEnglish(draft, subject))) result = read(draft);
+    if (typeof result !== 'string') return result;
+    wrong = result;
+  }
+  throw new Error(`The model wrote ${WRONG[wrong!](language)}, three times. A larger model does better (Settings > Models).`);
+}
+
+/** The English lines of a draft, put into the language where they are. Whether it could. */
+async function translateEnglish(draft: unknown, { language, level }: { language: string; level: string }): Promise<boolean> {
+  const lines = englishLines(draft, language);
+  if (lines.length === 0) return false;
+  try {
+    const reply = (await write(translationPrompt(lines.map((l) => l.say), language, level))) as { lines?: unknown };
+    if (!Array.isArray(reply.lines)) return false;
+    for (const [i, raw] of reply.lines.entries()) {
+      const { n, say, reading, meaning } = (raw ?? {}) as Record<string, unknown>;
+      const line = lines[Number.isInteger(n) ? Number(n) - 1 : i];
+      if (line && typeof say === 'string' && inLanguage(say, language)) Object.assign(line.beat, { say, reading, meaning: meaning || line.say });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Writes a story, or writes again one that was written in the wrong
  * language (`retell`): the same people, scenes, places and props, the
@@ -209,13 +252,9 @@ async function writeOneStory(retell?: Story): Promise<void> {
     languageName: LANGUAGE_NAMES[subject.language],
     retell,
   };
-  // A story that comes back unplayable (no working question, nothing to show) is written again.
-  let story: Story | null = null;
-  for (let attempt = 0; attempt < 2 && !story; attempt++) {
-    const draft = await write(storyPrompt(brief));
-    story = normalizeStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString(), language: subject.language });
-  }
-  if (!story) throw new Error(`The model wrote a story without a question that works${subject.language ? `, or not in ${LANGUAGE_NAMES[subject.language] ?? subject.language}` : ''}, twice`);
+  const story = await writeUntilItWorks(storyPrompt(brief), subject, (draft) =>
+    readStory(draft as never, people, { id: crypto.randomUUID().slice(0, 8), kind: 'story', subjectId: subject.id, createdAt: new Date().toISOString(), language: subject.language }),
+  );
   story.host = host.characterId;
   story.mode = mode;
   if (grounding) story.sources = grounding.sources;
@@ -248,19 +287,15 @@ async function writeMoment(persona: CompanionPersona): Promise<void> {
   const language = subject?.language ?? '';
   // Her own room: the picture behind her in chat.
   const room = builtInArt(persona.characterId)?.scene ?? useBoundStore.getState().characterArt[persona.characterId]?.chatBackgroundImagePath ?? '';
-  let moment: Story | null = null;
-  // One that slipped back into English is written again, once.
-  for (let attempt = 0; attempt < 2 && !moment; attempt++) {
-    const draft = (await write(momentPrompt(who, mood, recent, { language, level: subject?.level ?? '' }))) as Record<string, unknown>;
-    moment = normalizeStory({ ...draft, places: [{ id: 'room', look: 'her room' }] }, [who], {
+  const moment = await writeUntilItWorks(momentPrompt(who, mood, recent, { language, level: subject?.level ?? '' }), { language, level: subject?.level ?? '' }, (draft) =>
+    readStory({ ...(draft as Record<string, unknown>), places: [{ id: 'room', look: 'her room' }] }, [who], {
       id: crypto.randomUUID().slice(0, 8),
       kind: 'moment',
       subjectId: null,
       createdAt: new Date().toISOString(),
       language,
-    });
-  }
-  if (!moment) throw new Error(`The model wrote a moment with nothing in it${language ? `, or not in ${LANGUAGE_NAMES[language] ?? language}` : ''}`);
+    }),
+  );
   // Nothing to draw: her room is her chat scene, or a glow if that isn't drawn yet.
   moment.places = [{ id: 'room', look: 'her room', image: room }];
   await saveStory(moment);
