@@ -7,6 +7,7 @@ import { SummonAnimation } from '../features/summon/SummonAnimation';
 import type { SummonOutcome } from '../lib/summon/slides';
 import { GachaScreen } from '../features/gacha/components/GachaScreen';
 import { BoardLab } from './BoardLab';
+import { HERO_LAB } from './heroScene';
 import { SceneLab } from './SceneLab';
 import { BarScene } from '../features/randomBanner/components/BarScene';
 import { BarStaging } from '../features/randomBanner/components/BarStaging';
@@ -119,6 +120,7 @@ const CASES: Case[] = [
       return <StoryPlayer />;
     },
   },
+  { id: 'hero', label: 'World: main character', make: () => <SceneLab load={() => import('./heroScene').then((m) => m.heroScene)} initial={HERO_LAB} /> },
   {
     id: 'sprite',
     label: 'Chat sprite: poses and talking',
