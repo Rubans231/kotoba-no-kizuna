@@ -24,14 +24,36 @@ export function ActivityLogToggle({ narrow = false }: { narrow?: boolean }) {
   const activeLoraTraining = useBoundStore((s) => s.activeLoraTraining);
   const loraTrainingStatus = useBoundStore((s) => s.loraTrainingStatus);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [open, logs.length]);
 
+  // A press anywhere else closes it, or Escape. (The button is inside: it toggles it itself.)
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    // On the way down: what is pressed may keep the event to itself (a dialog, the world).
+    document.addEventListener('pointerdown', onPress, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPress, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
   return (
-    <div style={{ position: 'relative' }}>
+    <div ref={rootRef} style={{ position: 'relative' }}>
       <button
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         style={{
           padding: '4px 10px',
