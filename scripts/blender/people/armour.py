@@ -291,21 +291,20 @@ def back(z):
     return moved(BUILD.stature, z, back=True)
 
 
-BUST = (0.061, 1.284)
+BUST = (0.0580, 1.288)
 
 
 def breast(x, z):
-    """How full her breast is there, 0 to 1, by how far aside and how high she stands: round, not pointed. A long slope from above, fuller below its middle, and a fold under it."""
+    """How full her breast is there, 0 to 1, by how far aside and how high she stands: half a ball, a little longer above, its steepest at its edge and not at its middle. The two touch, with a cleft between them."""
     full = 0.0
     for s in (1, -1):
         aside = x * s - BUST[0]
-        aside = aside / np.where(aside > 0, 0.072, 0.060)
+        aside = aside / np.where(aside > 0, 0.070, 0.0575)
         high = z - BUST[1]
-        high = high / np.where(high > 0, 0.104, 0.056)
+        high = high / np.where(high > 0, 0.086, 0.056)
         inside = np.clip(1 - aside**2 - high**2, 0, 1)
-        # (Both sides in one: no crease where they meet.)
-        full = full + inside ** (4 * (1.0 + 0.35 * smoothstep(-0.1, 0.6, high)))
-    return full**0.25
+        full = np.maximum(full, inside ** (0.58 + 0.22 * smoothstep(0.1, 0.9, high)))
+    return full
 
 
 class Body(Shell):
@@ -314,9 +313,17 @@ class Body(Shell):
     def at(self, a, z, lift=0.0):
         p = super().at(a, z, lift)
         front = np.clip(np.cos(np.asarray(a, float)), 0, 1)
-        full = breast(p[..., 0], p[..., 2]) * smoothstep(0.02, 0.42, front)
-        p[..., 1] -= 0.058 * full
+        full = breast(p[..., 0], p[..., 2]) * smoothstep(0.0, 0.34, front)
+        p[..., 1] -= 0.060 * full
+        # A ball stands out to its side too.
+        p[..., 0] += np.sign(p[..., 0]) * 0.010 * full * smoothstep(BUST[0] * 0.6, BUST[0] * 1.6, np.abs(p[..., 0]))
         return p
+
+
+def _closer(columns):
+    """Round her, close together in front."""
+    a = around(columns)
+    return a - 0.62 * np.sin(a)
 
 
 TORSO = Body([
@@ -333,7 +340,7 @@ JACKET = Body([
 
 #: Each in two layers, one bone on the other: where each is, as she stands, on her left.
 SOFT = {
-    "bust": ("chest", (0.060, -0.070, 1.300), (0.063, -0.118, 1.278)),
+    "bust": ("chest", (0.058, -0.070, 1.296), (0.060, -0.120, 1.284)),
     "seat": ("hips", (0.062, 0.070, 0.935), (0.066, 0.140, 0.922)),
     "thigh": ("leg", (0.086, 0.020, 0.835), (0.104, 0.050, 0.820)),
 }
@@ -472,28 +479,44 @@ def dress(m):
 
 
 def _skin(m):
-    z = np.linspace(1.456, 1.20, 34)[:, None]
-    a = around(48)
-    p = TORSO.at(np.broadcast_to(a, (34, 49)), np.broadcast_to(z, (34, 49)))
+    z = np.linspace(1.456, 1.20, 60)[:, None]
+    a = _closer(80)
+    p = TORSO.at(np.broadcast_to(a, (60, 81)), np.broadcast_to(z, (60, 81)))
     x, front = p[..., 0], np.cos(a) > 0
     p[..., 1] -= 0.0026 * np.exp(-(((p[..., 2] - 1.4070 - 0.10 * np.abs(x)) / 0.0050) ** 2)) * (np.abs(x) > 0.008) * (np.abs(x) < 0.085) * front
-    # Between the breasts, in shadow.
-    between = bump(x, 0, 0.010) * bump(p[..., 2], 1.318, 0.024) * front
-    m.add("skin", p, (0, 0), _torso, ink=0.5 * (1 - np.exp(-((x / 0.020) ** 2)) * front), shade=0.5 - 0.20 * smoothstep(1.425, 1.450, p[..., 2]) - 0.16 * between)
+    # The cleft between her breasts: a line that is deep below and runs out above, in a soft shadow.
+    high = smoothstep(1.372, 1.330, p[..., 2]) * front
+    cleft = high * (0.40 * bump(x, 0, 0.0042) + 0.20 * bump(x, 0, 0.015))
+    m.add("skin", p, (0, 0), _torso, ink=0.5 * (1 - np.exp(-((x / 0.020) ** 2)) * front), shade=0.5 - 0.20 * smoothstep(1.425, 1.450, p[..., 2]) - cleft)
+
+
+def _across(p, wide=0.026, taut=0.80):
+    """Cloth over her breast: it goes across the cleft, and not into it."""
+    for row in p:
+        front = row[:, 1] < 0
+        x, y = row[front, 0], row[front, 1]
+        order = np.argsort(x)
+        edge = np.interp((-wide, wide), x[order], y[order])
+        over = edge[0] + (edge[1] - edge[0]) * (x + wide) / (2 * wide)
+        row[front, 1] = np.where(np.abs(x) < wide, y + (np.minimum(over, y) - y) * taut * (1 - (np.abs(x) / wide) ** 6), y)
+    return p
 
 
 def _top_and_suit(m):
-    a = around(64)
+    a = _closer(96)
     s = np.abs(((np.degrees(a) + 180) % 360) - 180)
-    # Its edge: a dip in the middle, highest over the breasts, under the arms, level behind.
-    edge = through([(0, 1.3270), (10, 1.3330), (30, 1.3480), (48, 1.3560), (80, 1.3480), (120, 1.3440), (180, 1.3440)], at=s)[:, 0]
-    t = np.linspace(0, 1, 22)[:, None]
+    # Its edge: low in the middle, over the breasts in two bows, under the arms, level behind.
+    edge = through([(0, 1.3020), (7, 1.3080), (18, 1.3250), (34, 1.3390), (52, 1.3440), (80, 1.3420), (120, 1.3430), (180, 1.3430)], at=s)[:, 0]
+    t = np.linspace(0, 1, 34)[:, None]
     z = edge + (1.200 - edge) * t
-    p = TORSO.at(np.broadcast_to(a, z.shape), z, 0.0045)
-    p = np.concatenate([[TORSO.at(a, edge, 0.0)], p])
+    p = _across(TORSO.at(np.broadcast_to(a, z.shape), z, 0.0045))
+    p = np.concatenate([[p[0] + (TORSO.at(a, edge, 0.0) - TORSO.at(a, edge, 0.0045))], p])
     v = np.concatenate([[0 * a], np.broadcast_to((z[:1] - z) / 0.150, z.shape)])
-    m.add("cloth", p, ("top", np.broadcast_to(a / math.tau, p.shape[:2]), np.clip(v, 0, 1)), _torso, ink=0.7 * (1 - np.exp(-((p[..., 0] / 0.020) ** 2)) * (p[..., 1] < 0)))
-    disc(m, "steel", TORSO.at(np.array(0.0), np.array(1.3180), 0.0050), (0, -1, 0.1), 0.0052, 0.0024, {"chest": 1.0})
+    # In its own shadow under the breast.
+    under = bump(p[..., 2], BUST[1] - 0.058, 0.016) * (p[..., 1] < 0) * smoothstep(0.125, 0.095, np.abs(p[..., 0]))
+    m.add("cloth", p, ("top", np.broadcast_to(a / math.tau, p.shape[:2]), np.clip(v, 0, 1)), _torso, ink=0.7 * (1 - np.exp(-((p[..., 0] / 0.024) ** 2)) * (p[..., 1] < 0)), shade=0.5 - 0.20 * under)
+    disc(m, "steel", p[3, 0] + (0, -0.0010, 0), (0, -1, 0.1), 0.0050, 0.0024, {"chest": 1.0})
+    a = around(64)
     rows = np.linspace(1.215, 0.985, 22)[:, None]
     p = TORSO.at(np.broadcast_to(a, (22, 65)), np.broadcast_to(rows, (22, 65)), 0.0030)
     m.add("cloth", p, ("suit", np.broadcast_to(a / math.tau, p.shape[:2]), np.broadcast_to(np.linspace(0, 1, 22)[:, None], p.shape[:2])), _torso, ink=0.7)
