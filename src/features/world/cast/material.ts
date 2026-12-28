@@ -36,6 +36,13 @@ export interface Expression {
   /** Where the eyes look: to their left, and up, -1 to 1. */
   gazeX: number;
   gazeY: number;
+  /** Where the lights in the eyes have swung to, in widths of the iris: the large one, and the small ones. */
+  shine: { x: number; y: number };
+  glints: { x: number; y: number };
+  /** The large one wider (+) or taller. */
+  wobble: number;
+  /** How wide the pupil is, 1 as painted. */
+  pupil: number;
 }
 
 export interface Textures {
@@ -51,8 +58,12 @@ export interface Look {
   hair: string;
   /** The hair's second colour, at its ends. */
   ends: string;
-  /** How large her eyes are. */
+  /** How large her eyes are (the cell each is painted in), the iris in them, how far from the middle they are, and where the lower lid is; how much higher her brows are (Face in scripts/blender/people/head.py). */
   eyes: number;
+  iris: number;
+  apart: number;
+  lid: number;
+  brows: number;
   /** Her own, instead of the city's. */
   accent?: string;
 }
@@ -137,16 +148,19 @@ void main() {
   #include <fog_vertex>
 }`;
 
-/** The sheet of face.png: four cells to a row, two rows (CELLS in scripts/blender/people/head.py). */
+/** The sheet of face.png: four cells to a row, three rows (CELLS in scripts/blender/people/head.py). */
 const FACE = /* glsl */ `
 uniform sampler2D features;
 uniform float blink, smile, agape, brows;
 uniform vec2 gaze;
-const float EYE_X = 0.0395, EYE_Y = 1.5510;
+// The eye's lights swing by themselves: the large one, the small ones, how far it is squashed; and how wide the pupil is.
+uniform vec2 shineAt, glintsAt;
+uniform float wobble, pupil;
+const float EYE_X = APART, EYE_Y = 1.5510;
 const vec2 EYE_CELL = vec2(0.0500, 0.0480) * EYES;
 vec4 cell(float k, vec2 at) {
   vec2 inside = step(vec2(0.004), at) * step(at, vec2(0.996));
-  vec2 sheet = (vec2(mod(k, 4.0), floor(k / 4.0)) + clamp(at, 0.004, 0.996)) * vec2(0.25, 0.5);
+  vec2 sheet = (vec2(mod(k, 4.0), floor(k / 4.0)) + clamp(at, 0.004, 0.996)) * vec2(0.25, 1.0 / 3.0);
   vec4 c = texture2D(features, sheet);
   return vec4(c.rgb, c.a * inside.x * inside.y);
 }
@@ -164,20 +178,33 @@ vec4 drawEyes(vec2 p, vec2 seen) {
   vec2 e = vec2(0.5 + (ax - EYE_X) / EYE_CELL.x, 0.5 + (EYE_Y - p.y) / EYE_CELL.y);
   float shut = smoothstep(0.74, 0.92, blink);
   // The lid comes down by squeezing what is above the lower one.
-  const float LOW = 0.700;
   vec2 lid = vec2(e.x, e.y < LOW ? LOW + (e.y - LOW) / max(0.10, 1.0 - blink) : e.y);
   vec4 white = cell(0.0, lid);
-  // The iris lies a little behind: it shifts against the lids as you go round.
+  // In layers, as a lens is: the iris a little behind the lids, the pupil behind that, the light that gathers in it over both, and what shines on top. Each shifts by itself as you go round.
   vec2 turned = gaze * vec2(0.058, 0.032) - seen * vec2(0.055, 0.035);
-  vec2 i = (e - vec2(0.496 + turned.x * s, 0.540 - turned.y)) / 0.55 + 0.5;
+  vec2 flat_ = vec2(s, -1.0);
+  vec2 i = (e - vec2(0.496, 0.540) - turned * flat_) / IRIS + 0.5;
   vec4 iris = cell(1.0, i);
-  vec3 eye = mix(white.rgb, iris.rgb * mix(vec3(1.0), white.rgb, 0.45), iris.a);
+  vec4 glow = cell(9.0, i - (glintsAt * 0.35 + seen * 0.025) * flat_);
+  vec4 hole = cell(8.0, (i - 0.5 + seen * vec2(0.050, 0.035) * flat_) / pupil + 0.5);
+  vec3 eye = mix(iris.rgb, glow.rgb, glow.a);
+  eye = mix(eye, hole.rgb, hole.a);
+  eye = mix(white.rgb, eye * mix(vec3(1.0), white.rgb, 0.62), iris.a);
+  vec2 squash = vec2(1.0 + wobble, 1.0 - wobble);
+  const vec2 SKY = vec2(0.350, 0.370);
+  // (They are on the same side in both eyes: it is one sky.)
+  vec2 own = vec2(s > 0.0 ? i.x : 1.0 - i.x, i.y);
+  vec2 drift = vec2(1.0, -1.0);
+  vec4 shine = cell(10.0, (own - SKY - (shineAt + seen * 0.045) * drift) / squash + SKY);
+  vec4 glints = cell(11.0, own - (glintsAt + seen * 0.020) * drift);
+  eye = mix(eye, glints.rgb, glints.a);
+  eye = mix(eye, shine.rgb, shine.a);
   vec4 drawn = vec4(eye, white.a * (1.0 - shut));
   vec4 lashes = cell(2.0, lid), closed = cell(3.0, e);
   drawn = above(drawn, vec4(lashes.rgb, lashes.a * (1.0 - shut)));
   drawn = above(drawn, vec4(closed.rgb, closed.a * shut));
   float frown = max(0.0, -brows);
-  vec2 b = vec2(0.5 + (ax - 0.0415) / 0.0430, 0.5 + (1.5785 + max(0.0, brows) * 0.0050 - frown * 0.0030 + frown * (ax - 0.0370) * 0.26 - blink * 0.0012 - p.y) / 0.0400);
+  vec2 b = vec2(0.5 + (ax - EYE_X - 0.0020) / 0.0430, 0.5 + (1.5785 + BROWS + max(0.0, brows) * 0.0050 - frown * 0.0030 + frown * (ax - 0.0370) * 0.26 - blink * 0.0012 - p.y) / 0.0400);
   vec4 browed = cell(4.0, b);
   return above(drawn, vec4(browed.rgb, browed.a * 0.92));
 }
@@ -509,7 +536,7 @@ function lashLight({ lash, hair }: Look): THREE.Color {
 }
 
 export function makeFigureMaterials(textures: Textures, look: Look, accent: string): FigureMaterials {
-  const drawn = { features: { value: textures.face }, blink: { value: 0 }, smile: { value: 0 }, agape: { value: 0 }, brows: { value: 0 }, gaze: { value: new THREE.Vector2() } };
+  const drawn = { features: { value: textures.face }, blink: { value: 0 }, smile: { value: 0 }, agape: { value: 0 }, brows: { value: 0 }, gaze: { value: new THREE.Vector2() }, shineAt: { value: new THREE.Vector2() }, glintsAt: { value: new THREE.Vector2() }, wobble: { value: 0 }, pupil: { value: 1 } };
   const { width, height } = textures.cloth.image as { width: number; height: number };
   const make = (part: Part, drawing: 'surface' | 'ink' | 'through') => {
     const how = PART_LOOKS[part];
@@ -525,7 +552,7 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
       fog: true,
       side: ink ? THREE.BackSide : bothSides || part === 'lash' ? THREE.DoubleSide : THREE.FrontSide,
       defines: {
-        [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted), EYES: n(look.eyes),
+        [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted), EYES: n(look.eyes), IRIS: n(look.iris), APART: n(look.apart), LOW: n(look.lid), BROWS: n(look.brows),
         CLOTH_MM: `vec2(${n(width)}, ${n(height)})`, ...(ink && { INK: '' }), ...(drawing === 'through' && { THROUGH: n(THROUGH_HAIR.skin), THROUGH_EYES: n(THROUGH_HAIR.eyes) }),
       },
       uniforms: {
@@ -559,12 +586,16 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
     surface: (part) => make(part, 'surface'),
     ink: (part) => make(part, 'ink'),
     through: (part) => make(part, 'through'),
-    express({ blink, smile, open, brows, gazeX, gazeY }) {
+    express({ blink, smile, open, brows, gazeX, gazeY, shine, glints, wobble, pupil }) {
       drawn.blink.value = blink;
       drawn.smile.value = smile;
       drawn.agape.value = open;
       drawn.brows.value = brows;
       drawn.gaze.value.set(gazeX, gazeY);
+      drawn.shineAt.value.set(shine.x, shine.y);
+      drawn.glintsAt.value.set(glints.x, glints.y);
+      drawn.wobble.value = wobble;
+      drawn.pupil.value = pupil;
     },
   };
 }

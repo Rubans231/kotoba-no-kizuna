@@ -39,6 +39,17 @@ class Face:
     #: The outer corner up (a cat's) or down (gentle); how far the lid is open.
     tilt: float = 0.0
     open: float = 1.0
+    #: The eye's opening, and how full its lashes are: past 1 they are a dark feathered shape that sweeps out beyond the eye.
+    upper: tuple = ()
+    lower: tuple = ()
+    lush: float = 1.0
+    #: How far from the middle each eye is, how large its iris is in the eye's cell, where the lower lid is in it, and how much higher the brows are.
+    apart: float = 0.0395
+    iris_size: float = 0.55
+    low: float = 0.700
+    brow_up: float = 0.0
+    #: How wide the head is at places down its profile, to the one they share: [(how far down, how wide)]. Below 1 under the cheeks, the face runs into a small pointed chin.
+    sides: tuple = ((0.0, 1.0), (1.0, 1.0))
 
 
 # From the crown to the neck: how far down, then the ring there by its front (y, z), its side (half width, y, z) and its back (y, z).
@@ -71,9 +82,10 @@ def face_uv(x, z):
     return np.stack([0.5 + x / 0.2, (1.66 - z) / 0.2], -1)
 
 
-def skull(rows=76, columns=80):
+def skull(face, rows=76, columns=80):
     t = np.linspace(0, 1, rows)
     fy, fz, w, sy, sz, by, bz = (v[:, None] for v in through(PROFILE, at=t).T)
+    w = w * through(face.sides, at=t)
     # More columns where the face is.
     a = around(columns)
     a = a - 0.46 * np.sin(a)
@@ -92,7 +104,7 @@ def skull(rows=76, columns=80):
     # A small, straight nose; hollows for the eyes; lips that barely are; the cheek a little full, under the eye.
     nose = 0.0138 * np.exp(-((x / 0.0058) ** 2)) * np.where(z > 1.5245, bump(z, 1.5245, 0.0120), bump(z, 1.5245, 0.0050))
     bridge = 0.0040 * np.exp(-((x / 0.0066) ** 2)) * bump(z, 1.5440, 0.016)
-    hollow = 0.0046 * bump(np.abs(x), EYE[0] + 0.001, 0.018) * bump(z, EYE[1] + 0.001, 0.0130)
+    hollow = 0.0046 * bump(np.abs(x), face.apart + 0.001, 0.018) * bump(z, EYE[1] + 0.001, 0.0130)
     lips = 0.0022 * bump(x, 0, 0.0100) * bump(z, 1.5045, 0.0050) - 0.0020 * bump(x, 0, 0.013) * bump(z, 1.4930, 0.0045)
     cheek = 0.0016 * bump(np.abs(x), 0.044, 0.020) * bump(z, 1.5290, 0.0150)
     y = y - ahead * (nose + bridge + lips + cheek - hollow)
@@ -100,7 +112,7 @@ def skull(rows=76, columns=80):
 
 
 def add_head(m, face, build):
-    points, t, under = skull()
+    points, t, under = skull(face)
     x, z = points[..., 0], points[..., 2]
     t = t[:, None] * np.ones(points.shape[1])
     # The light falls on a simpler face than this one: an egg, so that shadows are clean shapes.
@@ -112,12 +124,13 @@ def add_head(m, face, build):
     # Under the chin, in its shadow.
     shade = 0.54 - 0.40 * np.maximum(smoothstep(0.850, 0.900, t), under) * (1 - smoothstep(0.960, 0.998, t))
     m.add("face", points, face_uv(x, z), {"head": 1 - neck, "neck": neck}, ink=0.55 * (1 - np.maximum(under > 0, (t > 0.80) & (t < 0.95))) * (1 - bump(x, 0, 0.022) * bump(z, 1.5280, 0.024) * (points[..., 1] < 0)), shade=shade, normals=normals, caps=(True, False))
+    beside = float(through(face.sides, at=[0.58])[0, 0])
     for s in (1, -1):
-        add_ear(m, s)
+        add_ear(m, s, beside)
     add_lashes(m, face, points, build)
 
 
-def add_ear(m, s):
+def add_ear(m, s, beside=1.0):
     """From the height of the brow to the nose's: a rim that turns in, a bowl in it, and a lobe; leaning back, standing off a little behind."""
     a = np.linspace(0, np.pi * 2, 29)
     up, back = np.cos(a), np.sin(a)
@@ -131,7 +144,7 @@ def add_ear(m, s):
         p = outline * size + (0.0018, 0.0015) * np.array(1 - size)
         lean = np.stack([p[:, 0] * 0.97 + p[:, 1] * 0.22, p[:, 1] * 0.97 - p[:, 0] * 0.22], -1)
         # Behind it stands further off; the lobe lies against the head.
-        off = 0.0790 + out * (0.75 + 0.25 * up) + lean[:, 0] * 0.42
+        off = 0.0790 * beside + out * (0.75 + 0.25 * up) + lean[:, 0] * 0.42
         rows.append(np.stack([off * s, 0.0230 + lean[:, 0], 1.5430 + lean[:, 1]], -1))
         shade.append(np.full(len(a), dark))
     m.add("skin", np.array(rows), (0, 0), "head", ink=0.5, shade=np.array(shade), flip=s < 0)
@@ -164,7 +177,7 @@ def add_lashes(m, face, skull_points, build):
         fall = np.interp(line[:, 0], shut[:, 0], height(shut[:, 1]))
         high = lambda z: build.sized(np.stack([0 * z, 0 * z, z], -1))[:, 2]  # noqa: E731
         down = np.clip((high(height(line[:, 1])) - high(fall)) / DOWN, 0, 1) if rise else np.zeros(len(line))
-        root = np.array([[s * (EYE[0] + (x - 0.5) * cell[0]), 0, height(y)] for x, y in line])
+        root = np.array([[s * (face.apart + (x - 0.5) * cell[0]), 0, height(y)] for x, y in line])
         root[:, 1] = [on_face(p[0], p[2]) for p in root]
         points = root[:, None] + width * (s, 1, 1)
         uv = np.stack([np.broadcast_to(down[:, None], stands.shape), 0.5 + stands * build.head / STANDS], -1)
@@ -175,21 +188,28 @@ def add_lashes(m, face, skull_points, build):
         t = np.linspace(0, 1, len(upper))
         keep = slice(2, None, 5)
         at, line = t[keep], upper[keep]
-        full = 0.0007 + 0.0017 * smoothstep(0.02, 0.42, at) + 0.0007 * smoothstep(0.6, 0.95, at)
+        full = (0.0007 + 0.0017 * smoothstep(0.02, 0.42, at) + 0.0007 * smoothstep(0.6, 0.95, at)) * face.lush
         out = 0.0010 + 0.0026 * smoothstep(0.0, 0.35, at)
         z = np.stack([-0.0006 * np.ones_like(at), full * 0.35, full * 1.1, full * 1.35], 1)
         y = np.stack([-0.0006 * np.ones_like(at), -out, -out * 0.75, 0.0 * at], 1)
         add(s, line, np.stack([np.zeros_like(z), y, z], -1), True, z, np.broadcast_to(np.array([0.0, 0.15, 0.35, 0.1]), z.shape), s < 0)
         # Lashes: (where on the lid, to the outside, up, forward, how wide at the root), in mm.
-        for where, dx, dz, dy, wide in (
+        for where, dx, dz, dy, wide in LUSH if face.lush > 1 else (
             (0.22, 0.3, 2.0, 2.0, 3.2), (0.34, 1.3, 3.3, 2.8, 3.8), (0.45, 2.0, 2.9, 3.0, 3.8), (0.55, 3.2, 4.2, 3.6, 4.2), (0.65, 4.0, 3.3, 3.4, 4.2),
             (0.75, 5.4, 4.1, 3.6, 4.4), (0.84, 6.0, 2.9, 3.2, 4.2), (0.92, 7.4, 2.7, 2.8, 4.2), (0.985, 7.0, 0.7, 2.2, 3.6),
         ):
             i = int(round(where * (len(upper) - 1)))
             _lash(add, s, upper[i], np.array([dx, -dy, dz]) / 1000, wide / 1000, 0.0010, True)
-        for where, dx, dz, dy, wide in ((0.10, 2.3, -1.0, 1.2, 1.5), (0.20, 1.6, -1.5, 1.3, 1.3), (0.31, 0.9, -1.2, 1.2, 1.1)):
+        for where, dx, dz, dy, wide in ((0.05, 5.2, 0.2, 1.2, 2.0), (0.11, 5.0, -1.4, 1.2, 2.0), (0.19, 3.6, -2.4, 1.2, 1.8), (0.44, 1.0, -1.7, 0.9, 1.1), (0.53, 0.4, -2.0, 0.9, 1.2), (0.62, -0.6, -1.6, 0.8, 1.0)) if face.lush > 1 else ((0.10, 2.3, -1.0, 1.2, 1.5), (0.20, 1.6, -1.5, 1.3, 1.3), (0.31, 0.9, -1.2, 1.2, 1.1)):
             i = int(round(where * (len(lower) - 1)))
             _lash(add, s, lower[i], np.array([dx, -dy, dz]) / 1000, wide / 1000, 0.0002, False)
+
+
+#: Full lashes, overlapping like feathers: each as (where on the lid, to the outside, up, forward, how wide at the root), in mm. Short and upright over the iris, long and swept back at the outer corner.
+LUSH = (
+    (0.26, 0.2, 2.4, 1.8, 3.0), (0.35, 1.2, 4.6, 2.4, 3.4), (0.43, 1.8, 4.0, 2.6, 3.8), (0.50, 2.2, 6.6, 3.0, 4.0), (0.57, 3.4, 5.2, 3.0, 4.2), (0.64, 4.6, 6.8, 3.2, 4.2), (0.71, 5.8, 5.2, 3.0, 4.2),
+    (0.78, 7.8, 5.8, 2.8, 4.2), (0.84, 9.0, 4.4, 2.6, 4.2), (0.89, 11.0, 4.2, 2.4, 4.0), (0.94, 11.6, 2.4, 2.0, 3.8), (0.98, 12.4, 0.8, 1.6, 3.4), (0.995, 9.4, -1.2, 1.4, 3.0),
+)
 
 
 def _lash(add, s, root, tip, wide, off, upper):
@@ -210,17 +230,17 @@ def _lash(add, s, root, tip, wide, off, upper):
 
 CELL = 512
 #: In the order of the sheet, four to a row. The game's material (features/world/cast/material.ts) knows them by place.
-CELLS = ("white", "iris", "lids", "closed", "brow", "calm", "smile", "open")
+CELLS = ("white", "iris", "lids", "closed", "brow", "calm", "smile", "open", "pupil", "glow", "shine", "glints")
 
 
 def paint_features(face):
     """The sheet: each piece in its own cell, drawn for the character's left eye as seen (outer corner to the right)."""
-    sheet = Canvas(CELL * 4, CELL * 2)
+    sheet = Canvas(CELL * 4, CELL * 3)
     for k, name in enumerate(CELLS):
         x, y = k % 4 * CELL, k // 4 * CELL
         sheet.window(x, y, CELL, CELL, CELL)
         # What isn't covered has the line's colour too, so no pale edge shows when it's drawn small.
-        ground = {"white": "#f4f0f6", "brow": face.brow, "iris": face.iris[0]}.get(name, face.lash if k < 4 else face.lip)
+        ground = {"white": "#f4f0f6", "brow": face.brow, "iris": face.iris[0], "pupil": face.iris[0], "glow": face.iris[2], "shine": "#ffffff", "glints": "#ffffff"}.get(name, face.lash if k < 4 else face.lip)
         sheet.pixels[y : y + CELL, x : x + CELL] = Ink.of(ground).channels()
         globals()[f"_{name}"](sheet, face)
     return sheet.rgba()
@@ -229,25 +249,35 @@ def paint_features(face):
 # The eye's opening, in its cell (0..1, y down): wide, its highest over the iris, the lower lid nearly flat.
 UPPER = [(0.095, 0.604), (0.150, 0.500), (0.250, 0.404), (0.390, 0.346), (0.545, 0.336), (0.700, 0.370), (0.825, 0.450), (0.915, 0.550)]
 LOWER = [(0.915, 0.550), (0.872, 0.640), (0.780, 0.704), (0.640, 0.738), (0.470, 0.738), (0.310, 0.710), (0.185, 0.664), (0.095, 0.604)]
-#: Where the lower lid is: the upper one comes down to it.
-LID_LOW = 0.700
 
 
+def lens(*points):
+    """Places on an eye drawn as anime draws it, measured from the middle of its iris: outwards and down, the distance from the eye to the chin being 575."""
+    return tuple((0.496 + u / 439, 0.540 + v / 421) for u, v in points)
+
+
+#: Another: a lens, far wider than high. Pointed at the nose, where the upper lid comes down in a straight slant; cut off outside, and lowest there.
+LENS_UPPER = lens((-113, 22), (-97, -1), (-75, -20), (-47, -35), (-22, -47), (3, -54), (33, -57), (66, -53), (93, -42), (118, -29), (141, -14))
+LENS_LOWER = lens((141, -14), (138, 6), (131, 25), (121, 43), (109, 57), (86, 66), (53, 65), (28, 59), (-7, 53), (-42, 49), (-72, 45), (-97, 38), (-113, 22))
+#: The dark shape of its lashes over it, from the nose out to a point far past the eye and back under the corner.
+LENS_LASHES = lens((-138, 26), (-112, -22), (-72, -58), (-32, -81), (10, -91), (60, -88), (110, -71), (158, -45), (196, -27), (226, -16), (190, -2), (166, 10), (156, 30), (146, 54), (128, 70), (106, 66), (120, 44), (132, 20), (138, -8), (118, -29), (93, -42), (66, -53), (33, -57), (3, -54), (-22, -47), (-47, -35), (-75, -20), (-97, -1))
+LENS_SHUT = lens((-116, 28), (-76, 46), (-30, 56), (24, 63), (76, 66), (120, 54), (168, 24))
 def eye_lines(face):
     """The upper and the lower lid of this face."""
 
     def set_so(points):
         p = np.array(points)
-        p[:, 1] = LID_LOW - (LID_LOW - p[:, 1]) * np.where(p[:, 1] < LID_LOW, face.open, 1.0)
+        p[:, 1] = face.low - (face.low - p[:, 1]) * np.where(p[:, 1] < face.low, face.open, 1.0)
         p[:, 1] -= (p[:, 0] - 0.42) * face.tilt
         return bend(p, 96)
 
-    return set_so(UPPER), set_so(LOWER)
+    return set_so(face.upper or UPPER), set_so(face.lower or LOWER)
 
 
 def closed_line(face):
     """Where the lids meet."""
-    lid = bend([(0.090, 0.610), (0.230, 0.690), (0.430, 0.732), (0.640, 0.716), (0.800, 0.654), (0.920, 0.560)], 60)
+    keys = LENS_SHUT if face.upper else [(0.090, 0.610), (0.230, 0.690), (0.430, 0.732), (0.640, 0.716), (0.800, 0.654), (0.920, 0.560)]
+    lid = bend(keys, 60)
     lid[:, 1] -= (lid[:, 0] - 0.42) * face.tilt
     return lid
 
@@ -269,15 +299,20 @@ def _white(c, face):
     c.fill(np.vstack([upper + (0, -0.02), upper[::-1] + (0, 0.150)]), Ink.of("#b9aacb"), 0.50, soft=0.040, within=within)
     ragged = upper[::-1] + np.stack([0 * upper[:, 0], 0.066 + 0.014 * np.sin(np.arange(len(upper)) * 1.3) * np.sin(np.arange(len(upper)) * 0.37)], 1)
     c.fill(np.vstack([upper + (0, -0.02), ragged]), Ink.of("#85779f"), 0.66, soft=0.012, within=within)
+    if face.lush > 1:
+        # Between the lashes light falls through: their shadow ends in teeth, long ones at the sides.
+        for at, dx, long in ((0.10, 0.016, 0.120), (0.17, 0.020, 0.080), (0.25, 0.018, 0.050), (0.74, -0.022, 0.060), (0.82, -0.026, 0.110), (0.89, -0.024, 0.160)):
+            p = upper[int(at * (len(upper) - 1))] + (0, 0.055)
+            c.fill([p + (-0.020, -0.02), p + (0.020, -0.02), p + (dx, long)], Ink.of("#85779f"), 0.55, soft=0.004, within=within)
     for at, dx, long in ((0.13, 0.012, 0.070), (0.19, 0.014, 0.048), (0.80, -0.014, 0.060), (0.87, -0.012, 0.082), (0.93, -0.010, 0.050)):
         p = upper[int(at * (len(upper) - 1))] + (0, 0.050)
         c.fill([p + (-0.014, 0), p + (0.014, 0), p + (dx, long)], Ink.of("#85779f"), 0.30, soft=0.010, within=within)
     for x, r in ((0.105, 0.085), (0.905, 0.10)):
-        c.dot(x, 0.58, r, Ink.of("#dfa3a8"), r * 1.2, opacity=0.75, soft=0.05, within=within)
+        c.dot(x, 0.58, r, Ink.of("#dfa3a8"), r * 1.2, opacity=0.75 if face.lush <= 1 else 0.30, soft=0.05, within=within)
 
 
 def _iris(c, face):
-    """As large as its cell, brushed in layers: a dark ring, the deep colour, fibres from the edge in and from the pupil out, small lights, the lid's shadow, and what shines."""
+    """As large as its cell, brushed: a dark ring, the deep colour, fibres from the edge in and from the pupil out, small lights. What lies over it are layers of their own (_pupil, _glow, _shine, _glints)."""
     above, middle, below = (Ink.of(v) for v in face.iris)
     x, y, rx, ry = 0.5, 0.5, 0.430, 0.488
     disc = lambda k: lambda px, py: ((px - x) / rx) ** 2 + ((py - y) / ry) ** 2 < k**2  # noqa: E731
@@ -303,33 +338,79 @@ def _iris(c, face):
         r0, r1 = rng.uniform(0.40, 0.50), rng.uniform(0.56, 0.66 + 0.20 * low)
         ink = mixed(below, white, rng.uniform(0, 0.55) * low) if k % 4 else mixed(middle, above, 0.4)
         c.stroke([at(a, r0), at(a + rng.uniform(-0.05, 0.05), (r0 + r1) / 2), at(a, r1)], (0.004, 0.012, 0.002), ink, 0.30 + 0.60 * low * rng.uniform(0.6, 1))
-    # What gathers at the bottom, brushed too.
-    for k in range(24):
-        a = np.pi * (0.5 + 0.36 * (k - 11.5) / 11.5)
-        r0, r1 = rng.uniform(0.62, 0.72), rng.uniform(0.80, 0.865)
-        c.stroke([at(a, r0), at(a, (r0 + r1) / 2), at(a, r1)], (0.003, 0.020, 0.006), mixed(below, white, rng.uniform(0.15, 0.8)), 0.85 - 0.5 * abs(k - 11.5) / 11.5)
     # Small lights.
     for _ in range(26):
         a, r = rng.uniform(-0.25, np.pi + 0.25), rng.uniform(0.52, 0.84)
         c.dot(*at(a, r), rng.uniform(0.004, 0.010), Ink.of(face.fleck) if rng.uniform() < 0.6 else mixed(below, white, 0.7), opacity=rng.uniform(0.6, 1))
     if face.dusk:
-        c.fill([(0.02, 0.0), (0.98, 0.0), (0.98, 0.54), (0.5, 0.58), (0.02, 0.54)], above, face.dusk, soft=0.085, within=disc(0.90))
-    # The pupil: round, its edge uneven, lit a little from below.
-    size = face.pupil
-    c.dot(x, y, rx * 0.455 * size, mixed(middle, below, 0.55), ry * 0.455 * size, opacity=0.70, soft=0.014)
+        if face.lush > 1:
+            # Deep above and clear below, with the fibres seen through it: in two washes, and its edge brushed.
+            c.fill([(0.02, 0.0), (0.98, 0.0), (0.98, 0.50), (0.5, 0.56), (0.02, 0.50)], above, face.dusk * 0.62, soft=0.16, within=disc(0.90))
+            c.fill([(0.02, 0.0), (0.98, 0.0), (0.98, 0.34), (0.5, 0.30), (0.02, 0.34)], above, face.dusk * 0.80, soft=0.09, within=disc(0.90))
+            for k in range(46):
+                a = np.pi * (1.02 + 0.96 * (k + rng.uniform(-0.4, 0.4)) / 45)
+                r0, r1 = rng.uniform(0.80, 0.87), rng.uniform(0.40, 0.66)
+                c.stroke([at(a, r0), at(a + rng.uniform(-0.05, 0.05), (r0 + r1) / 2), at(a, r1)], (0.006, 0.011, 0.002), mixed(middle, below, rng.uniform(0, 0.5)) if k % 3 else dark, rng.uniform(0.18, 0.42))
+        else:
+            c.fill([(0.02, 0.0), (0.98, 0.0), (0.98, 0.54), (0.5, 0.58), (0.02, 0.54)], above, face.dusk, soft=0.085, within=disc(0.90))
+
+
+def _parts(face):
+    """What the layers over the iris share: their colours, and the iris's place and size in its cell. Each moves by itself in the game."""
+    above, middle, below = (Ink.of(v) for v in face.iris)
+    mixed = lambda a, b, t: Ink(tuple(v * (1 - t) + w * t for v, w in zip(a.rgb, b.rgb)))  # noqa: E731
+    return above, middle, below, mixed, (0.5, 0.5, 0.430, 0.488)
+
+
+def _pupil(c, face):
+    """Behind the rest: round or standing, its edge uneven, with a lit rim."""
+    above, middle, below, mixed, (x, y, rx, ry) = _parts(face)
+    size, tall = face.pupil, 1.0 + 1.15 * (face.lush > 1)
+    c.dot(x, y, rx * 0.47 * size, mixed(above, middle, 0.35), ry * 0.47 * size * tall, opacity=0.75, soft=0.022)
+    if face.lush > 1:
+        c.dot(x, y, rx * 0.405 * size, mixed(middle, below, 0.55), ry * 0.405 * size * tall, opacity=0.90, soft=0.012)
+    else:
+        c.dot(x, y, rx * 0.455 * size, mixed(middle, below, 0.55), ry * 0.455 * size, opacity=0.70, soft=0.014)
     a = np.linspace(0, np.pi * 2, 72, endpoint=False)
-    uneven = 0.385 * size + 0.014 * np.sin(a * 17) * np.sin(a * 5 + 1)
-    c.fill(np.stack([x + np.cos(a) * rx * uneven, y + np.sin(a) * ry * uneven], 1), Ink(tuple(v * (0.20 + 0.35 * face.dusk) for v in above.rgb)))
-    c.dot(x, y + 0.090 * size, rx * 0.20 * size, above, ry * 0.13 * size, opacity=0.9, soft=0.026)
-    # The lashes' shadow on it: ragged.
-    edge = np.linspace(0.02, 0.98, 25)
-    low = 0.325 + 0.050 * np.sin((edge - 0.02) / 0.96 * np.pi) + 0.020 * np.where(np.arange(25) % 2, 1, -1) * rng.uniform(0.3, 1, 25)
-    c.fill(np.vstack([[(0.02, 0.0), (0.98, 0.0)], np.stack([edge, low], 1)[::-1]]), dark, 0.66, soft=0.008, within=disc(0.955))
-    c.fill([(0.02, 0.0), (0.98, 0.0), (0.98, 0.36), (0.5, 0.47), (0.02, 0.36)], dark, 0.30, soft=0.050, within=disc(0.955))
-    # What shines: the sky, a small one by it, one across.
-    c.dot(x - 0.155, y - 0.135, 0.070, white, 0.088)
+    uneven = 0.345 * size + 0.012 * np.sin(a * 17) * np.sin(a * 5 + 1)
+    c.fill(np.stack([x + np.cos(a) * rx * uneven, y + np.sin(a) * ry * uneven * tall], 1), Ink(tuple(v * (0.20 + 0.25 * face.dusk) for v in above.rgb)))
+    c.dot(x, y + 0.100 * size * tall, rx * 0.18 * size, above, ry * 0.13 * size, opacity=0.9, soft=0.026)
+
+
+def _glow(c, face):
+    """Light that gathers at the bottom of the iris, brushed."""
+    above, middle, below, mixed, (x, y, rx, ry) = _parts(face)
+    at = lambda a, r: (x + np.cos(a) * rx * r, y + np.sin(a) * ry * r)  # noqa: E731
+    rng, white = np.random.default_rng(9), Ink.of("#ffffff")
+    n = 24 if face.lush <= 1 else 34
+    for k in range(n):
+        side = (k - (n - 1) / 2) / ((n - 1) / 2)
+        a = np.pi * (0.5 + 0.38 * side)
+        r0, r1 = rng.uniform(0.58, 0.72), rng.uniform(0.80, 0.865)
+        c.stroke([at(a, r0), at(a, (r0 + r1) / 2), at(a, r1)], (0.003, rng.uniform(0.014, 0.024), 0.006), mixed(below, white, rng.uniform(0.15, 0.85)), 0.9 - 0.5 * abs(side))
+    c.dot(x, y + ry * 0.66, rx * 0.42, mixed(below, white, 0.35), ry * 0.15, opacity=0.40, soft=0.05)
+
+
+def _shine(c, face):
+    """The sky in the eye: the large light."""
+    _, _, _, _, (x, y, rx, ry) = _parts(face)
+    white = Ink.of("#ffffff")
+    if face.lush > 1:
+        c.dot(x - 0.150, y - 0.120, 0.092, white, 0.118, opacity=0.28, soft=0.030)
+        c.fill(bend([(x - 0.225, y - 0.130), (x - 0.170, y - 0.225), (x - 0.085, y - 0.190), (x - 0.085, y - 0.090), (x - 0.150, y - 0.030), (x - 0.210, y - 0.060)], 50, closed=True), white)
+    else:
+        c.dot(x - 0.155, y - 0.135, 0.070, white, 0.088)
+
+
+def _glints(c, face):
+    """The small lights: by the large one, across, and on the rim."""
+    _, _, _, _, (x, y, rx, ry) = _parts(face)
+    white = Ink.of("#ffffff")
     c.dot(x - 0.052, y - 0.030, 0.022, white, 0.027, opacity=0.92)
-    c.dot(x + 0.190, y + 0.185, 0.038, white, 0.045, opacity=0.95)
+    c.dot(x + 0.190, y + 0.185, 0.038 * (1.25 if face.lush > 1 else 1), white, 0.045 * (1.25 if face.lush > 1 else 1), opacity=0.95)
+    if face.lush > 1:
+        c.dot(x + 0.120, y + 0.275, 0.018, white, 0.020, opacity=0.90)
+        c.dot(x + 0.265, y + 0.070, 0.015, white, 0.022, opacity=0.75)
 
 
 def _lids(c, face):
@@ -343,15 +424,23 @@ def _lids(c, face):
     c.fill(np.vstack([upper, above_it[::-1]]), rose, 0.50, soft=0.026)
     c.dot(0.905, 0.520, 0.075, rose, 0.060, opacity=0.50, soft=0.05)
     # The upper lashes as one dark shape: thin at the nose, full over the iris and past the outer corner.
-    thick = 0.012 + 0.048 * smoothstep(0.02, 0.42, t) + 0.018 * smoothstep(0.55, 0.95, t)
-    c.stroke(upper - np.stack([0 * t, thick * 0.40], 1), thick, lash)
+    if face.upper:
+        # One dark shape, heavier than the eye is high outside it; rose where it ends, and warm streaks in it as in a feather.
+        c.fill(bend(lens((60, -96), (130, -74), (200, -42), (232, -14), (190, 30), (150, 78), (112, 86), (120, 40), (140, -10)), 60, closed=True), rose, 0.42, soft=0.022)
+        c.fill(bend(LENS_LASHES, 220, closed=True), lash)
+        streak = Ink(tuple(0.62 * v + 0.38 * w for v, w in zip(lash.rgb, (0.78, 0.42, 0.30))))
+        for u0, v0, u1, v1, u2, v2 in ((-84, -26, -56, -52, -24, -70), (-50, -42, -14, -66, 26, -80), (-18, -53, 24, -72, 66, -80), (18, -60, 66, -72, 108, -66), (56, -60, 104, -58, 150, -42), (90, -46, 138, -38, 184, -24), (118, -30, 156, -22, 204, -16), (142, -4, 166, -4, 186, -6)):
+            c.stroke(bend(lens((u0, v0), (u1, v1), (u2, v2)), 24), np.sin(np.linspace(0.1, np.pi, 24)) * 0.016 + 0.001, streak, 0.75)
+    else:
+        thick = 0.012 + 0.048 * smoothstep(0.02, 0.42, t) + 0.018 * smoothstep(0.55, 0.95, t)
+        c.stroke(upper - np.stack([0 * t, thick * 0.40], 1), thick, lash)
     # (The lashes themselves are modelled.)
     # Warm where the light comes through, at both ends and under it.
     for a, b in ((0.02, 0.24), (0.78, 0.97)):
         part = upper[(t > a) & (t < b)]
         c.stroke(part + (0, 0.006), np.sin(np.linspace(0, np.pi, len(part))) * 0.016 + 0.002, warm, 0.9)
     # The fold over it, fine.
-    high = upper[(t > 0.16) & (t < 0.90)]
+    high = bend(lens((-120, -44), (-74, -84), (-20, -108), (34, -114), (92, -102), (150, -76), (196, -50)), 60) + (0, 0.088) if face.upper else upper[(t > 0.16) & (t < 0.90)]
     c.stroke(high - (0, 0.088), np.sin(np.linspace(0.05, np.pi, len(high))) * 0.010 + 0.002, Ink.of("#9c4f50"), 0.90)
     # The lower lid: a soft line, darker to the outside, with two small lashes.
     s = np.linspace(0, 1, len(lower))
@@ -365,7 +454,8 @@ def _closed(c, face):
     lash = Ink.of(face.lash)
     lid = closed_line(face)
     t = np.linspace(0, 1, len(lid))
-    c.stroke(lid, 0.010 + 0.028 * np.sin(np.clip(t * 1.02, 0, 1) * np.pi) ** 0.8 + 0.010 * t, lash)
+    heavy = 1.35 if face.upper else 1.0
+    c.stroke(lid, (0.010 + 0.028 * np.sin(np.clip(t * 1.02, 0, 1) * np.pi) ** 0.8 + 0.010 * t) * heavy, lash)
     high = lid[(t > 0.15) & (t < 0.85)]
     c.stroke(high - (0, 0.105), np.sin(np.linspace(0.05, np.pi, len(high))) * 0.007 + 0.001, Ink.of("#b3706f"), 0.7)
 

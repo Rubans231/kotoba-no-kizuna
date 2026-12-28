@@ -4,6 +4,7 @@ import { Feet } from './feet';
 import { runningAt, sprintingAt } from './gait';
 import { Idling, STANCES, during } from './idle';
 import type { Act, ArmRest, FootRest, Manner, StanceName } from './idle';
+import { EyeLights } from './eyes';
 import { Loose } from './keys';
 import { Arm, Leg } from './limbs';
 import { loadModel } from './model';
@@ -68,7 +69,9 @@ const SHOULDERS_DOWN = -0.075;
 const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
   ['fringe', { stiff: 620, drag: 16, weight: 1.5, air: 3.2, radius: 0.006, limit: 0.3, follow: 0.94 }, 'head'],
   ['back', { stiff: 360, drag: 12, weight: 2.5, air: 3.4, radius: 0.008, limit: 0.42, follow: 0.9 }, 'back'],
-  ['side', { stiff: 210, drag: 9, weight: 4, air: 2.6, radius: 0.008, limit: 0.5, follow: 0.88 }, 'back'],
+  ['cheek', { stiff: 560, drag: 13, weight: 3, air: 1.1, radius: 0.006, limit: 0.2, follow: 0.95 }, 'head'],
+  ['nape', { stiff: 420, drag: 14, weight: 2, air: 1.2, radius: 0.004, limit: 0.2, follow: 0.94 }, 'head'],
+  ['side', { stiff: 300, drag: 10, weight: 5, air: 1.5, radius: 0.008, limit: 0.5, follow: 0.88 }, 'back'],
   ['tail', { stiff: 130, drag: 8, weight: 8.5, air: 1.9, radius: 0.05, limit: 0.62, follow: 0.82 }, 'back'],
   ['long', { stiff: 120, drag: 7, weight: 7, air: 2.1, radius: 0.02, limit: 0.5, follow: 0.84 }, 'back'],
   ['cord', { stiff: 110, drag: 6, weight: 8, air: 1.9, radius: 0.006, limit: 0.8, follow: 0.82 }, 'back'],
@@ -169,6 +172,8 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   const thrown = new Loose(1.9, 0.36);
   const nods = new Loose(2.6, 0.42);
   const tilts = new Loose(2.2, 0.5);
+  const eyes = new EyeLights();
+  const pupil = new Loose(1.5, 0.45, 1);
   const sinks = new Loose(2.6, 0.5);
   /** Each part of an arm after the one above it: the hand last. */
   const loose = () => ({ fore: new Loose(4.2, 0.46), away: new Loose(3, 0.42, 0.04), turned: new Loose(3.6, 0.55, -0.3), elbow: new Loose(3.3, 0.42, 0.24), wrist: new Loose(2.8, 0.34) });
@@ -421,13 +426,21 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       if (blinkIn < -0.17) blinkIn = Math.random() < 0.16 ? 0.1 : 2 + Math.random() * 3.6;
       const lids = blinkIn < 0 ? Math.sin((-blinkIn / 0.17) * Math.PI) : 0;
       const greets = during(wave, 0.15, 0.25);
+      root.updateMatrixWorld(true);
+      const gazeY = clamp(glance.y * still - cuff * 0.9 - tidy * 0.3, -1, 1);
+      eyes.update(t, dt, head, gaze, gazeY, lids > 0);
       model.express({
         blink: clamp(Math.max(lids * 1.2, stretch * 1.1 - 0.1, sprint * 0.1 + jab * 0.2), 0, 1),
         smile: clamp(still * manner.smile + greets + sit * 0.4 - jab - sprint * 0.5, 0, 1),
         open: clamp(smoothstep(effort, 0.5, 0.95) * 0.6 + air * smoothstep(rising, 1.5, 4.5) * 0.7 + greets * 0.75 + jab * 0.8 + talk * (0.35 + 0.5 * Math.abs(Math.sin(t * 11) * Math.sin(t * 4.3))), 0, 1) * (1 - stretch),
         brows: greets * 0.7 + air * 0.4 - jab * 0.9 - sprint * 0.3 + glance.y * still * 0.25,
         gazeX: gaze,
-        gazeY: clamp(glance.y * still - cuff * 0.9 - tidy * 0.3, -1, 1),
+        gazeY,
+        shine: eyes.shine,
+        glints: eyes.glints,
+        wobble: eyes.wobble,
+        // Wide for who she greets, small when something startles or takes all her effort.
+        pupil: pupil.to(1 + greets * 0.22 + still * manner.smile * 0.06 - air * 0.14 - jab * 0.2 - sprint * 0.08 + Math.sin(t * 0.9) * 0.02, dt),
       });
 
       // --- What hangs on them, and where the hand is. ---

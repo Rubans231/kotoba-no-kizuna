@@ -304,6 +304,11 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   look, smile and gasp, and the fringe is a little transparent before them. The cheeks are
   smooth; only the turn under the jaw is shaded (`bones`). Her stockings are sheer: the skin shows
   where you look straight at them. The lashes are modelled, and come down with the lids.
+- **Eyes** (`eyes.ts`, tested): painted in layers, each at its own depth: the white with the lids' shadow,
+  the iris, the light that gathers in it, the pupil, one large light and some small ones. The lights are
+  loose: they stay behind as the head moves, swing past and settle, and a blink squashes them. Hers are a
+  lens, wider than high, with heavy lashes; how large, how far apart and where on the face they are was
+  measured from a reference (`Face` in `people/head.py`, `lens`).
 - **Finished** (`src/features/scene3d/engine/finish.ts`, high quality only): after the scene is drawn,
   a figure's edges get a rim of light of one width, from the sun's side and fainter from the sky's, and
   the fringe casts its shadow on the face. Figures are found by their alpha, which says what each pixel
