@@ -293,8 +293,8 @@ the furniture is modelled in Blender with the kit (`int_*` in `scripts/blender/w
 
 ## The main character
 
-You, the same in the city and the countryside: silver hair that runs to violet, the upper half in a high
-tail with a braid on each side and the lower in a round layered cut over the collar, gold eyes, a cropped jacket with a steel-plated right shoulder over a harness, a pleated
+You, the same in the city and the countryside: silver hair that runs to violet, in a high
+tail with a braid on each side, combed up from the nape so that the ears show, long locks before them, gold eyes, a cropped jacket with a steel-plated right shoulder over a harness, a pleated
 skirt over a paler one, crossed belts with pouches, stockings and heeled boots. Her lights are cyan in
 every city. Her hair and face are `scripts/blender/people/cast/hero.py`, traced from the sheet's
 portrait; her clothes `people/armour.py`, in heights read off its ruler.
@@ -312,7 +312,8 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   loose: they stay behind as the head moves, swing past and settle, and a blink squashes them. Hers are a
   lens, wider than high, with heavy lashes; how large, how far apart and where on the face they are was
   measured from a reference (`Face` in `people/head.py`, `lens`). So is her profile: `FROM_THE_SIDE` in
-  `people/cast/hero.py` is a line traced from the side, from the forehead to the chin.
+  `people/cast/hero.py` is a line traced from the side, from the forehead to the chin, with the nose and lips made softer; `jaw` and
+  `cheek` of her `Face` say how soon the jaw rises from the chin and how round the cheeks are.
 - **Finished** (`src/features/scene3d/engine/finish.ts`, high quality only): after the scene is drawn,
   a figure's edges get a rim of light of one width, from the sun's side and fainter from the sky's, and
   the fringe casts its shadow on the face. Figures are found by their alpha, which says what each pixel

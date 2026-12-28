@@ -56,6 +56,9 @@ class Face:
     profile: tuple = ()
     #: Her ear: lower and further back than the one they share, m.
     ear: tuple = (0.0, 0.0)
+    #: How much higher than the chin the jaw is at its sides, beyond the one they share, and how much fuller the cheeks are, m.
+    jaw: float = 0.0
+    cheek: float = 0.0
 
 
 # From the crown to the neck: how far down, then the ring there by its front (y, z), its side (half width, y, z) and its back (y, z).
@@ -92,9 +95,9 @@ def face_uv(x, z):
 BRIDGE, EYE_TO_CHIN = -0.0790, 0.0843
 
 
-def side_view(points):
-    """A profile measured on a drawing: (how far down, from the eye at 0 to the chin at 1; how far before the bridge of the nose, the broad face and then its middle line; how wide nose or lips are there, m), in that distance."""
-    return tuple((1.5492 - v * (0.0771 if v > 0 else 0.0905), BRIDGE - broad * EYE_TO_CHIN, (line - broad) * EYE_TO_CHIN, wide) for v, broad, line, wide in points)
+def side_view(points, soft=1.0):
+    """A profile measured on a drawing: (how far down, from the eye at 0 to the chin at 1; how far before the bridge of the nose, the broad face and then its middle line; how wide nose or lips are there, m), in that distance. `soft`: how much of the nose and lips is kept."""
+    return tuple((1.5492 - v * (0.0771 if v > 0 else 0.0905), BRIDGE - broad * EYE_TO_CHIN, (line - broad) * soft * EYE_TO_CHIN, wide) for v, broad, line, wide in points)
 
 
 def skull(face, rows=76, columns=80):
@@ -111,6 +114,8 @@ def skull(face, rows=76, columns=80):
         # Hers from the forehead to the chin, and what they share above and below.
         share = (smoothstep(0.20, 0.42, t) * (1 - smoothstep(0.838, 0.872, t)))[:, None]
         fy = fy + (own[:, 0:1] - fy) * share
+    # From a small chin the jaw goes up at once, and not along level to the ear.
+    sz = sz + face.jaw * (smoothstep(0.62, 0.80, t) * (1 - smoothstep(0.855, 0.925, t)))[:, None]
     # More columns where the face is.
     a = around(columns)
     a = a - 0.46 * np.sin(a)
@@ -135,6 +140,9 @@ def skull(face, rows=76, columns=80):
     if face.profile:
         own = through(keys, at=np.clip(-np.broadcast_to(z, np.broadcast(x, y, z).shape).ravel(), keys[0, 0], keys[-1, 0])).reshape(*np.broadcast(x, y, z).shape, 3)
         nose, bridge, lips = own[..., 1] * np.exp(-np.abs(x / own[..., 2]) ** 1.7), 0.0, 0.0
+    # Round, from under the eye to beside the mouth: from aside the far cheek is a curve.
+    full = face.cheek * bump(np.abs(x), 0.047, 0.024) * bump(z, 1.5235, 0.0190) * ahead
+    x, y = x + np.sign(x) * full * 0.55, y - full * 0.60
     y = y - ahead * (nose + bridge + lips + cheek - hollow)
     return np.stack(np.broadcast_arrays(x, y, z), -1), t, np.broadcast_to(np.where(front, 0, under * smoothstep(0.02, 0.25, np.abs(c))), np.broadcast(x, y).shape)
 
@@ -251,7 +259,7 @@ def add_lashes(m, face, skull_points, build):
 #: Full lashes, overlapping like feathers: each as (where on the lid, to the outside, up, forward, how wide at the root), in mm. Short and upright over the iris, long and swept back at the outer corner.
 LUSH = (
     (0.26, 0.2, 1.6, 1.8, 3.2), (0.35, 1.0, 3.0, 2.4, 3.6), (0.43, 1.5, 2.6, 2.6, 4.0), (0.50, 1.9, 4.4, 3.0, 4.2), (0.57, 2.9, 3.4, 3.0, 4.4), (0.64, 4.0, 4.5, 3.2, 4.4), (0.71, 5.0, 3.4, 3.0, 4.4),
-    (0.78, 6.7, 3.8, 2.8, 4.4), (0.84, 7.7, 2.9, 2.6, 4.4), (0.89, 9.5, 2.8, 2.4, 4.2), (0.94, 10.0, 1.6, 2.0, 4.0), (0.98, 10.7, 0.5, 1.6, 3.6), (0.995, 8.1, -0.8, 1.4, 3.2),
+    (0.78, 5.6, 3.9, 2.8, 4.2), (0.84, 5.9, 3.1, 2.6, 4.0), (0.89, 6.8, 3.1, 2.4, 3.8), (0.94, 6.7, 2.1, 2.0, 3.4), (0.98, 6.4, 1.3, 1.6, 3.0),
 )
 
 
@@ -303,7 +311,7 @@ def lens(*points):
 LENS_UPPER = lens((-113, 22), (-97, -1), (-75, -20), (-47, -35), (-22, -47), (3, -54), (33, -57), (66, -53), (93, -42), (118, -29), (141, -14))
 LENS_LOWER = lens((141, -14), (138, 6), (131, 25), (121, 43), (109, 57), (86, 66), (53, 65), (28, 59), (-7, 53), (-42, 49), (-72, 45), (-97, 38), (-113, 22))
 #: The dark shape of its lashes over it, from the nose out to a point far past the eye and back under the corner.
-LENS_LASHES = lens((-138, 26), (-112, -22), (-72, -58), (-32, -81), (10, -91), (60, -88), (110, -71), (158, -45), (196, -27), (226, -16), (190, -2), (166, 10), (156, 30), (146, 54), (128, 70), (106, 66), (120, 44), (132, 20), (138, -8), (118, -29), (93, -42), (66, -53), (33, -57), (3, -54), (-22, -47), (-47, -35), (-75, -20), (-97, -1))
+LENS_LASHES = lens((-138, 26), (-112, -22), (-72, -58), (-32, -81), (10, -91), (60, -88), (108, -72), (146, -52), (172, -40), (192, -35), (172, -18), (154, -3), (147, 14), (139, 32), (127, 46), (117, 50), (124, 34), (131, 14), (135, -8), (118, -29), (93, -42), (66, -53), (33, -57), (3, -54), (-22, -47), (-47, -35), (-75, -20), (-97, -1))
 LENS_SHUT = lens((-116, 28), (-76, 46), (-30, 56), (24, 63), (76, 66), (120, 54), (168, 24))
 def eye_lines(face):
     """The upper and the lower lid of this face."""
@@ -469,10 +477,10 @@ def _lids(c, face):
     # The upper lashes as one dark shape: thin at the nose, full over the iris and past the outer corner.
     if face.upper:
         # One dark shape, heavier than the eye is high outside it; rose where it ends, and warm streaks in it as in a feather.
-        c.fill(bend(lens((60, -96), (130, -74), (200, -42), (232, -14), (190, 30), (150, 78), (112, 86), (120, 40), (140, -10)), 60, closed=True), rose, 0.42, soft=0.022)
+        c.fill(bend(lens((60, -96), (126, -76), (174, -54), (200, -34), (172, 14), (144, 56), (114, 66), (120, 36), (136, -10)), 60, closed=True), rose, 0.42, soft=0.022)
         c.fill(bend(LENS_LASHES, 220, closed=True), lash)
         streak = Ink(tuple(0.62 * v + 0.38 * w for v, w in zip(lash.rgb, (0.78, 0.42, 0.30))))
-        for u0, v0, u1, v1, u2, v2 in ((-84, -26, -56, -52, -24, -70), (-50, -42, -14, -66, 26, -80), (-18, -53, 24, -72, 66, -80), (18, -60, 66, -72, 108, -66), (56, -60, 104, -58, 150, -42), (90, -46, 138, -38, 184, -24), (118, -30, 156, -22, 204, -16), (142, -4, 166, -4, 186, -6)):
+        for u0, v0, u1, v1, u2, v2 in ((-84, -26, -56, -52, -24, -70), (-50, -42, -14, -66, 26, -80), (-18, -53, 24, -72, 66, -80), (18, -60, 62, -72, 100, -68), (56, -60, 98, -60, 136, -50), (90, -46, 126, -44, 160, -36), (116, -30, 144, -30, 174, -32)):
             c.stroke(bend(lens((u0, v0), (u1, v1), (u2, v2)), 24), np.sin(np.linspace(0.1, np.pi, 24)) * 0.016 + 0.001, streak, 0.75)
     else:
         thick = 0.012 + 0.048 * smoothstep(0.02, 0.42, t) + 0.018 * smoothstep(0.55, 0.95, t)
