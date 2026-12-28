@@ -93,7 +93,7 @@ const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
 
 /** Skirts that are one cloth, by the start of their columns' names: short, light and pleated. (A long one hangs on chains of its own: SPRINGS.) */
 const SKIRTS: [string, ClothLook][] = [
-  ['pleat', { stiff: [320, 120], drag: 3.8, weight: 16, air: 1.35, follow: 0.62, thigh: [0.094, 0.072] }],
+  ['pleat', { stiff: [320, 95], drag: 4.6, weight: 11, air: 1.5, follow: 0.78, ride: 0.9, open: 0.026, thigh: [0.100, 0.086] }],
 ];
 
 /** Hair that is animated strand by strand, by the start of its name; what it keeps out of. (The companions' is one mass: SPRINGS.) */

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Cloth } from './cloth';
 import type { ClothLook } from './cloth';
 
-const LOOK: ClothLook = { stiff: [320, 118], drag: 3.8, weight: 10, air: 1.5, follow: 0.62, thigh: [0.1, 0.075] };
+const LOOK: ClothLook = { stiff: [320, 118], drag: 3.8, weight: 10, air: 1.5, follow: 0.62, ride: 0.8, open: 0.026, thigh: [0.1, 0.075] };
 const STILL = new THREE.Vector3();
 const COLUMNS = 16;
 const JOINTS = 4;
@@ -81,6 +81,19 @@ describe('a skirt', () => {
     expect(furthest).toBeGreaterThan(0.03);
     for (let k = 0; k < 240; k++) step();
     expect(hem(0).distanceTo(still)).toBeLessThan(0.01);
+  });
+
+  it('never opens like a bell, bounced or spun', () => {
+    const { body, hips, step, hem } = dressed();
+    const wide = () => Array.from({ length: COLUMNS }, (_, c) => Math.hypot(hem(c).x, hem(c).z)).reduce((a, b) => a + b) / COLUMNS;
+    const still = [wide(), hem(8).y];
+    for (let k = 0; k < 120; k++) {
+      hips.position.y = 1 + 0.05 * Math.sin((k / 60) * Math.PI * 2 * 3);
+      if (k > 60) body.rotation.y += 0.2;
+      step();
+      expect(wide() - still[0]).toBeLessThan(0.05);
+      expect(hem(8).y - still[1]).toBeLessThan(0.08);
+    }
   });
 
   it('is carried up by a leg that comes, without a jerk', () => {

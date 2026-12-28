@@ -346,8 +346,9 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   doesn't throw them about, and lie on the head, the body and the pack. `HAIR` in `figure.ts` says how.
 - **Her skirt** (`cloth.ts`, tested) is one piece of cloth instead, from the waistband to the hem: columns
   of points held to their neighbours. It stays behind as the hips move, swirls in a turn, and the air
-  sends waves round it. A leg carries it up before it gets there, and it slides off. Standing it
-  hangs straight down from the hips; over a lap it lies along the thighs, and behind on the seat. The pouches hang on it.
+  sends waves round it. A leg carries it up before it gets there, and it slides off. It is cut
+  close over the hips and wider to the hem, and never opens like a bell: it goes along with her bounce, what
+  stands out all round is drawn in again, and only a leg lifts it further than it swings. Standing it hangs down; over a lap it lies along the thighs, and behind on the seat. The pouches hang on it.
 - **What is soft** (`flesh.ts`, tested): her chest, seat and thighs swing in two layers, one bone on the
   other. The lower moves little and quickly; the upper, which is whatever stands out the most, further,
   later and for longer. `SOFT` in `figure.ts` says how much; `SOFT` in `people/armour.py` where.

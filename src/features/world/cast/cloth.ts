@@ -6,7 +6,8 @@ import * as THREE from 'three';
  * neighbours loosely; they have weight, stay behind as the hips move, and
  * swing on; the air lifts them and sends waves round. A leg doesn't push it
  * away when it gets there: it is carried up before, the nearer the more, and
- * slides off. What is drawn is evened out round the ring, so it is as smooth
+ * slides off. It never fills like a bell: there is only so much cloth round
+ * her, and where one side is carried out the others are drawn in. What is drawn is evened out round the ring, so it is as smooth
  * as cloth is. In steps of the same length, the same at any frame rate; going
  * fast is a wind, not a jump.
  */
@@ -22,6 +23,10 @@ export interface ClothLook {
   air: number;
   /** How much of the body's own turning it goes along with at once: the rest swirls. */
   follow: number;
+  /** How much of the hips' going up and down it goes along with at once: without, it opens at every step. */
+  ride: number;
+  /** How much further out the whole ring may stand than it is cut, at the hem, m. */
+  open: number;
   /** How thick the legs are for it, at the hip and at the knee, m. */
   thigh: [hip: number, knee: number];
 }
@@ -40,9 +45,16 @@ const QUICK = 2.2;
 const NEAR = 0.19;
 const PLACES = 6;
 /** How far what is round stands out from its middle, m. */
-const LUMP = 0.034;
+const LUMP = 0.040;
 /** How far each joint may turn from its cut, from the waist down, radians. */
-const LIMITS = [0.75, 1.05, 1.25, 1.35, 1.4];
+const LIMITS = [0.85, 1.2, 1.35, 1.4, 1.4];
+
+/** How much of its way out it keeps from each joint to the next: it falls on in a line, and doesn't drop as from a shelf. */
+const LINE = 0.75;
+
+/** By itself it swings so far from its cut, radians, and further only with a leg under it; how quickly it is kept to that, of a step. */
+const SWING = 0.42;
+const KEPT = 0.22;
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -79,6 +91,7 @@ export class Cloth {
   private readonly air = new THREE.Vector3();
   private left = 0;
   private clock = 0;
+  private lap = 0;
   private fresh = true;
   private soft = SOFT[0];
   // Scratch.
@@ -123,6 +136,7 @@ export class Cloth {
     this.tiltWas.copy(this.tilt);
     this.middle.setFromMatrixPosition(this.hips.matrixWorld);
     this.hips.getWorldQuaternion(this.tilt);
+    this.lap = lap;
     let k = 0;
     let quickest = 0;
     for (const leg of this.legs) {
@@ -163,6 +177,8 @@ export class Cloth {
     this.part.identity().slerp(this.turned, this.look.follow);
     for (const points of [this.at, this.before])
       for (const column of points) for (const p of column) p.add(this.went).sub(this.place).applyQuaternion(this.part).add(this.place);
+    const bob = (this.middle.y - this.middleWas.y) * this.look.ride;
+    for (const points of [this.at, this.before]) for (const column of points) for (let j = 1; j < column.length; j++) column[j].y += bob;
     this.left = Math.min(this.left + dt, STEP * MOST_STEPS);
     const steps = Math.floor(this.left / STEP);
     this.left -= steps * STEP;
@@ -195,7 +211,6 @@ export class Cloth {
     const h2 = STEP * STEP;
     const count = at.length;
     this.clock += STEP;
-    const blown = this.air.length();
     for (let c = 0; c < count; c++) {
       this.root(at[c][0], c, share);
       before[c][0].copy(at[c][0]);
@@ -206,7 +221,7 @@ export class Cloth {
         this.way(this.want, c, j);
         if (j > 0) {
           this.b.subVectors(at[c][j], at[c][j - 1]).setLength(this.lengths[c][j]);
-          this.want.lerp(this.b, 0.34);
+          this.want.lerp(this.b, 0.5);
         }
         this.want.add(at[c][j]);
         this.c.copy(p);
@@ -218,23 +233,47 @@ export class Cloth {
         const round = (c / count) * Math.PI * 2;
         const gust = 1 + 0.42 * Math.sin(this.clock * 5.2 - round * 2 - down * 2.2) + 0.26 * Math.sin(this.clock * 8.3 + round * 3 - down * 3);
         p.addScaledVector(this.air, look.air * down * gust * h2);
-        // And under it: it fills.
-        this.a.copy(this.out[c]).applyQuaternion(this.r);
-        p.addScaledVector(this.a, look.air * down * blown * 0.09 * gust * (1 - lap) * h2);
         before[c][j + 1].copy(this.c);
+        if (lap < 0.98) this.swing(c, j, KEPT * (1 - lap));
       }
     }
     for (let pass = 0; pass < 2; pass++) {
+      this.gather(1 - lap);
       this.hold(0.5);
       for (let c = 0; c < count; c++) {
         for (let j = 0; j < levels; j++) {
           const p = at[c][j + 1];
-          if (lap < 0.98) this.lift(p, before[c][j + 1], c, pass ? 0.22 : 0.3, 1 - lap);
+          if (lap < 0.98) this.lift(p, before[c][j + 1], c, pass ? 0.5 : 0.3, 1 - lap);
           if (lap > 0.05) this.rest(p, before[c][j + 1], lap);
           const lowest = lap > 0.3 && this.out[c].z < 0.1 ? Math.max(floor, seat) : floor;
           if (p.y < lowest + 0.012) p.y = lowest + 0.012;
+          this.line(c, j, 0.5 * (1 - lap));
           this.length(at[c][j], p, c, j);
         }
+      }
+    }
+  }
+
+  /** As wide as it is cut, all round together: what stands out further on the whole is taken back everywhere. */
+  private gather(much: number): void {
+    const count = this.at.length;
+    for (let j = 1; j <= this.levels; j++) {
+      let mean = 0;
+      for (let c = 0; c < count; c++) {
+        const out = this.c.copy(this.out[c]).applyQuaternion(this.r);
+        this.b.copy(this.at[c][0]);
+        for (let k = 0; k < j; k++) this.b.add(this.a.copy(this.cut[c][k]).applyQuaternion(this.r));
+        mean += this.a.subVectors(this.at[c][j], this.b).dot(out) / count;
+      }
+      // Gently at first, and the more the wider it opens: in a sharp turn it swirls, and doesn't fly up.
+      const most = Math.max(0, mean - (this.look.open * j) / this.levels);
+      const over = most * Math.min(0.7, 0.2 + most * 14) * much;
+      if (over <= 0) continue;
+      for (let c = 0; c < count; c++) {
+        const out = this.c.copy(this.out[c]).applyQuaternion(this.r);
+        this.at[c][j].addScaledVector(out, -over);
+        // Not thrown in: it only isn't out there.
+        this.before[c][j].addScaledVector(out, -over);
       }
     }
   }
@@ -282,7 +321,7 @@ export class Cloth {
     const push = (short >= soft ? short : (short + soft) ** 2 / (4 * soft)) * share * much;
     p.addScaledVector(out, push);
     // Most of it is carried, and a little is thrown: it flows on over the knee.
-    was.addScaledVector(out, push * 0.80);
+    was.addScaledVector(out, push * 0.88);
   }
 
   /** Sitting it lies on the thighs, over them and down beside them. */
@@ -302,6 +341,33 @@ export class Cloth {
       p.copy(this.b).addScaledVector(this.a.normalize(), thick);
       was.lerp(p, 0.6);
     }
+  }
+
+  /** Back to as far as it swings by itself. */
+  private swing(c: number, j: number, much: number): void {
+    const p = this.at[c][j + 1];
+    const dir = this.a.subVectors(p, this.at[c][j]).normalize();
+    const rest = this.way(this.b, c, j).normalize();
+    const angle = Math.acos(THREE.MathUtils.clamp(dir.dot(rest), -1, 1));
+    if (angle <= SWING) return;
+    this.q.setFromUnitVectors(rest, dir).slerp(IDENTITY, 1 - SWING / angle);
+    this.want.copy(rest).applyQuaternion(this.q).multiplyScalar(this.lengths[c][j]).add(this.at[c][j]).sub(p).multiplyScalar(much);
+    p.add(this.want);
+    // It has given up going there, most of it.
+    this.before[c][j + 1].addScaledVector(this.want, 0.6);
+  }
+
+  /** No steeper under a bend than most of what it is above it. */
+  private line(c: number, j: number, much: number): void {
+    if (j === 0 || much <= 0) return;
+    const column = this.at[c];
+    const out = this.c.copy(this.out[c]).applyQuaternion(this.r);
+    const above = this.a.subVectors(column[j], column[j - 1]).dot(out) / this.lengths[c][j - 1];
+    const short = above * LINE - this.a.subVectors(column[j + 1], column[j]).dot(out) / this.lengths[c][j];
+    if (above <= 0 || short <= 0) return;
+    const by = short * this.lengths[c][j] * much;
+    column[j + 1].addScaledVector(out, by);
+    this.before[c][j + 1].addScaledVector(out, by);
   }
 
   /** At its length from the joint above, and turned no further from its cut than it goes. */
@@ -335,6 +401,9 @@ export class Cloth {
           this.a.subVectors(at[n][j], at[n][0]).applyQuaternion(this.q.setFromUnitVectors(this.b.copy(this.out[n]).applyQuaternion(this.facing), this.c.copy(this.out[c]).applyQuaternion(this.facing)));
           shown[c][j].addScaledVector(this.a.add(at[c][0]), 0.25);
         }
+        // Evened out it may be in a leg again.
+        if (this.lap < 0.98) this.lift(shown[c][j], this.want, c, 0.9, 1 - this.lap);
+        if (this.lap > 0.05) this.rest(shown[c][j], this.want, this.lap);
       }
     }
     this.hips.getWorldQuaternion(this.tilt);
