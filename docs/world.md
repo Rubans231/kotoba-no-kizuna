@@ -304,9 +304,10 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   look, smile and gasp, and the fringe is a little transparent before them. The cheekbone, the hollow
   under it and the jaw are shaded there too (`bones`), deeper on the side away from the light. The
   lashes are modelled, and come down with the lids.
-- **Goes** (`locomotion.ts`, tested): a walk (1.6 m/s), a jog (3.6) and a sprint (7.6). You pick up
-  speed, slow down before turning back, and when you let go run on through the slower gaits to a
-  stand: about 1.4 m from a jog, about 5 m from a sprint.
+- **Goes** (`locomotion.ts`, tested): a walk (1.6 m/s), a jog (3.6) and a sprint (7.6). While you
+  hold a key you go where you steer at once, and a turn costs no speed. Momentum is only for letting
+  go: then you run on through the slower gaits to a stand, about 1.4 m from a jog, about 5 m from a
+  sprint.
 - **Moves** (`figure.ts`): each arm goes with the other leg (`gait.ts`, tested), the chest turns
   against the hips and the head stays level. A foot on the ground stays exactly where it is until it
   leaves (`feet.ts`, tested); the last steps of a stop go to where the body will come to rest, and the

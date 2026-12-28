@@ -1,7 +1,8 @@
 /**
- * How someone's speed over the ground changes, when they want to go or stop:
- * they take time to pick up speed, longer to lose it from a sprint than from a
- * walk, and turn back by slowing first. Pure.
+ * How someone's speed over the ground changes. While they want to go
+ * somewhere they do what is asked at once: up to speed in a step or two, and
+ * round without losing any. Only when they want to stand does it take time,
+ * longer from a sprint than from a walk. Pure.
  */
 
 /** m/s. */
@@ -14,16 +15,20 @@ export interface Velocity {
   z: number;
 }
 
-/** m/s²: setting off, and how hard they brake from slow and from fast. */
-const PICK_UP = 7.5;
+/** m/s²: to another pace while a key is held, at once as good as; and how they brake once none is, from slow and from fast. */
+const PICK_UP = 22;
 const EASE_OFF = 3.6;
 const BRAKE = 7;
-/** Turning aside or back, feet digging in. */
-const TURN = 17;
-/** Slower than this they have stopped, m/s. */
+/** rad/s: the way they go turns to the way they want this fast, whatever their speed: right round in a seventh of a second. */
+const STEER = 22;
+/** 1/s: how quickly the body comes round to the way they go. */
+export const FACING = 15;
+/** Slower than this they have stopped, or turn on the spot, m/s. */
 const STOPPED = 0.06;
 
-/** The velocity a moment later, when they want to go `wanted` (0, 0: to stand). */
+const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+/** The velocity a moment later, when they want to go `wanted` (0, 0: to stand). Momentum is only for letting go: as long as they want to go somewhere, they go there. */
 export function move(now: Velocity, wanted: Velocity, dt: number): Velocity {
   const speed = Math.hypot(now.x, now.z);
   const target = Math.hypot(wanted.x, wanted.z);
@@ -34,16 +39,13 @@ export function move(now: Velocity, wanted: Velocity, dt: number): Velocity {
     if (left < STOPPED) return { x: 0, z: 0 };
     return { x: (now.x / speed) * left, z: (now.z / speed) * left };
   }
-  const [dx, dz] = [wanted.x - now.x, wanted.z - now.z];
-  const far = Math.hypot(dx, dz);
-  if (far < 1e-6) return { ...wanted };
-  // Along the way they go, picking up or easing off; across it, turning.
-  const along = speed > 0.4 ? Math.abs((dx * now.x + dz * now.z) / (far * speed)) : 1;
-  const straight = target >= speed ? PICK_UP : EASE_OFF + 1.5;
-  const back = speed > 0.4 && now.x * wanted.x + now.z * wanted.z < 0;
-  const rate = back ? TURN * 0.8 : straight * along + TURN * (1 - along);
-  const step = Math.min(1, (rate * dt) / far);
-  return { x: now.x + dx * step, z: now.z + dz * step };
+  // How fast, and which way, each by itself: turning costs no speed.
+  const next = speed + Math.min(PICK_UP * dt, Math.max(-PICK_UP * dt, target - speed));
+  const way = Math.atan2(wanted.x, wanted.z);
+  const going = speed < STOPPED ? way : Math.atan2(now.x, now.z);
+  const off = wrap(way - going);
+  const turned = going + Math.sign(off) * Math.min(Math.abs(off), STEER * dt);
+  return { x: Math.sin(turned) * next, z: Math.cos(turned) * next };
 }
 
 /** How long and how far it takes to stop from a speed. */

@@ -3,7 +3,7 @@ import type { SceneFactory } from '../features/scene3d/Scene3D';
 import { makeAtmosphere } from '../features/world/city/atmosphere';
 import type { Hour } from '../features/world/city/atmosphere';
 import { SEAT_DROP, makeFigure } from '../features/world/cast/figure';
-import { move } from '../features/world/cast/locomotion';
+import { FACING, move } from '../features/world/cast/locomotion';
 import type { CastName } from '../features/world/cast/model';
 import type { Motion } from '../features/world/cast/figure';
 
@@ -86,7 +86,7 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
     velocity = move(velocity, { x: Math.sin(params.way) * params.wanted, z: Math.cos(params.way) * params.wanted }, dt);
     const speed = Math.hypot(velocity.x, velocity.z);
     const before = hero.root.rotation.y;
-    if (speed > 0.1) hero.root.rotation.y += Math.atan2(Math.sin(params.way - before), Math.cos(params.way - before)) * (1 - Math.exp(-9 * dt));
+    if (speed > 0.1) hero.root.rotation.y += Math.atan2(Math.sin(params.way - before), Math.cos(params.way - before)) * (1 - Math.exp(-FACING * dt));
     const motion: Motion = { turning: dt > 0 ? (hero.root.rotation.y - before) / dt : 0, airborne: false, rising: 0, look: 0, ...params, speed };
     height += ((motion.airborne ? 0.6 : 0) - height) * Math.min(1, dt * 8);
     at.set(at.x + velocity.x * dt, height - (motion.sitting ? SEAT_DROP : 0), at.z + velocity.z * dt);

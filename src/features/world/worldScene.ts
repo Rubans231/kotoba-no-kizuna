@@ -8,7 +8,7 @@ import type { SceneFactory, SceneHandle } from '../scene3d/Scene3D';
 import type { Stage } from '../scene3d/engine/stage';
 import { companionInWorld } from './cast/companion';
 import { makeFigure } from './cast/figure';
-import { JOG, SPRINT, WALK, move } from './cast/locomotion';
+import { FACING, JOG, SPRINT, WALK, move } from './cast/locomotion';
 
 /**
  * The world, in three.js: the ground and water of the plan, a painted sky,
@@ -431,7 +431,7 @@ export const createWorldScene: SceneFactory<WorldSceneParams> = async (stage, in
       player.position.z = moved.z;
     }
     player.position.y = heightAt(plan, player.position.x, player.position.z);
-    player.rotation.y += (Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y))) * Math.min(1, dt * 9);
+    player.rotation.y += (Math.atan2(Math.sin(facing - player.rotation.y), Math.cos(facing - player.rotation.y))) * (1 - Math.exp(-FACING * dt));
     const gone = Math.hypot(player.position.x - was.x, player.position.z - was.z);
     // Where the camera looks; from the front, back at you.
     const ahead = Math.atan2(Math.sin(view.yaw + Math.PI - player.rotation.y), Math.cos(view.yaw + Math.PI - player.rotation.y));

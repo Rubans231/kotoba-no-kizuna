@@ -25,26 +25,35 @@ describe('setting off and stopping', () => {
     expect(walked).toBeGreaterThan(0.3);
   });
 
-  it('picks up speed in about a second, and the same at any frame rate', () => {
+  it('is as fast as they want within a step or two, and the same at any frame rate', () => {
     const after = (fps: number, seconds: number) => {
       let v = STAND;
       for (let k = 0; k < fps * seconds; k++) v = move(v, { x: 0, z: SPRINT }, 1 / fps);
       return v.z;
     };
-    expect(after(60, 0.4)).toBeLessThan(SPRINT * 0.6);
-    expect(after(60, 1.2)).toBeCloseTo(SPRINT, 1);
-    expect(after(30, 0.5)).toBeCloseTo(after(144, 0.5), 1);
+    expect(after(60, 0.2)).toBeGreaterThan(JOG);
+    expect(after(60, 0.4)).toBeCloseTo(SPRINT, 1);
+    expect(after(30, 0.2)).toBeCloseTo(after(150, 0.2), 1);
   });
 
-  it('turns back by slowing first, without ever being faster than they want', () => {
-    let v = { x: 0, z: JOG };
-    let slowest = JOG;
-    for (let k = 0; k < 60; k++) {
-      v = move(v, { x: 0, z: -JOG }, 1 / 60);
-      slowest = Math.min(slowest, Math.hypot(v.x, v.z));
-      expect(Math.hypot(v.x, v.z)).toBeLessThan(JOG + 0.01);
-    }
-    expect(slowest).toBeLessThan(0.4);
-    expect(v.z).toBeCloseTo(-JOG, 1);
+  it('goes where they steer at once, and loses no speed on the way', () => {
+    for (const fast of [WALK, JOG, SPRINT])
+      for (const [x, z] of [[1, 0], [-0.7, 0.7], [0.02, -1]]) {
+        let v = { x: 0, z: fast };
+        const long = Math.hypot(x, z);
+        const wanted = { x: (x / long) * fast, z: (z / long) * fast };
+        for (let k = 0; k < 9; k++) {
+          v = move(v, wanted, 1 / 60);
+          expect(Math.hypot(v.x, v.z)).toBeCloseTo(fast, 5);
+        }
+        expect(v.x).toBeCloseTo(wanted.x, 3);
+        expect(v.z).toBeCloseTo(wanted.z, 3);
+      }
+  });
+
+  it('sets off the way they want, not the way they last went', () => {
+    const v = move({ x: 0, z: 0.03 }, { x: -JOG, z: 0 }, 1 / 60);
+    expect(v.x).toBeLessThan(0);
+    expect(v.z).toBeCloseTo(0);
   });
 });

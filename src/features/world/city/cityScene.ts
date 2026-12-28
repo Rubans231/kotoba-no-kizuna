@@ -9,7 +9,7 @@ import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
 import { companionInWorld } from '../cast/companion';
 import { SEAT_DROP, makeFigure } from '../cast/figure';
-import { JOG, SPRINT, WALK, move } from '../cast/locomotion';
+import { FACING, JOG, SPRINT, WALK, move } from '../cast/locomotion';
 import { Cutout } from './cutout';
 import { addExtras } from './extras';
 import type { ExtraOption, SceneExtras } from './extras';
@@ -566,8 +566,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     const boosted = Date.now() < params.boostUntil ? BOOST : 1;
     const pace = going && !seat ? (keys.has('shift') ? SPRINT : params.walking ? WALK : JOG) * boosted : 0;
     const way = heading(view.yaw, forward, strafe);
-    // Picked up and lost as feet do it; in the air there is little to push against.
-    const next = move({ x: velocity.x, z: velocity.y }, { x: Math.sin(way) * pace, z: Math.cos(way) * pace }, airborne ? dt * 0.2 : dt);
+    // At once while a key is held, run out when none is; in the air there is less to push against.
+    const next = move({ x: velocity.x, z: velocity.y }, { x: Math.sin(way) * pace, z: Math.cos(way) * pace }, airborne ? dt * 0.4 : dt);
     velocity.set(next.x, next.z);
     const { x, z } = player.position;
     const moved = (rooms.inside ? rooms : solids).move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
@@ -577,7 +577,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     player.position.x = moved.x;
     player.position.z = moved.z;
     const before = player.rotation.y;
-    if (going && !seat) player.rotation.y += turnTo(before, way) * ease(speed > JOG + 1 ? 7 : 9);
+    if (going && !seat) player.rotation.y += turnTo(before, way) * ease(FACING);
     const turning = dt > 0 ? turnTo(before, player.rotation.y) / dt : 0;
 
     const floor = rooms.inside ? rooms.floor : groundAt(moved.x, moved.z);
