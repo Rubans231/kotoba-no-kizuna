@@ -339,6 +339,9 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   of points held to their neighbours. It stays behind as the hips move, swirls in a turn, and the air
   sends waves round it. A leg carries it up before it gets there, and it slides off. Over a lap it lies
   forward, at the sides and behind on the seat. The pouches hang on it.
+- **What is soft** (`flesh.ts`, tested): her chest, seat and thighs swing in two layers, one bone on the
+  other. The lower moves little and quickly; the upper, which is whatever stands out the most, further,
+  later and for longer. `SOFT` in `figure.ts` says how much; `SOFT` in `people/armour.py` where.
 - **Made** by `scripts/blender/world_character.py` (see below).
 
 `pnpm dev`, then `/animation-lab.html?play=hero&q=high` has them alone under the city's sky, to look

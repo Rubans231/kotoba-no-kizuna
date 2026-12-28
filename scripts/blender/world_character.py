@@ -99,7 +99,7 @@ def make(name, shape_only):
     for _, part in sculpture.parts[of_head:]:
         part.points = proportions.stood(part.points)
     mesh, used = build(sculpture)
-    joints = rig.bones(sculpture.chains, proportions)
+    joints = rig.bones({**sculpture.chains, **sculpture.soft}, proportions)
     missing = set(used) - set(joints)
     if missing:
         raise RuntimeError(f"no such bones: {sorted(missing)}")
@@ -112,7 +112,7 @@ def make(name, shape_only):
     )
     pack(os.path.join(out, "model.glb"))
     print(f"MADE {name}: {sum(len(p.vertices) - 2 for p in mesh.data.polygons)} triangles, {len(joints)} bones", flush=True)
-    return {**who.LOOK, "lash": who.FACE.lash, "eyes": who.FACE.size, "iris": who.FACE.iris_size, "apart": who.FACE.apart, "lid": who.FACE.low, "brows": who.FACE.brow_up, "chains": sorted(sculpture.chains)}
+    return {**who.LOOK, "lash": who.FACE.lash, "eyes": who.FACE.size, "iris": who.FACE.iris_size, "apart": who.FACE.apart, "lid": who.FACE.low, "brows": who.FACE.brow_up, "chains": sorted(sculpture.chains), "soft": sorted(sculpture.soft)}
 
 
 def main():

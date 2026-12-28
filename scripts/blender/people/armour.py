@@ -301,22 +301,78 @@ class Body(Shell):
         p = super().at(a, z, lift)
         front = np.clip(np.cos(np.asarray(a, float)), 0, 1)
         # Long from above, rounder below; a little out to the sides too.
-        high = np.where(p[..., 2] > BUST[1], bump(p[..., 2], BUST[1], 0.052), bump(p[..., 2], BUST[1], 0.036))
+        high = np.where(p[..., 2] > BUST[1], bump(p[..., 2], BUST[1], 0.058), bump(p[..., 2], BUST[1], 0.039))
         # (Both sides everywhere: no crease where they meet.)
-        full = (bump(p[..., 0], BUST[0], 0.040) + bump(p[..., 0], -BUST[0], 0.040)) * high * smoothstep(0.05, 0.6, front)
-        p[..., 1] -= 0.044 * full
-        p[..., 0] += np.clip(p[..., 0] / 0.03, -1, 1) * 0.004 * full
+        full = (bump(p[..., 0], BUST[0], 0.043) + bump(p[..., 0], -BUST[0], 0.043)) * high * smoothstep(0.05, 0.6, front)
+        p[..., 1] -= 0.069 * full
+        p[..., 0] += np.clip(p[..., 0] / 0.03, -1, 1) * 0.009 * full
         return p
 
 
 TORSO = Body([
     (1.4560, 0.0200, 0.0385, 0.0385, 0.0400), (1.4360, 0.0190, 0.0420, 0.0415, 0.0430), (1.4180, 0.0170, 0.0560, 0.0450, 0.0520), (1.4030, 0.0150, 0.0870, 0.0510, 0.0640), (1.3820, 0.0120, 0.1160, 0.0690, 0.0800),
-    (1.3400, 0.0080, 0.1260, 0.0880, 0.0870), (1.2900, 0.0060, 0.1270, 0.0960, 0.0850), (1.2300, 0.0070, 0.1150, 0.0890, 0.0800), (1.1600, 0.0090, 0.0985, 0.0790, 0.0730), (1.1150, 0.0095, 0.0965, 0.0780, 0.0750), (1.0600, 0.0090, 0.1150, 0.0850, 0.0940), (1.0000, 0.0080, 0.1370, 0.0920, 0.1180),
+    (1.3400, 0.0080, 0.1260, 0.0880, 0.0870), (1.2900, 0.0060, 0.1270, 0.0960, 0.0850), (1.2300, 0.0070, 0.1150, 0.0890, 0.0800), (1.1600, 0.0090, 0.0985, 0.0790, 0.0730), (1.1150, 0.0095, 0.0965, 0.0780, 0.0750), (1.0600, 0.0090, 0.1180, 0.0850, 0.1000), (1.0000, 0.0080, 0.1430, 0.0920, 0.1320),
 ])
 JACKET = Body([
     (1.4400, 0.0170, 0.0640, 0.0560, 0.0600), (1.4290, 0.0160, 0.0850, 0.0650, 0.0740), (1.4160, 0.0145, 0.1110, 0.0790, 0.0880), (1.4000, 0.0125, 0.1310, 0.0920, 0.0980), (1.3620, 0.0090, 0.1450, 0.1060, 0.1060),
     (1.3000, 0.0070, 0.1440, 0.1180, 0.1080), (1.2400, 0.0070, 0.1370, 0.1160, 0.1080), (1.1950, 0.0070, 0.1320, 0.1110, 0.1070), (1.1580, 0.0070, 0.1300, 0.1080, 0.1050),
 ], gap=[(1.45, 1.55), (1.42, 1.15), (1.40, 0.66), (1.36, 0.50), (1.27, 0.47), (1.20, 0.56), (1.15, 0.64)])
+
+
+# --- What of her is soft (the game's: src/features/world/cast/flesh.ts). ---
+
+#: Each in two layers, one bone on the other: where each is, as she stands, on her left.
+SOFT = {
+    "bust": ("chest", (0.056, -0.075, 1.298), (0.060, -0.140, 1.288)),
+    "seat": ("hips", (0.062, 0.070, 0.935), (0.066, 0.140, 0.922)),
+    "thigh": ("leg", (0.086, 0.020, 0.835), (0.104, 0.050, 0.820)),
+}
+
+
+def _softened(points, bones, name, share, tight=0.9):
+    """Some of what follows `bones` given to what is soft there. `share`: how much of it it is at each point, from 0 to 1: where that is highest is the upper layer's."""
+    x = points[..., 0]
+    out = {b: np.asarray(w, float) * np.ones_like(x) for b, w in bones.items()}
+    for side, s in rig.SIDES:
+        whose = smoothstep(-0.006, 0.014, x * s)
+        much = np.clip(share, 0, 1) * whose
+        upper = smoothstep(0.42, 0.98, much)
+        given = np.minimum(much * 1.25, 1) * tight
+        for b in out:
+            if not b.startswith(name):
+                out[b] = out[b] * (1 - given)
+        out[f"{name}{side}0"], out[f"{name}{side}1"] = given * (1 - upper), given * upper
+    return out
+
+
+def _round(points, spot, wide, high):
+    """1 at a place on both sides of her, less the further from it. Both in the body's own heights."""
+    x, z = np.abs(points[..., 0]), points[..., 2]
+    return np.exp(-(((x - spot[0]) / wide) ** 2) - ((z - float(back(spot[2]))) / high) ** 2)
+
+
+def _torso(points, tight=0.9):
+    front = smoothstep(0.0, -0.055, points[..., 1])
+    return _softened(points, rig.torso(points), "bust", _round(points, SOFT["bust"][2], 0.056, 0.054) * front, tight)
+
+
+def _coat(points):
+    """Over it, and so less."""
+    return _torso(points, 0.82)
+
+
+def _seat(points):
+    behind = smoothstep(0.02, 0.075, points[..., 1])
+    return _softened(points, {"hips": 1.0}, "seat", _round(points, SOFT["seat"][2], 0.066, 0.066) * behind)
+
+
+def _leg(points, side):
+    """All round the thigh, the most outside and behind."""
+    s = 1 if side == "L" else -1
+    outward = np.clip(0.62 + 4.2 * (points[..., 0] * s - 0.084) + 4.0 * points[..., 1], 0.30, 1)
+    got = _softened(points, rig.leg(points, side), "thigh", np.exp(-(((points[..., 2] - float(back(SOFT["thigh"][2][2]))) / 0.085) ** 2)) * outward)
+    return {b: w for b, w in got.items() if not (b.startswith("thigh") and b[5] != side)}
+
 
 
 def ribbon(m, name, points, out, width, bones, thick=0.0035, u=(0.0, 1.0), **how):
@@ -382,6 +438,9 @@ def pouch(m, at, turn, size, bones, tilt=0.0):
 
 def dress(m):
     up = Standing(m)
+    for name, (parent, under, over) in SOFT.items():
+        for side, s in rig.SIDES:
+            m.soft[name + side] = (parent + side if parent == "leg" else parent, [np.array([x * s, y, float(back(z))]) for x, y, z in (under, over)])
     _skin(up)
     _top_and_suit(up)
     _harness(up)
@@ -407,7 +466,7 @@ def _skin(m):
     p[..., 1] -= 0.0026 * np.exp(-(((p[..., 2] - 1.4070 - 0.10 * np.abs(x)) / 0.0050) ** 2)) * (np.abs(x) > 0.008) * (np.abs(x) < 0.085) * front
     # Between the breasts, in shadow.
     between = bump(x, 0, 0.010) * bump(p[..., 2], 1.318, 0.024) * front
-    m.add("skin", p, (0, 0), rig.torso, ink=0.5, shade=0.5 - 0.20 * smoothstep(1.425, 1.450, p[..., 2]) - 0.16 * between)
+    m.add("skin", p, (0, 0), _torso, ink=0.5, shade=0.5 - 0.20 * smoothstep(1.425, 1.450, p[..., 2]) - 0.16 * between)
 
 
 def _top_and_suit(m):
@@ -420,11 +479,11 @@ def _top_and_suit(m):
     p = TORSO.at(np.broadcast_to(a, z.shape), z, 0.0045)
     p = np.concatenate([[TORSO.at(a, edge, 0.0)], p])
     v = np.concatenate([[0 * a], np.broadcast_to((z[:1] - z) / 0.150, z.shape)])
-    m.add("cloth", p, ("top", np.broadcast_to(a / math.tau, p.shape[:2]), np.clip(v, 0, 1)), rig.torso, ink=0.7)
+    m.add("cloth", p, ("top", np.broadcast_to(a / math.tau, p.shape[:2]), np.clip(v, 0, 1)), _torso, ink=0.7)
     disc(m, "steel", TORSO.at(np.array(0.0), np.array(1.3180), 0.0050), (0, -1, 0.1), 0.0052, 0.0024, {"chest": 1.0})
     rows = np.linspace(1.215, 0.985, 22)[:, None]
     p = TORSO.at(np.broadcast_to(a, (22, 65)), np.broadcast_to(rows, (22, 65)), 0.0030)
-    m.add("cloth", p, ("suit", np.broadcast_to(a / math.tau, p.shape[:2]), np.broadcast_to(np.linspace(0, 1, 22)[:, None], p.shape[:2])), rig.torso, ink=0.7)
+    m.add("cloth", p, ("suit", np.broadcast_to(a / math.tau, p.shape[:2]), np.broadcast_to(np.linspace(0, 1, 22)[:, None], p.shape[:2])), _torso, ink=0.7)
 
 
 def _harness(m):
@@ -436,20 +495,20 @@ def _harness(m):
     for s in (1, -1):
         p = curve([TORSO.at(np.radians(s * a), z, 0.0015) for a, z in ((24, 1.450), (26, 1.436), (26, 1.422), (17, 1.411))], 10)
         w = np.interp(np.linspace(0, 1, 10), (0, 0.5, 0.8, 1), (0.0056, 0.0040, 0.0092, 0.0008))
-        m.add("cloth", tube(p, np.stack([w, 0 * w + 0.0008, 0 * w + 0.0008], 1), around(8), front=(0, -1, 0.3)), ("gunmetal", 0.5, 0.5), rig.torso, caps=(True, True), ink=0.4)
+        m.add("cloth", tube(p, np.stack([w, 0 * w + 0.0008, 0 * w + 0.0008], 1), around(8), front=(0, -1, 0.3)), ("gunmetal", 0.5, 0.5), _torso, caps=(True, True), ink=0.4)
     # Crossed over the chest, held by a plate.
     for s in (1, -1):
-        strap(m, TORSO, [(0, 1.3960), (24 * s, 1.4045), (44 * s, 1.4120), (64 * s, 1.4160), (84 * s, 1.4180)], 0.0150, rig.torso, lift=0.0045, n=16, name="black")
-        strap(m, TORSO, [(0, 1.3960), (22 * s, 1.3830), (42 * s, 1.3660), (62 * s, 1.3420)], 0.0150, rig.torso, lift=0.0045, n=16, name="black")
+        strap(m, TORSO, [(0, 1.3960), (24 * s, 1.4045), (44 * s, 1.4120), (64 * s, 1.4160), (84 * s, 1.4180)], 0.0150, _torso, lift=0.0045, n=16, name="black")
+        strap(m, TORSO, [(0, 1.3960), (22 * s, 1.3830), (42 * s, 1.3660), (62 * s, 1.3420)], 0.0150, _torso, lift=0.0045, n=16, name="black")
     at = TORSO.at(np.array(0.0), np.array(1.3960), 0.0105)
     star = np.linspace(0, math.tau, 25)
     r = 0.0150 + 0.0034 * np.cos(star * 4 + math.pi)
     plate = np.stack([np.stack([np.cos(star) * r * k * 1.15, np.full(25, -d), np.sin(star) * r * k * 0.9], -1) for k, d in ((1.0, -0.002), (1.0, 0.002), (0.86, 0.0038), (0.60, 0.0038), (0.55, 0.0026), (0.02, 0.0026))])
     m.add("cloth", at + plate, ("steel", 0.5, 0.5), {"chest": 1.0}, ink=0.4, flip=True)
     # Under the breast, with a clasp; and a narrower one slanting under it.
-    strap(m, TORSO, [(a, 1.2290) for a in np.linspace(0, 360, 25)], 0.0250, rig.torso, lift=0.007, n=60)
+    strap(m, TORSO, [(a, 1.2290) for a in np.linspace(0, 360, 25)], 0.0250, _torso, lift=0.007, n=60)
     clasp(m, TORSO.at(np.array(0.0), np.array(1.2290), 0.0100), (0, -1, 0), (1, 0, 0), (0.0520, 0.0280), {"spine": 0.5, "chest": 0.5})
-    way = strap(m, TORSO, [(-64, 1.1560), (-40, 1.1660), (0, 1.1920), (30, 1.2110), (56, 1.2240)], 0.0175, rig.torso, lift=0.007, n=24)
+    way = strap(m, TORSO, [(-64, 1.1560), (-40, 1.1660), (0, 1.1920), (30, 1.2110), (56, 1.2240)], 0.0175, _torso, lift=0.007, n=24)
     for k in (6, 17):
         buckle(m, way[k], way[k] - (0, 0.008, way[k][2]), way[k + 1] - way[k - 1], (0.0150, 0.0230), {"spine": 0.8, "chest": 0.2})
 
@@ -466,7 +525,7 @@ def _jacket_on(m):
     p[..., :2] *= (1 + 0.020 * side * (np.sin(v * 19 + np.cos(a) * 4) * smoothstep(0.35, 0.8, v)))[..., None]
     p = edged(p, by=0.95)
     u = np.linspace(0, 1, p.shape[1])
-    m.add("cloth", p, ("jacket", np.broadcast_to(u, p.shape[:2]), np.broadcast_to(v, p.shape[:2])), rig.torso, lining=0.0)
+    m.add("cloth", p, ("jacket", np.broadcast_to(u, p.shape[:2]), np.broadcast_to(v, p.shape[:2])), _coat, lining=0.0)
     # Its belt, undone: the ends hang before it with their buckles.
     z = np.array([1.1930, 1.1900, 1.1620, 1.1580, 1.1600])[:, None]
     gap = JACKET.gap(np.clip(z, 1.158, 1.44)) - 0.03
@@ -474,7 +533,7 @@ def _jacket_on(m):
     p = JACKET.at(a, np.broadcast_to(np.clip(z, 1.158, 1.44), a.shape), np.array([0.001, 0.006, 0.006, 0.002, -0.008])[:, None].repeat(columns, 1).ravel())
     p[..., 2] = z
     p = edged(p, by=0.95)
-    m.add("cloth", p, ("band", np.broadcast_to(np.linspace(0, 1, p.shape[1]), p.shape[:2]), np.broadcast_to(np.array([0, 0.05, 0.95, 1, 1])[:, None], p.shape[:2])), rig.torso)
+    m.add("cloth", p, ("band", np.broadcast_to(np.linspace(0, 1, p.shape[1]), p.shape[:2]), np.broadcast_to(np.array([0, 0.05, 0.95, 1, 1])[:, None], p.shape[:2])), _coat)
     for s in (1, -1):
         end = JACKET.at(np.array(0.60 * s), np.array(1.1640), 0.006)
         buckle(m, end + (-0.006 * s, -0.005, -0.008), (0.35 * s, -1, 0.1), (0.90 * s, 0.3, 0.28), (0.0270, 0.0340), {"spine": 0.7, "chest": 0.3}, thick=0.0036)
@@ -488,7 +547,7 @@ def _jacket_on(m):
         p = np.concatenate([_on_jacket(xz[:, -1:, 0], xz[:, -1:, 1], -0.001 + 0 * q[:, :1]), p[:, ::-1]], 1)
         u = np.concatenate([np.ones((14, 1)), q[:, ::-1]], 1)
         tt = np.broadcast_to(np.linspace(0, 1, 14)[:, None], u.shape)
-        m.add("cloth", p * (s, 1, 1), ("lapel", u, tt), rig.torso, ink=0.9, flip=s > 0)
+        m.add("cloth", p * (s, 1, 1), ("lapel", u, tt), _coat, ink=0.9, flip=s > 0)
         stud = _on_jacket(np.array(0.1130), np.array(1.3660), 0.011) * (s, 1, 1)
         disc(m, "steel", stud, (0.45 * s, -1, 0.25), 0.0062, 0.0028, {"chest": 0.8, "shoulder" + ("L" if s > 0 else "R"): 0.2})
 
@@ -652,9 +711,9 @@ def _plates(m):
 #: How low the skirt comes, by degrees from the front to her left: short there, long at her right.
 HEM = [(-180, 0.802), (-158, 0.770), (-140, 0.752), (-110, 0.756), (-80, 0.768), (-52, 0.788), (-33, 0.812), (-15, 0.826), (15, 0.832), (45, 0.840), (75, 0.852), (110, 0.852), (145, 0.838), (180, 0.802)]
 WAIST = 1.0900
-HIPS = [(1.0900, 0.1060, 0.0860, 0.0890), (1.0500, 0.1300, 0.0990, 0.1180), (1.0000, 0.1580, 0.1160, 0.1530), (0.9400, 0.1830, 0.1340, 0.1800), (0.8700, 0.2060, 0.1540, 0.1970), (0.7500, 0.2360, 0.1830, 0.2160)]
+HIPS = [(1.0900, 0.1060, 0.0860, 0.0900), (1.0500, 0.1340, 0.1000, 0.1260), (1.0000, 0.1670, 0.1180, 0.1720), (0.9400, 0.1950, 0.1370, 0.2060), (0.8700, 0.2180, 0.1570, 0.2220), (0.7500, 0.2460, 0.1850, 0.2360)]
 #: Her legs: full at the top, slim from the knee.
-THIGHS = [(0.9200, 0.0770, 0.0060, 0.0740, 0.0830, 0.1060), (0.8600, 0.0810, 0.0060, 0.0785, 0.0850, 0.1060), (0.7900, 0.0830, 0.0050, 0.0765, 0.0820, 0.0920), (0.6800, 0.0840, 0.0010, 0.0655, 0.0730, 0.0740), (0.5700, 0.0855, -0.0040, 0.0535, 0.0590, 0.0580), *BARE_LEG[5:]]
+THIGHS = [(0.9200, 0.0820, 0.0060, 0.0810, 0.0880, 0.1220), (0.8600, 0.0870, 0.0060, 0.0870, 0.0910, 0.1210), (0.7900, 0.0885, 0.0050, 0.0850, 0.0890, 0.1030), (0.6800, 0.0875, 0.0010, 0.0720, 0.0785, 0.0815), (0.5700, 0.0865, -0.0040, 0.0575, 0.0620, 0.0620), (0.5000, 0.0868, -0.0070, 0.0485, 0.0520, 0.0500), *BARE_LEG[6:]]
 
 
 def on_hips(a, z, lift=0.0):
@@ -767,16 +826,16 @@ STOCKING, BOOT_TOP = 0.7400, 0.4280
 
 
 def _legs(m, up):
-    pelvis(m, "black", grow=0.003, seat=0.022)
+    pelvis(m, "black", grow=0.006, seat=0.040, bones=_seat)
     # Short tights under the skirt: what may show when a knee comes up.
-    legs(m, "black", THIGHS, low=float(back(0.872)), grow=0.0030, rows=10)
-    legs(m, None, THIGHS, low=float(back(STOCKING - 0.02)), rows=18)
-    legs(m, "tights", THIGHS, top=float(back(STOCKING)), low=float(back(BOOT_TOP - 0.05)), grow=0.0016, rows=32, lining=0.5)
+    legs(m, "black", THIGHS, low=float(back(0.872)), grow=0.0030, rows=10, follow=_leg)
+    legs(m, None, THIGHS, low=float(back(STOCKING - 0.02)), rows=22, follow=_leg)
+    legs(m, "tights", THIGHS, top=float(back(STOCKING)), low=float(back(BOOT_TOP - 0.05)), grow=0.0016, rows=32, lining=0.5, follow=_leg)
     for side, s in rig.SIDES:
         k = through([(-r[0], *r[1:]) for r in THIGHS], at=[-float(back(0.7370))])[0]
         leg = lambda a, g, k=k, s=s: np.array([(k[0] + math.sin(a) * (k[2] + g)) * s, k[1] - math.cos(a) * ((k[3] if math.cos(a) > 0 else k[4]) + g), 0])  # noqa: E731
         rows = [(k[0], k[1], z, *(k[2:] + g)) for z, g in ((0.7530, 0.001), (0.7510, 0.0055), (0.7230, 0.0050), (0.7210, 0.001))]
-        put(up, rings(rows, around(32), power=0.98), ("black", 0.5, 0.5), {f"leg{side}": 1.0}, s, ink=0.7)
+        put(up, rings(rows, around(32), power=0.98), ("black", 0.5, 0.5), lambda q, side=side: _leg(q, side), s, ink=0.7)
         if s > 0:
             # On her left: a garter, a clasp, a pouch outside.
             a = 0.10

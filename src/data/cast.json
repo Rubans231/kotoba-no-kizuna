@@ -38,7 +38,8 @@
     "iris": 0.55,
     "lash": "#2f2836",
     "lid": 0.7,
-    "skin": "#ffece1"
+    "skin": "#ffece1",
+    "soft": []
   },
   "hero": {
     "accent": "#35e4ee",
@@ -85,7 +86,15 @@
     "iris": 0.411,
     "lash": "#34201f",
     "lid": 0.655,
-    "skin": "#ffe9de"
+    "skin": "#ffe9de",
+    "soft": [
+      "bustL",
+      "bustR",
+      "seatL",
+      "seatR",
+      "thighL",
+      "thighR"
+    ]
   },
   "rin_slang": {
     "accent": "#f5d61e",
@@ -109,7 +118,8 @@
     "iris": 0.55,
     "lash": "#2b1820",
     "lid": 0.7,
-    "skin": "#ffe8d8"
+    "skin": "#ffe8d8",
+    "soft": []
   },
   "sora_news": {
     "accent": "#7cc3ee",
@@ -130,7 +140,8 @@
     "iris": 0.55,
     "lash": "#33252b",
     "lid": 0.7,
-    "skin": "#ffeadd"
+    "skin": "#ffeadd",
+    "soft": []
   },
   "yui_kanji": {
     "accent": "#1289a0",
@@ -161,6 +172,7 @@
     "iris": 0.55,
     "lash": "#141a26",
     "lid": 0.7,
-    "skin": "#ffefe8"
+    "skin": "#ffefe8",
+    "soft": []
   }
 }

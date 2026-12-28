@@ -26,6 +26,8 @@ export interface Model {
   bone(name: string): Bone;
   /** What hangs and swings: the bones of each chain, from the first to the last. */
   readonly chains: { name: string; bones: THREE.Bone[] }[];
+  /** What is soft of them: each a bone, and the one on it. */
+  readonly soft: string[];
   express(expression: Expression): void;
   /** How much of them is drawn, 0 to 1. */
   show(share: number): void;
@@ -87,6 +89,7 @@ export async function loadModel(stage: Stage, name: CastName, accent: string): P
       for (let k = 0; bones.has(`${chain}${k}`); k++) joints.push((bones.get(`${chain}${k}`) as Bone).object);
       return { name: chain, bones: joints };
     }),
+    soft: look.soft,
     express: (expression) => materials.express(expression),
     show: (share) => {
       materials.show(share);

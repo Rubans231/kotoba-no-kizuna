@@ -133,6 +133,8 @@ class Sculpture:
         self.atlas = atlas
         #: What hangs and swings: {name: (the bone it hangs on, its joints)}. Bones name0, name1...
         self.chains = {}
+        #: What is soft: {name: (the bone it hangs on, its two layers' places)}. Bones name0 and name1.
+        self.soft = {}
 
     def painted(self, name):
         """Whether a name is a painted piece of cloth, not a plain colour."""

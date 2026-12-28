@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Stage } from '../../scene3d/engine/stage';
 import { Feet } from './feet';
 import { runningAt, sprintingAt } from './gait';
+import { Flesh } from './flesh';
+import type { FleshLook } from './flesh';
 import { Idling, STANCES, during } from './idle';
 import type { Act, ArmRest, FootRest, Manner, StanceName } from './idle';
 import { Cloth } from './cloth';
@@ -94,6 +96,13 @@ const SKIRTS: [string, ClothLook][] = [
   ['pleat', { stiff: [320, 118], drag: 3.8, weight: 10, air: 1.5, follow: 0.62, thigh: [0.106, 0.078] }],
 ];
 
+/** What is soft of someone, by the start of its name. */
+const SOFT: [string, FleshLook][] = [
+  ['bust', { under: [3.4, 0.26, 0.55, 0.024], over: [2.5, 0.17, 0.8, 0.036] }],
+  ['seat', { under: [3.6, 0.28, 0.5, 0.02], over: [2.8, 0.19, 0.75, 0.032] }],
+  ['thigh', { under: [4.4, 0.26, 0.42, 0.012], over: [3.6, 0.2, 0.6, 0.018] }],
+];
+
 /** How each of them stands about. */
 const MANNERS: Partial<Record<string, Manner>> = {
   hero: { stances: ['easy', 'other', 'hip', 'behind'], acts: ['hair', 'look', 'stretch', 'cuff', 'heels', 'sway'], smile: 0.7, sway: 1 },
@@ -150,6 +159,12 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
     springs.add(bones, kind[1], inTheWay[kind[2]], chain.startsWith('skirt') ? overLegs(0.07) : chain.startsWith('coat') && overSkirt ? overLegs(0.092) : undefined);
   }
 
+  const flesh = new Flesh();
+  for (const name_ of model.soft) {
+    const look = SOFT.find(([start]) => name_.startsWith(start));
+    if (look) flesh.add(model.bone(`${name_}0`).object, model.bone(`${name_}1`).object, look[1]);
+  }
+  const seats = ['L', 'R'].flatMap((side) => (model.soft.includes(`seat${side}`) ? [model.bone(`seat${side}1`).object] : []));
   const idle = new Idling(manner);
   const feet = new Feet();
   const hand = new THREE.Vector3();
@@ -361,7 +376,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
         // They hang straight down from shoulders that lean, and stay behind as she sets off.
         const lag = clamp(push * 0.022, -0.22, 0.22);
         let fore = hang.fore.to(swung.fore * go + lag + (0.05 + drift(t, 6 + s) * 0.03 - bend * 0.8) * still, dt);
-        let away = hang.away.to(lerp(0.15 + breathLate * 0.014 + drift(t, 13 + s) * 0.01, swung.away, go) - chestLeans * s * 0.9 + Math.min(0.12, Math.abs(turning) * 0.012) + air * 0.55, dt);
+        let away = hang.away.to(lerp((model.soft.length ? 0.2 : 0.15) + breathLate * 0.014 + drift(t, 13 + s) * 0.01, swung.away, go) - chestLeans * s * 0.9 + Math.min(0.12, Math.abs(turning) * 0.012) + air * 0.55, dt);
         let turned = hang.turned.to(lerp(-0.3 + drift(t, 15 + s) * 0.05, swung.turned, go), dt);
         let elbow = hang.elbow.to(lerp(0.3 + drift(t, 17 + s) * 0.03, swung.elbow, go) + Math.abs(lag) * 0.5 + air * 0.45 + crouch * 0.25, dt);
         let curl = lerp(0.34 + drift(t, 8 + s) * 0.07, lerp(0.28, lerp(0.3, 0.75, sprint), run), go) - air * 0.1;
@@ -468,7 +483,9 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       root.updateMatrixWorld(true);
       wind.set(Math.sin(t * 0.7) * 0.32 + Math.sin(t * 2.3) * 0.16, 0, Math.cos(t * 0.5) * 0.28 + Math.sin(t * 1.9) * 0.16);
       // On a seat a coat lies on it; a skirt falls over the knees.
-      for (const cloth of cloths) cloth.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, sit, root.position.y + sit * SEAT_DROP + SEAT_TOP);
+      flesh.update(dt);
+      if (model.soft.length) root.updateMatrixWorld(true);
+      for (const cloth of cloths) cloth.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, sit, root.position.y + sit * SEAT_DROP + SEAT_TOP, seats);
       springs.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, root.position.y + (sit > 0.5 ? 0.8 : 0.02), sit);
       hand.copy(grip).applyMatrix4(model.bone('handR').object.matrixWorld);
     },
