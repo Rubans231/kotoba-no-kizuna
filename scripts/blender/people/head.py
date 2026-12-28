@@ -52,6 +52,10 @@ class Face:
     mouth: float = 1.0
     #: How wide the head is at places down its profile, to the one they share: [(how far down, how wide)]. Below 1 under the cheeks, the face runs into a small pointed chin.
     sides: tuple = ((0.0, 1.0), (1.0, 1.0))
+    #: Her profile, if she has her own: (height, how far forward the broad face is there, how much further the line of the nose and lips, how wide that is), m, from above down.
+    profile: tuple = ()
+    #: Her ear: lower and further back than the one they share, m.
+    ear: tuple = (0.0, 0.0)
 
 
 # From the crown to the neck: how far down, then the ring there by its front (y, z), its side (half width, y, z) and its back (y, z).
@@ -84,10 +88,29 @@ def face_uv(x, z):
     return np.stack([0.5 + x / 0.2, (1.66 - z) / 0.2], -1)
 
 
+#: From the bridge of the nose to the tip, m, and how far down the face is where, drawn from the side: the eye at 0, the chin at 1.
+BRIDGE, EYE_TO_CHIN = -0.0790, 0.0843
+
+
+def side_view(points):
+    """A profile measured on a drawing: (how far down, from the eye at 0 to the chin at 1; how far before the bridge of the nose, the broad face and then its middle line; how wide nose or lips are there, m), in that distance."""
+    return tuple((1.5492 - v * (0.0771 if v > 0 else 0.0905), BRIDGE - broad * EYE_TO_CHIN, (line - broad) * EYE_TO_CHIN, wide) for v, broad, line, wide in points)
+
+
 def skull(face, rows=76, columns=80):
     t = np.linspace(0, 1, rows)
+    if face.profile:
+        # Close together from the nose to the chin: lips are small.
+        rows, columns = 150, 116
+        t = np.interp(np.linspace(0, 1, rows), (0, 0.26, 0.82, 1), (0, 0.54, 0.875, 1))
     fy, fz, w, sy, sz, by, bz = (v[:, None] for v in through(PROFILE, at=t).T)
     w = w * through(face.sides, at=t)
+    if face.profile:
+        keys = np.array([(-z, y, line, wide) for z, y, line, wide in face.profile])
+        own = through(keys, at=np.clip(-fz[:, 0], keys[0, 0], keys[-1, 0]))
+        # Hers from the forehead to the chin, and what they share above and below.
+        share = (smoothstep(0.20, 0.42, t) * (1 - smoothstep(0.838, 0.872, t)))[:, None]
+        fy = fy + (own[:, 0:1] - fy) * share
     # More columns where the face is.
     a = around(columns)
     a = a - 0.46 * np.sin(a)
@@ -109,6 +132,9 @@ def skull(face, rows=76, columns=80):
     hollow = 0.0046 * bump(np.abs(x), face.apart + 0.001, 0.018) * bump(z, EYE[1] + 0.001, 0.0130)
     lips = 0.0022 * bump(x, 0, 0.0100) * bump(z, 1.5045, 0.0050) - 0.0020 * bump(x, 0, 0.013) * bump(z, 1.4930, 0.0045)
     cheek = 0.0016 * bump(np.abs(x), 0.044, 0.020) * bump(z, 1.5290, 0.0150)
+    if face.profile:
+        own = through(keys, at=np.clip(-np.broadcast_to(z, np.broadcast(x, y, z).shape).ravel(), keys[0, 0], keys[-1, 0])).reshape(*np.broadcast(x, y, z).shape, 3)
+        nose, bridge, lips = own[..., 1] * np.exp(-np.abs(x / own[..., 2]) ** 1.7), 0.0, 0.0
     y = y - ahead * (nose + bridge + lips + cheek - hollow)
     return np.stack(np.broadcast_arrays(x, y, z), -1), t, np.broadcast_to(np.where(front, 0, under * smoothstep(0.02, 0.25, np.abs(c))), np.broadcast(x, y).shape)
 
@@ -128,28 +154,43 @@ def add_head(m, face, build):
     m.add("face", points, face_uv(x, z), {"head": 1 - neck, "neck": neck}, ink=0.55 * (1 - np.maximum(under > 0, (t > 0.80) & (t < 0.95))) * (1 - bump(x, 0, 0.022) * bump(z, 1.5280, 0.024) * (points[..., 1] < 0)), shade=shade, normals=normals, caps=(True, False))
     beside = float(through(face.sides, at=[0.58])[0, 0])
     for s in (1, -1):
-        add_ear(m, s, beside)
+        add_ear(m, s, beside, face.ear)
     add_lashes(m, face, points, build)
 
 
-def add_ear(m, s, beside=1.0):
-    """From the height of the brow to the nose's: a rim that turns in, a bowl in it, and a lobe; leaning back, standing off a little behind."""
-    a = np.linspace(0, np.pi * 2, 29)
-    up, back = np.cos(a), np.sin(a)
-    # Wider at its top, narrow to the lobe.
-    outline = np.stack([back * (0.0150 + 0.0035 * up) + 0.0020 * up, up * 0.0255 - 0.0010], -1)
-    layers = (  # How large, how far out from the head, how soon in shadow.
-        (0.74, -0.0060, 0.44), (0.96, 0.0040, 0.50), (1.00, 0.0085, 0.54), (0.95, 0.0102, 0.56), (0.86, 0.0092, 0.50), (0.76, 0.0056, 0.34), (0.56, 0.0034, 0.28), (0.34, 0.0036, 0.30), (0.14, 0.0050, 0.36), (0.01, 0.0052, 0.38),
-    )
-    rows, shade = [], []
-    for size, out, dark in layers:
-        p = outline * size + (0.0018, 0.0015) * np.array(1 - size)
-        lean = np.stack([p[:, 0] * 0.97 + p[:, 1] * 0.22, p[:, 1] * 0.97 - p[:, 0] * 0.22], -1)
-        # Behind it stands further off; the lobe lies against the head.
-        off = 0.0790 * beside + out * (0.75 + 0.25 * up) + lean[:, 0] * 0.42
-        rows.append(np.stack([off * s, 0.0230 + lean[:, 0], 1.5430 + lean[:, 1]], -1))
-        shade.append(np.full(len(a), dark))
-    m.add("skin", np.array(rows), (0, 0), "head", ink=0.5, shade=np.array(shade), flip=s < 0)
+def _near(p, way):
+    """How far each point of a plane is from a drawn line."""
+    way = bend(way, 40)
+    return np.min(np.linalg.norm(p[..., None, :] - way, axis=-1), axis=-1)
+
+
+#: An ear, drawn from the side in halves of its own height and width (back, up): the roll of its rim, the fold inside it that forks above, and the edge of the bowl.
+RIM = [(-0.62, -0.02), (-0.74, 0.40), (-0.34, 0.82), (0.22, 0.86), (0.66, 0.52), (0.74, 0.02), (0.52, -0.44), (0.20, -0.70)]
+FOLD = [(0.02, 0.52), (0.34, 0.24), (0.38, -0.12), (0.16, -0.44), (-0.12, -0.52)]
+FORK = [(-0.36, 0.30), (-0.02, 0.34), (0.26, 0.24)]
+BOWL = [(-0.44, 0.04), (-0.12, 0.10), (0.10, -0.10), (0.04, -0.32), (-0.22, -0.40), (-0.42, -0.26)]
+
+
+def add_ear(m, s, beside=1.0, moved=(0.0, 0.0)):
+    """From the height of the eye to the mouth's: a rolled rim, a fold that forks under it, a bowl with its flap in front, and a lobe; leaning back, standing off a little behind."""
+    a = np.linspace(0, np.pi * 2, 57)
+    r = np.concatenate([[1.00, 1.00, 0.985], np.linspace(0.95, 0.02, 26)])[:, None]
+    # An egg, wide above and narrow to the lobe.
+    p = np.stack([r * np.sin(a), r * np.cos(a)], -1)
+    high = np.broadcast_to(smoothstep(0, 0.05, 1 - r), p.shape[:2]).copy()
+    raised = 0.0068 * np.exp(-((_near(p, RIM) / 0.17) ** 2)) + 0.0048 * np.exp(-((_near(p, FOLD) / 0.13) ** 2)) + 0.0030 * np.exp(-((_near(p, FORK) / 0.12) ** 2))
+    flap = np.exp(-(((p[..., 0] + 0.60) / 0.15) ** 2) - ((p[..., 1] + 0.16) / 0.17) ** 2)
+    lobe = np.exp(-((p[..., 0] - 0.02) ** 2 + (p[..., 1] + 0.84) ** 2) / 0.07)
+    bowl = np.exp(-(((p[..., 0] + 0.18) / 0.26) ** 2) - ((p[..., 1] + 0.16) / 0.24) ** 2)
+    out = 0.0040 + high * (raised + 0.0052 * flap + 0.0040 * lobe - 0.0050 * bowl)
+    out[0] = -0.0060
+    # The lines an ear is drawn with: deep under the rim and round the bowl.
+    line = np.exp(-((_near(p, [(x * 0.76, y * 0.80) for x, y in RIM[1:]]) / 0.075) ** 2)) * 0.9 + np.exp(-((_near(p, BOWL) / 0.075) ** 2)) + 0.55 * bowl
+    shade = 0.52 - 0.34 * np.clip(line, 0, 1) * smoothstep(0.02, 0.10, 1 - r)
+    x, up = p[..., 0] * (0.0158 + 0.0036 * p[..., 1]) + 0.0020 * p[..., 1], p[..., 1] * 0.0262
+    lean = np.stack([x * 0.97 + up * 0.24, up * 0.97 - x * 0.24], -1)
+    off = 0.0790 * beside + out * (0.80 + 0.20 * p[..., 1]) + lean[..., 0] * 0.40
+    m.add("skin", np.stack([off * s, 0.0230 + moved[1] + lean[..., 0], 1.5430 - moved[0] + lean[..., 1]], -1), (0, 0), "head", ink=0.5, shade=shade, flip=s < 0)
 
 
 # --- The lashes. ---

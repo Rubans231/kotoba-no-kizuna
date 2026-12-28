@@ -311,7 +311,8 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   the iris, the light that gathers in it, the pupil, one large light and some small ones. The lights are
   loose: they stay behind as the head moves, swing past and settle, and a blink squashes them. Hers are a
   lens, wider than high, with heavy lashes; how large, how far apart and where on the face they are was
-  measured from a reference (`Face` in `people/head.py`, `lens`).
+  measured from a reference (`Face` in `people/head.py`, `lens`). So is her profile: `FROM_THE_SIDE` in
+  `people/cast/hero.py` is a line traced from the side, from the forehead to the chin.
 - **Finished** (`src/features/scene3d/engine/finish.ts`, high quality only): after the scene is drawn,
   a figure's edges get a rim of light of one width, from the sun's side and fainter from the sky's, and
   the fringe casts its shadow on the face. Figures are found by their alpha, which says what each pixel

@@ -7,12 +7,22 @@ import numpy as np
 from .. import armour
 from ..armour import BUILD  # noqa: F401  (world_character.py reads it here)
 from ..hair import MIDDLE, SIZE, braid, chain_weights, hang, over_head, rope, scalp, tress
-from ..head import LENS_LOWER, LENS_UPPER, Face
+from ..head import LENS_LOWER, LENS_UPPER, Face, side_view
 from ..rig import moved
 from ..shapes import around, bump, curve, smoothstep, tube, unit
 
 NAME = "hero"
-FACE = Face(iris=("#54343f", "#c98d16", "#ffe53b"), lash="#34201f", brow="#6d6467", lip="#cf6f66", fleck="#fff6b0", tilt=0.0, open=1.0, dusk=0.95, pupil=0.62, size=1.35, upper=LENS_UPPER, lower=LENS_LOWER, lush=1.55, apart=0.0375, iris_size=0.425, low=0.655, brow_up=0.0005, mouth=0.76,
+#: Traced from two pictures of a head from the side, one from each: the forehead before the eyes, the nose up, the lips small but there, the chin a little back.
+FROM_THE_SIDE = side_view((
+    (-0.95, 0.125, 0.125, 0.02), (-0.7, 0.14, 0.14, 0.02), (-0.45, 0.122, 0.122, 0.02), (-0.25, 0.084, 0.084, 0.02), (-0.1, 0.032, 0.032, 0.02),
+    (0, -0.004, -0.002, 0.01), (0.05, -0.006, 0, 0.008), (0.1, 0, 0.004, 0.007), (0.16, 0.01, 0.026, 0.0066), (0.21, 0.018, 0.064, 0.0068),
+    (0.255, 0.024, 0.118, 0.0072), (0.29, 0.028, 0.182, 0.0078), (0.315, 0.03, 0.24, 0.008), (0.335, 0.032, 0.258, 0.008), (0.36, 0.034, 0.25, 0.0084),
+    (0.39, 0.038, 0.222, 0.0088), (0.42, 0.042, 0.18, 0.009), (0.455, 0.047, 0.14, 0.0094), (0.49, 0.052, 0.116, 0.01), (0.53, 0.055, 0.116, 0.0112),
+    (0.56, 0.055, 0.112, 0.012), (0.585, 0.054, 0.074, 0.013), (0.6, 0.052, 0.042, 0.014), (0.62, 0.048, 0.054, 0.013), (0.655, 0.038, 0.044, 0.012),
+    (0.69, 0.02, 0.01, 0.013), (0.73, -0.002, -0.018, 0.014), (0.79, -0.026, -0.036, 0.014), (0.86, -0.05, -0.052, 0.014), (0.93, -0.07, -0.066, 0.014),
+    (1, -0.092, -0.086, 0.014),
+))
+FACE = Face(iris=("#54343f", "#c98d16", "#ffe53b"), lash="#34201f", brow="#6d6467", lip="#cf6f66", fleck="#fff6b0", tilt=0.0, open=1.0, dusk=0.95, pupil=0.62, size=1.35, upper=LENS_UPPER, lower=LENS_LOWER, lush=1.55, profile=FROM_THE_SIDE, ear=(0.0075, 0.0040), apart=0.0375, iris_size=0.425, low=0.655, brow_up=0.0005, mouth=0.76,
             sides=((0.0, 1.0), (0.40, 0.985), (0.49, 0.957), (0.56, 0.937), (0.63, 0.928), (0.70, 0.912), (0.745, 0.885), (0.785, 0.857), (0.82, 0.885), (0.848, 0.87), (0.875, 0.95), (0.915, 1.0), (1.0, 1.0)))
 LOOK = {"hair": "#cdc9d0", "ends": "#ada1cb", "skin": "#ffe3d7", "accent": "#35e4ee"}
 atlas, paint_cloth = armour.SHEET.atlas, armour.SHEET.paint
@@ -91,12 +101,12 @@ def _swept(m):
 
 
 def _braids(m):
-    """One on each side, from above the ear up to the tie."""
+    """One on each side, out of the cut behind the ear and up to the tie."""
     for s in (1, -1):
-        path = over_head((95 * s, 97), (160 * s, 50), 0.022, 0.004, 7)
-        braid(m, path, 0.0098, lambda t: {"head": np.ones_like(t)}, turns=6)
-        # The lock it begins from.
-        tress(m, over_head((72 * s, 62), (97 * s, 97), 0.017, 0.004, 5), 0.0130, root=0.4, end=0.7, sharp=1.3, rows=10)
+        path = over_head((118 * s, 66), (160 * s, 47), 0.032, 0.003, 7)
+        # Its first turn comes up from under the hair.
+        path[0] = path[0] - unit(path[0] - MIDDLE) * 0.010
+        braid(m, path, 0.0098, lambda t: {"head": np.ones_like(t)}, turns=5)
 
 
 def _fringe(m):
@@ -152,22 +162,25 @@ def _sides(m):
             return p if deep is None else np.array([p[0], deep, p[2]])
 
         lower = 0 if s > 0 else 40
-        # Round the side, from behind the ear to the temple: the further back the longer, each a little over the one before.
-        for k, (turn, off, wide, low) in enumerate(((124, 0.022, 0.0330, 0.000), (106, 0.025, 0.0340, 0.006), (89, 0.027, 0.0340, 0.012), (73, 0.028, 0.0320, 0.020), (60, 0.027, 0.0270, 0.030))):
-            path = _round(turn * s, off, ((1.552, 1.00), (1.518, 0.95), (1.488, 0.80), (1.462 + low * 0.6, 0.64), (1.440 + low, 0.56)), 24)
-            tress(m, path, wide, thick=0.24, bones=_strand(m, near, path, 3, 0.52), tip=0.75, lean=0.15 * s, forks=((0.60, 0.6 * s * (-1) ** k, 0.42, 0.92),), rows=34, sharp=2.2, full=0.50, shade=0.43 + 0.02 * k, ink=0.5)
+        # Round the side in layers, from behind the ear to the temple: the further forward the shorter, and every tip sweeps to the front.
+        for k, (turn, off, wide, tip, sweep) in enumerate(((126, 0.022, 0.0320, 1.436, 0.018), (109, 0.024, 0.0320, 1.446, 0.024), (94, 0.026, 0.0290, 1.464, 0.026), (81, 0.028, 0.0240, 1.494, 0.022), (69, 0.028, 0.0190, 1.524, 0.016))):
+            mid = (1.556 + tip) / 2
+            path = _round(turn * s, off, ((1.556, 1.00), (mid + 0.012, 0.97), (mid - 0.022, 0.88), (tip + 0.012, 0.76), (tip, 0.68)), 24)
+            forward = smoothstep(0, 1, (1.560 - np.array([p[2] for p in path[-5:]])) / (1.560 - tip)) ** 1.5
+            path[-5:] = [p - np.array([0, sweep * f, 0]) for p, f in zip(path[-5:], forward)]
+            tress(m, path, wide, thick=0.26, bones=_strand(m, near, path, 3, 0.52), tip=0.75, lean=0.18 * s, forks=((0.56, 0.7 * s * (-1) ** k, 0.42, 0.90), (0.68, -0.6 * s * (-1) ** k, 0.34, 0.94)), rows=36, sharp=1.7, full=0.46, shade=0.43 + 0.02 * k, ink=0.5)
         # Over the cheek: its inner edge is the side of the face as it is seen. It swells out beside the eye and comes in to the jaw.
-        cheek = [q(66, 286), q(212, 396, -0.080), q(300, 550, -0.074), q(334, 720, -0.062), q(316, 880, -0.058), q(256, 1018, -0.062), q(180, 1120 + lower * 0.4, -0.074)]
-        tress(m, cheek, 94 * PIXEL, thick=0.22, bones=_strand(m, near, cheek, 3, 0.46), tip=0.55, lean=0.25 * s, forks=((0.54, -0.6 * s, 0.40, 0.86),), rows=34, sharp=2.0, full=0.54, ink=0.5)
-        over = [q(58, 282), q(190, 390, -0.088), q(266, 540, -0.086), q(292, 690, -0.076), q(276, 830, -0.072), q(228, 950 + lower * 0.5, -0.078)]
+        cheek = [q(66, 286), q(212, 396, -0.074), q(300, 550, -0.050), q(336, 720, -0.022), q(324, 880, -0.004), q(280, 1012, -0.004), q(214, 1108 + lower * 0.4, -0.022)]
+        tress(m, cheek, 74 * PIXEL, thick=0.22, bones=_strand(m, near, cheek, 3, 0.46), tip=0.55, lean=0.25 * s, forks=((0.54, -0.6 * s, 0.40, 0.86),), rows=34, sharp=2.0, full=0.54, ink=0.5)
+        over = [q(58, 282), q(190, 390, -0.084), q(270, 540, -0.064), q(306, 690, -0.040), q(300, 810, -0.028), q(262, 912 + lower * 0.5, -0.036)]
         tress(m, over, 38 * PIXEL, thick=0.24, bones=_strand(m, near, over, 3, 0.50), tip=0.4, lean=0.2 * s, rows=28, sharp=1.6, full=0.5, ink=0.5)
         # Long, out from under it: in a slow curve to the chest.
-        long = [q(150, 300), q(296, 430, -0.036), q(326, 610, -0.026), q(326, 820, -0.026), q(308, 1020, -0.038), q(258, 1210, -0.098), q(272, 1400 + lower, -0.130), q(344, 1580 + lower, -0.146), q(318, 1760 + lower, -0.158), q(258, 1880 + lower, -0.160)]
+        long = [q(150, 300), q(296, 430, -0.036), q(326, 610, -0.026), q(326, 820, -0.026), q(290, 1020, -0.042), q(232, 1210, -0.104), q(272, 1400 + lower, -0.130), q(344, 1580 + lower, -0.146), q(318, 1760 + lower, -0.158), q(258, 1880 + lower, -0.160)]
         tress(m, long, 60 * PIXEL, thick=0.26, bones=_strand(m, side, long, 7, 0.30), tip=0.95, lean=0.6 * s, forks=((0.52, 0.6 * s, 0.36, 0.72),), rows=46, sharp=1.7, full=0.40, ink=0.5)
-        thin = [q(160, 306), q(300, 440, -0.042), q(330, 640, -0.034), q(328, 860, -0.036), q(312, 1070, -0.054), q(284, 1270, -0.112), q(388, 1460 + lower, -0.128), q(372, 1640 + lower, -0.156)]
+        thin = [q(160, 306), q(300, 440, -0.042), q(330, 640, -0.034), q(328, 860, -0.036), q(290, 1070, -0.060), q(246, 1270, -0.118), q(388, 1460 + lower, -0.128), q(372, 1640 + lower, -0.156)]
         tress(m, thin, 17 * PIXEL, thick=0.4, bones=_strand(m, side, thin, 6, 0.30), tip=1.0, lean=0.5 * s, rows=40, sharp=2.0, full=0.45, ink=0.4)
         # An end that stands out.
-        flick = _round(68 * s, 0.034, ((1.560, 1.02), (1.526, 1.02), (1.502, 1.08), (1.490, 1.18)), 30)
+        flick = _round(74 * s, 0.034, ((1.560, 1.02), (1.526, 1.02), (1.502, 1.08), (1.490, 1.18)), 30)
         tress(m, flick, 0.0105, thick=0.3, bones=_strand(m, near, flick, 3, 0.6), tip=0.5, rows=26, sharp=1.7, full=0.5, ink=0.4)
     _nape(m)
 
@@ -191,8 +204,8 @@ STIFF = 0.20
 
 def _tail(m):
     """Up out of the tie, over, and down to the waist, wider and looser to its ends."""
-    spine = curve(TAIL, 20)
-    u = np.linspace(0, 1, 20)
+    spine = curve(TAIL, 90)
+    u = np.linspace(0, 1, 90)
     along = unit(np.gradient(spine, axis=0))
     side = np.array([1.0, 0, 0])
     out = np.cross(along, side)
@@ -212,7 +225,7 @@ def _tail(m):
         flick = smoothstep(0.74, 1.0, u / end)[:, None] * np.array([math.sin(a) * 0.026 + 0.010 * (-1) ** k, 0.018 * math.cos(a) + 0.008, 0.006])
         p = (spine + off + flick)[u <= end + 0.04]
         # Stiff where it leaves the band.
-        tress(m, p, width * 1.16, thick=0.26, bones=_strand(m, "tail", p, 7, STIFF), tip=0.85, inner=0.9, root=0.62, full=0.30, sharp=2.6, cup=0.24, outward=curve(way, 30), round_to=np.array([0, 0.10, 1.40]), lean=rng.uniform(-0.3, 0.3), ink=0.4, forks=((0.70, 0.8 * (-1) ** k, 0.45, 0.98),) if k % 2 and k < 17 else (), rows=30, shade=0.43 if k < 6 else 0.5)
+        tress(m, p, width * 1.16, thick=0.26, bones=_strand(m, "tail", p, 7, STIFF), close=-0.62, tip=0.85, inner=0.9, root=0.62, full=0.30, sharp=2.6, cup=0.24, outward=curve(way[:: 3], 44), round_to=np.array([0, 0.10, 1.40]), lean=rng.uniform(-0.3, 0.3), ink=0.4, forks=((0.70, 0.8 * (-1) ** k, 0.45, 0.98),) if k % 2 and k < 17 else (), rows=44, shade=0.43 if k < 6 else 0.5)
     # Its band.
     ring = np.linspace(0, math.tau, 25)
     for k in range(3):

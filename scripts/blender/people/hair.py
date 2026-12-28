@@ -192,31 +192,32 @@ def over_head(start, end, lift=0.016, arch=0.008, n=7):
     return MIDDLE + on * (SIZE + lift * smoothstep(-0.15, 0.3, t) + arch * np.sin(t * math.pi))
 
 
-def flowing(points, rows):
+def flowing(points, rows, close=0.30):
     """A curve with its corners rounded off, and how far along it each point is: hair doesn't break where a point was put."""
     p = curve(points, rows * 3)
     ease = np.ones(5) / 5
     for _ in range(6):
         q = np.stack([np.convolve(np.pad(p[:, k], 2, mode="reflect", reflect_type="odd"), ease, mode="valid") for k in range(3)], 1)
         p = np.vstack([p[:1], q[1:-1], p[-1:]])
-    # Closer together to its end, where it bends most.
+    # Closer together to its end, where it bends most (`close` below 0: to its root).
     long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
     at = np.linspace(0, 1, rows)
-    at = 1.30 * at - 0.30 * at**2
+    at = (1 + close) * at - close * at**2
     return np.stack([np.interp(at * long[-1], long, p[:, k]) for k in range(3)], 1), at
 
 
-def tress(m, points, width, thick=0.34, bones=None, tip=0.6, inner=1.0, root=0.5, end=0.0, full=0.42, sharp=1.9, cup=0.30, outward=None, round_to=MIDDLE, lean=0.0, forks=(), rows=20, shade=0.5, ink=0.8, soft=0.45, since=0.0):
+def tress(m, points, width, thick=0.34, bones=None, tip=0.6, inner=1.0, root=0.5, end=0.0, full=0.42, sharp=1.9, cup=0.30, outward=None, round_to=MIDDLE, lean=0.0, forks=(), rows=20, shade=0.5, ink=0.8, soft=0.45, since=0.0, close=0.30):
     """A thick lock with two sides: full in the middle, cupped round the head, drawn out to a point.
 
     `thick`, `cup`: how round its back is and how far its edges turn in, to its width.
     `full`: where it is widest; `end`: how wide it still is at the end (one that goes into a tie).
     `tip`: how much its end takes the second colour; `inner`: how much its inner side has.
     `lean`: how far it turns about itself to its end, radians.
+    `close`: where its rows are close together: to the tip, or below 0 to the root.
     `since`: how far down its hair it begins, for what leaves another.
     `forks`: (from where 0..1, to which side and how far in widths, how wide, how long) of each smaller lock that leaves it.
     """
-    path, t = flowing(points, rows)
+    path, t = flowing(points, rows, close)
     v = since + (1 - since) * t
     along = unit(np.gradient(path, axis=0))
     out = path - round_to if outward is None else np.broadcast_to(np.asarray(outward, float), path.shape)
