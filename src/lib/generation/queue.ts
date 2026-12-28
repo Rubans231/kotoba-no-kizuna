@@ -165,6 +165,8 @@ async function run(): Promise<void> {
           askedAgain = true;
           break;
         }
+        // What was made may be a step of something: the next one isn't left until someone asks again.
+        if ((await missing(producer)).some((task) => !tasks.some((made) => made.key === task.key))) askedAgain = true;
       }
     } while (askedAgain && !paused());
   } finally {

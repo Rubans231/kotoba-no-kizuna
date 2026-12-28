@@ -21,6 +21,8 @@ and moments" in the generation bar), one step at a time, so there is always one 
    out. With neither, the prop's name is shown.
 4. **Voices**: every line is spoken ahead into a file, in its speaker's voice.
 
+Each step follows the last at once.
+
 The player (`src/features/story/StoryPlayer.tsx`) shows the place with a slow pan, the cast
 standing in it with their faces and lip-sync (the one speaking lit, the others dimmed),
 props popping up, the line typed out in a dialogue box, and the questions. Click or Space

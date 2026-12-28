@@ -65,6 +65,17 @@ describe('generation queue', () => {
     expect(state.generation).toMatchObject({ running: false, done: 2, total: 2 });
   });
 
+  it('goes on with the next step of a thing as soon as one is made, and ends when there is none', async () => {
+    // As a story is made: what comes next is only known once this is done.
+    let step = 0;
+    const ran: number[] = [];
+    addProducer({ group: 'Steps', available: () => true, missing: () => (step < 4 ? [{ key: `step:${step}`, label: 'A step', run: async () => void ran.push(step++) }] : []) });
+    requestGeneration();
+    await settle();
+    expect(ran).toEqual([0, 1, 2, 3]);
+    expect(state.generation.running).toBe(false);
+  });
+
   it("skips what failed until it is started again, and doesn't run while paused", async () => {
     let fail = true;
     const tries: string[] = [];
