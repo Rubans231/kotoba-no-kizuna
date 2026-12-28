@@ -589,7 +589,9 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     const turning = dt > 0 ? turnTo(before, player.rotation.y) / dt : 0;
 
     const floor = rooms.inside ? rooms.floor : groundAt(moved.x, moved.z);
-    if (jump && !airborne) {
+    // On a seat the key gets you up; there is nothing to jump from.
+    if (jump && seat) standUp();
+    else if (jump && !airborne && sat < 0.2) {
       airborne = true;
       rising = JUMP;
     }

@@ -15,6 +15,8 @@ import { loadModel } from './model';
 import type { CastName } from './model';
 import { poseAt, standing as standingPose } from './poses';
 import { Springs } from './springs';
+import { Strands } from './strands';
+import type { StrandLook } from './strands';
 import type { Capsule, Drape, SpringLook } from './springs';
 
 /**
@@ -79,8 +81,6 @@ const SHOULDERS_DOWN = -0.075;
 const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
   ['fringe', { stiff: 620, drag: 16, weight: 1.5, air: 3.2, radius: 0.006, limit: 0.3, follow: 0.94 }, 'head'],
   ['back', { stiff: 360, drag: 12, weight: 2.5, air: 3.4, radius: 0.008, limit: 0.42, follow: 0.9 }, 'back'],
-  ['cheek', { stiff: 560, drag: 13, weight: 3, air: 1.1, radius: 0.006, limit: 0.2, follow: 0.95 }, 'head'],
-  ['nape', { stiff: 420, drag: 14, weight: 2, air: 1.2, radius: 0.004, limit: 0.2, follow: 0.94 }, 'head'],
   ['side', { stiff: 300, drag: 10, weight: 5, air: 1.5, radius: 0.008, limit: 0.5, follow: 0.88 }, 'back'],
   ['tail', { stiff: 130, drag: 8, weight: 8.5, air: 1.9, radius: 0.05, limit: 0.62, follow: 0.82 }, 'back'],
   ['long', { stiff: 120, drag: 7, weight: 7, air: 2.1, radius: 0.02, limit: 0.5, follow: 0.84 }, 'back'],
@@ -93,7 +93,16 @@ const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
 
 /** Skirts that are one cloth, by the start of their columns' names: short, light and pleated. (A long one hangs on chains of its own: SPRINGS.) */
 const SKIRTS: [string, ClothLook][] = [
-  ['pleat', { stiff: [320, 118], drag: 3.8, weight: 10, air: 1.5, follow: 0.62, thigh: [0.106, 0.078] }],
+  ['pleat', { stiff: [320, 120], drag: 3.8, weight: 16, air: 1.35, follow: 0.62, thigh: [0.094, 0.072] }],
+];
+
+/** Hair that is animated strand by strand, by the start of its name; what it keeps out of. (The companions' is one mass: SPRINGS.) */
+const HAIR: [string, StrandLook, 'head' | 'back'][] = [
+  // A bang moves a little, and comes back; what frames the face stays there.
+  ['hairfringe', { stiff: [900, 520], drag: 11, weight: 3, air: 2.2, follow: 0.94, ride: 0.8, bend: 0.26, loose: 0.6, radius: 0.005 }, 'head'],
+  ['haircheek', { stiff: [760, 300], drag: 10, weight: 7, air: 1.1, follow: 0.9, ride: 0.85, bend: 0.22, loose: 0.6, radius: 0.006 }, 'head'],
+  ['hairside', { stiff: [420, 40], drag: 6.5, weight: 9.8, air: 0.95, follow: 0.7, ride: 0.84, bend: 0.34, loose: 0.9, radius: 0.010 }, 'back'],
+  ['hairtail', { stiff: [620, 18], drag: 5.2, weight: 9.8, air: 1.7, follow: 0.5, ride: 0.8, bend: 0.36, loose: 1.1, radius: 0.014 }, 'back'],
 ];
 
 /** What is soft of someone, by the start of its name. */
@@ -153,7 +162,22 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
     const columns = model.chains.filter(({ name: chain }) => chain.startsWith(start)).map(({ bones }) => bones);
     return columns.length ? [new Cloth(columns, hips.object, ['L', 'R'].map((side) => ['leg', 'knee', 'foot'].map((part) => model.bone(part + side).object)), look)] : [];
   });
+  const strands = new Strands();
+  const onHair = {
+    head: [between('brain', 'brain', 0.096)],
+    back: [
+      between('brain', 'brain', 0.096), ...inTheWay.back.slice(1),
+      ...(model.has('packa0') ? [between('packa0', 'packb0', 0.052), between('packc0', 'packd0', 0.052)] : []),
+      ...(model.has('bustL1') ? [between('bustL1', 'bustR1', 0.046)] : []),
+      ...['L', 'R'].map((side) => between(`arm${side}`, `elbow${side}`, 0.056)),
+    ],
+  };
   for (const { name: chain, bones } of model.chains) {
+    const hair = HAIR.find(([start]) => chain.startsWith(start));
+    if (hair) {
+      strands.add(chain.slice(0, -1), bones, hair[1], onHair[hair[2]]);
+      continue;
+    }
     if (SKIRTS.some(([start]) => chain.startsWith(start))) continue;
     const kind = SPRINGS.find(([start]) => chain.startsWith(start));
     if (!kind) throw new Error(`Nothing says how ${chain} swings`);
@@ -345,13 +369,14 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
           toes = lerp(toes, 0.05 * s, air);
         }
         if (sit > 0.001) {
-          target.lerp(air3.set(ankle.x * 0.92 * s, ankle.y + sit * SEAT_DROP, ankle.z + 0.4 + (s === 1 ? 0.035 : -0.02)), sit);
+          // Knees together, the feet a little to one side.
+          target.lerp(air3.set(0.052 * s + 0.045, ankle.y + sit * SEAT_DROP, ankle.z + 0.38 + (s === 1 ? 0.05 : -0.03)), sit);
           pitch *= 1 - sit;
           toe *= 1 - sit;
-          toes = lerp(toes, 0.06 * s, sit);
+          toes = lerp(toes, 0.02 * s + 0.1, sit);
         }
         // The knee goes over the toes; running, straight ahead.
-        legs[side].reach(target, toes * lerp(0.8, 0.3, go * run) - 0.02 * s * go, toes, pitch, toe);
+        legs[side].reach(target, lerp(toes * lerp(0.8, 0.3, go * run) - 0.02 * s * go, -0.12 * s - 0.05, sit), toes, pitch, toe);
       }
 
       // --- The trunk: the chest is where it should be over the ground, whatever the hips do under it. ---
@@ -386,8 +411,10 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
         let curl = lerp(0.34 + drift(t, 8 + s) * 0.07, lerp(0.28, lerp(0.3, 0.75, sprint), run), go) - air * 0.1;
         let wrist = hang.wrist.to(swung.wrist * go - hang.fore.speed * 0.02, dt);
         fore = lerp(fore, -0.18 + (s === 1 ? -0.2 : 0.24), air);
-        fore = lerp(fore, -0.4, sit);
-        elbow = lerp(elbow, 0.74, sit);
+        fore = lerp(fore, -0.36, sit);
+        elbow = lerp(elbow, 0.86, sit);
+        turned = lerp(turned, -0.62, sit);
+        away = lerp(away, 0.16, sit);
         if (right) {
           // Something held is held up before them.
           fore = lerp(fore, -0.32 + fore * 0.3, hold);
@@ -490,6 +517,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       flesh.update(dt);
       if (model.soft.length) root.updateMatrixWorld(true);
       for (const cloth of cloths) cloth.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, sit, root.position.y + sit * SEAT_DROP + SEAT_TOP, seats);
+      if (strands.size) strands.update(dt, root, wind, root.position.y + (sit > 0.5 ? SEAT_DROP + SEAT_TOP : 0.02));
       springs.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, root.position.y + (sit > 0.5 ? 0.8 : 0.02), sit);
       hand.copy(grip).applyMatrix4(model.bone('handR').object.matrixWorld);
     },

@@ -291,7 +291,21 @@ def back(z):
     return moved(BUILD.stature, z, back=True)
 
 
-BUST = (0.057, 1.292)
+BUST = (0.061, 1.284)
+
+
+def breast(x, z):
+    """How full her breast is there, 0 to 1, by how far aside and how high she stands: round, not pointed. A long slope from above, fuller below its middle, and a fold under it."""
+    full = 0.0
+    for s in (1, -1):
+        aside = x * s - BUST[0]
+        aside = aside / np.where(aside > 0, 0.072, 0.060)
+        high = z - BUST[1]
+        high = high / np.where(high > 0, 0.104, 0.056)
+        inside = np.clip(1 - aside**2 - high**2, 0, 1)
+        # (Both sides in one: no crease where they meet.)
+        full = full + inside ** (4 * (1.0 + 0.35 * smoothstep(-0.1, 0.6, high)))
+    return full**0.25
 
 
 class Body(Shell):
@@ -300,12 +314,8 @@ class Body(Shell):
     def at(self, a, z, lift=0.0):
         p = super().at(a, z, lift)
         front = np.clip(np.cos(np.asarray(a, float)), 0, 1)
-        # Long from above, rounder below; a little out to the sides too.
-        high = np.where(p[..., 2] > BUST[1], bump(p[..., 2], BUST[1], 0.058), bump(p[..., 2], BUST[1], 0.039))
-        # (Both sides everywhere: no crease where they meet.)
-        full = (bump(p[..., 0], BUST[0], 0.043) + bump(p[..., 0], -BUST[0], 0.043)) * high * smoothstep(0.05, 0.6, front)
-        p[..., 1] -= 0.069 * full
-        p[..., 0] += np.clip(p[..., 0] / 0.03, -1, 1) * 0.009 * full
+        full = breast(p[..., 0], p[..., 2]) * smoothstep(0.02, 0.42, front)
+        p[..., 1] -= 0.058 * full
         return p
 
 
@@ -323,7 +333,7 @@ JACKET = Body([
 
 #: Each in two layers, one bone on the other: where each is, as she stands, on her left.
 SOFT = {
-    "bust": ("chest", (0.056, -0.075, 1.298), (0.060, -0.140, 1.288)),
+    "bust": ("chest", (0.060, -0.070, 1.300), (0.063, -0.118, 1.278)),
     "seat": ("hips", (0.062, 0.070, 0.935), (0.066, 0.140, 0.922)),
     "thigh": ("leg", (0.086, 0.020, 0.835), (0.104, 0.050, 0.820)),
 }
@@ -336,7 +346,7 @@ def _softened(points, bones, name, share, tight=0.9):
     for side, s in rig.SIDES:
         whose = smoothstep(-0.006, 0.014, x * s)
         much = np.clip(share, 0, 1) * whose
-        upper = smoothstep(0.42, 0.98, much)
+        upper = smoothstep(0.22, 1.0, much)
         given = np.minimum(much * 1.25, 1) * tight
         for b in out:
             if not b.startswith(name):
@@ -353,7 +363,7 @@ def _round(points, spot, wide, high):
 
 def _torso(points, tight=0.9):
     front = smoothstep(0.0, -0.055, points[..., 1])
-    return _softened(points, rig.torso(points), "bust", _round(points, SOFT["bust"][2], 0.056, 0.054) * front, tight)
+    return _softened(points, rig.torso(points), "bust", breast(points[..., 0], moved(BUILD.stature, points[..., 2])) ** 0.8 * front, tight)
 
 
 def _coat(points):
@@ -438,6 +448,9 @@ def pouch(m, at, turn, size, bones, tilt=0.0):
 
 def dress(m):
     up = Standing(m)
+    # What her hair lies on, besides her: the corners of the pack.
+    for name, x, z in (("packa", 0.055, 1.345), ("packb", -0.055, 1.345), ("packc", 0.050, 1.240), ("packd", -0.050, 1.240)):
+        m.marks[name] = ("chest", [np.array([x, 0.148, float(back(z))])])
     for name, (parent, under, over) in SOFT.items():
         for side, s in rig.SIDES:
             m.soft[name + side] = (parent + side if parent == "leg" else parent, [np.array([x * s, y, float(back(z))]) for x, y, z in (under, over)])
@@ -711,7 +724,7 @@ def _plates(m):
 #: How low the skirt comes, by degrees from the front to her left: short there, long at her right.
 HEM = [(-180, 0.802), (-158, 0.770), (-140, 0.752), (-110, 0.756), (-80, 0.768), (-52, 0.788), (-33, 0.812), (-15, 0.826), (15, 0.832), (45, 0.840), (75, 0.852), (110, 0.852), (145, 0.838), (180, 0.802)]
 WAIST = 1.0900
-HIPS = [(1.0900, 0.1060, 0.0860, 0.0900), (1.0500, 0.1340, 0.1000, 0.1260), (1.0000, 0.1670, 0.1180, 0.1720), (0.9400, 0.1950, 0.1370, 0.2060), (0.8700, 0.2180, 0.1570, 0.2220), (0.7500, 0.2460, 0.1850, 0.2360)]
+HIPS = [(1.0900, 0.1060, 0.0860, 0.0900), (1.0500, 0.1330, 0.0990, 0.1240), (1.0000, 0.1640, 0.1140, 0.1640), (0.9400, 0.1860, 0.1250, 0.1900), (0.8900, 0.1930, 0.1290, 0.1940), (0.7500, 0.1970, 0.1330, 0.1930)]
 #: Her legs: full at the top, slim from the knee.
 THIGHS = [(0.9200, 0.0820, 0.0060, 0.0810, 0.0880, 0.1220), (0.8600, 0.0870, 0.0060, 0.0870, 0.0910, 0.1210), (0.7900, 0.0885, 0.0050, 0.0850, 0.0890, 0.1030), (0.6800, 0.0875, 0.0010, 0.0720, 0.0785, 0.0815), (0.5700, 0.0865, -0.0040, 0.0575, 0.0620, 0.0620), (0.5000, 0.0868, -0.0070, 0.0485, 0.0520, 0.0500), *BARE_LEG[6:]]
 
@@ -746,11 +759,11 @@ def _skirts(m):
     a = np.concatenate([(k + np.array([0.0, 0.02, 0.5, 0.98])) / PLEATS for k in range(PLEATS)] + [[1.0]]) * math.tau
     inside = np.concatenate([np.array([0.0, -1.0, -0.35, 0.0])] * PLEATS + [[0.0]])
     t = np.linspace(0, 1, 22)[:, None]
-    for name, further, lift in (("under", 0.022, -0.0190), ("skirt", 0.0, 0.0)):
+    for name, further, lift in (("under", 0.022, -0.0100), ("skirt", 0.0, 0.0)):
         low = hem(np.minimum(a, math.tau - 1e-4)) - further
         top = WAIST - (0.110 if name == "under" else 0)
         z = top + (low - top) * t
-        deep = lift * (1 - 0.45 * smoothstep(0.5, 1.0, t)) + 0.0110 * inside * smoothstep(0.05, 0.5, t)
+        deep = lift * (1 - 0.45 * smoothstep(0.5, 1.0, t)) + 0.0090 * inside * smoothstep(0.05, 0.5, t)
         p = on_hips(np.broadcast_to(a, z.shape), z, deep)
         # Both follow the bones by how low they are, and not by how far down themselves: one never comes through the other.
         down_ = (WAIST - z) / (WAIST - low - further)
@@ -777,7 +790,7 @@ def _belts(m):
     turn = np.radians(np.linspace(0, 360, 73))
     for k, (middle, slant) in enumerate(((1.0480, 0.0550), (1.0560, -0.0500))):
         z = middle + slant * np.sin(turn)
-        p = on_hips(turn, z, 0.0100 + 0.0045 * k)
+        p = on_hips(turn, z, 0.0060 + 0.0035 * k)
         out = p - np.stack([0 * turn, np.full(73, 0.008), z], 1)
         ribbon(m, "belt", p, out, 0.0290, hips, thick=0.0040)
         for degrees, kind in (((-46, 0), (-62, 0), (44, 0), (150, 0)) if k == 0 else ((-28, 1), (36, 0), (-150, 0), (-128, 0))):
@@ -787,7 +800,7 @@ def _belts(m):
             else:
                 buckle(m, p[i], out[i], p[(i + 1) % 72] - p[i - 1], (0.0110, 0.0370), hips, thick=0.0032, bar=False)
     # Pouches over both hips.
-    for degrees, z, size in ((-54, 0.9620, (0.090, 0.048, 0.132)), (60, 0.9700, (0.080, 0.044, 0.118))):
+    for degrees, z, size in ((-116, 0.9640, (0.086, 0.044, 0.122)), (118, 0.9700, (0.078, 0.042, 0.112))):
         a = math.radians(degrees)
         # It hangs on the skirt's own bones there, and swings with it.
         pouch(m, on_hips(np.array(a), np.array(z), 0.030), a, size, {f"{_column(degrees)}1": 1.0})

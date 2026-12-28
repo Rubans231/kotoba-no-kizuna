@@ -323,9 +323,9 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   sprint.
 - **Moves** (`figure.ts`): keyed pose by pose for each gait (`poses.ts`, tested): landing, taking the
   weight, passing, pushing off. It comes from the hips, out and up over the leg that carries; the chest
-  stays square over them and the head level. Walking is an unhurried catwalk (0.9 strides a second), the
-  arms floating out from the body; jogging (1.5), an arm folds up to the ribs as it comes forward and
-  opens out behind; sprinting, they lean in, with the same beat and far longer strides. `sway` in
+  stays square over them and the head level. Walking is an unhurried catwalk (0.9 strides a second); jogging
+  (1.5) and sprinting, they lean in, with far longer strides. The elbows stay bent and by the waist, and
+  from the ribs up nothing sways: the chest is brought back over the way they go at the waist. `sway` in
   `MANNERS` is how much of it each of them does. What is keyed goes through springs (`Loose` in
   `keys.ts`, tested), so that the chest, the head, the elbow and the hand come late, one after the
   other, and settle. A foot on the ground stays exactly where it is until it leaves (`feet.ts`,
@@ -338,10 +338,14 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
 - **Swings** (`springs.ts`, tested): hair, cords, coats and long skirts hang on springs. They go along
   with the body's turning, never bend further than they should, and stay out of the head and the legs (a
   skirt lies across both). The same at any frame rate.
+- **Her hair** (`strands.ts`, tested) is animated lock by lock: each has bones of its own and hangs by its
+  weight, stiff at the root and soft to the end, a little heavier and later than the next. They part in
+  the wind and in a turn, and gather again; they go along with most of the head's bobbing, so that a run
+  doesn't throw them about, and lie on the head, the body and the pack. `HAIR` in `figure.ts` says how.
 - **Her skirt** (`cloth.ts`, tested) is one piece of cloth instead, from the waistband to the hem: columns
   of points held to their neighbours. It stays behind as the hips move, swirls in a turn, and the air
-  sends waves round it. A leg carries it up before it gets there, and it slides off. Over a lap it lies
-  forward, at the sides and behind on the seat. The pouches hang on it.
+  sends waves round it. A leg carries it up before it gets there, and it slides off. Standing it
+  hangs straight down from the hips; over a lap it lies along the thighs, and behind on the seat. The pouches hang on it.
 - **What is soft** (`flesh.ts`, tested): her chest, seat and thighs swing in two layers, one bone on the
   other. The lower moves little and quickly; the upper, which is whatever stands out the most, further,
   later and for longer. `SOFT` in `figure.ts` says how much; `SOFT` in `people/armour.py` where.

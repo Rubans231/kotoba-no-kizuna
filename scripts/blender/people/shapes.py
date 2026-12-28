@@ -135,6 +135,8 @@ class Sculpture:
         self.chains = {}
         #: What is soft: {name: (the bone it hangs on, its two layers' places)}. Bones name0 and name1.
         self.soft = {}
+        #: Places others keep out of: {name: (the bone it goes with, [where])}. Bones name0, which move nothing.
+        self.marks = {}
 
     def painted(self, name):
         """Whether a name is a painted piece of cloth, not a plain colour."""

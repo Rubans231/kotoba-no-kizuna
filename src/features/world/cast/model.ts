@@ -24,6 +24,7 @@ export interface Bone {
 export interface Model {
   readonly root: THREE.Group;
   bone(name: string): Bone;
+  has(name: string): boolean;
   /** What hangs and swings: the bones of each chain, from the first to the last. */
   readonly chains: { name: string; bones: THREE.Bone[] }[];
   /** What is soft of them: each a bone, and the one on it. */
@@ -84,6 +85,7 @@ export async function loadModel(stage: Stage, name: CastName, accent: string): P
       if (!bone) throw new Error(`${name} has no bone ${called}`);
       return bone;
     },
+    has: (called) => bones.has(called),
     chains: look.chains.map((chain) => {
       const joints: THREE.Bone[] = [];
       for (let k = 0; bones.has(`${chain}${k}`); k++) joints.push((bones.get(`${chain}${k}`) as Bone).object);

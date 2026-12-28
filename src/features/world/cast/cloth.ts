@@ -32,18 +32,17 @@ const MOST_STEPS = 14;
 const PUT = 15;
 const JUMPED = 2;
 const FASTEST = 5.5;
-/** From so far off a leg begins to lift it, m. */
-const SOFT = 0.085;
+/** From so far off a leg begins to lift it, m: hardly at all when it stands, so that the cloth hangs down by it; further the quicker it comes. */
+const SOFT: [still: number, quick: number] = [0.014, 0.08];
+/** So quick, m/s. */
+const QUICK = 2.2;
 /** Of the legs, what is within this of its own height counts, m. */
 const NEAR = 0.19;
 const PLACES = 6;
 /** How far what is round stands out from its middle, m. */
-const LUMP = 0.055;
+const LUMP = 0.034;
 /** How far each joint may turn from its cut, from the waist down, radians. */
 const LIMITS = [0.75, 1.05, 1.25, 1.35, 1.4];
-/** Over a lap: forward with the thighs; and out over the seat at the sides and behind, radians. */
-const LAP = 1.42;
-const SPREAD = 1.12;
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -81,6 +80,7 @@ export class Cloth {
   private left = 0;
   private clock = 0;
   private fresh = true;
+  private soft = SOFT[0];
   // Scratch.
   private readonly a = new THREE.Vector3();
   private readonly b = new THREE.Vector3();
@@ -124,8 +124,11 @@ export class Cloth {
     this.middle.setFromMatrixPosition(this.hips.matrixWorld);
     this.hips.getWorldQuaternion(this.tilt);
     let k = 0;
+    let quickest = 0;
     for (const leg of this.legs) {
       for (let j = 1; j < leg.length; j++, k++) {
+        // The knees, against the hips.
+        if (j === 1) quickest = Math.max(quickest, this.a.setFromMatrixPosition(leg[j].matrixWorld).sub(this.middle).distanceTo(this.b.subVectors(this.bones[k].to, this.middleWas).add(this.went)));
         this.bones[k].from.setFromMatrixPosition(leg[j - 1].matrixWorld);
         this.bones[k].to.setFromMatrixPosition(leg[j].matrixWorld);
       }
@@ -134,9 +137,11 @@ export class Cloth {
     under.forEach((lump, n) => this.lumps[n].setFromMatrixPosition(lump.matrixWorld));
     // Sitting, it is cut another way: forward over the thighs, out over the seat.
     this.out.forEach((out, c) => {
-      const front = Math.max(0, out.z);
-      const angle = lap * (SPREAD + (LAP - SPREAD) * Math.sqrt(front));
-      this.fold[c].setFromAxisAngle(this.a.crossVectors(DOWN, this.b.set(out.x * (1 - front * 0.8), 0, out.z).normalize()), angle);
+      // In front and at the sides along the thighs, falling off them; behind flat on the seat, and spread a little.
+      const behind = THREE.MathUtils.smoothstep(-out.z, 0.15, 0.75);
+      this.a.set(out.x * 0.42, -0.42 - Math.abs(out.x) * 0.30, 1).normalize();
+      this.b.set(out.x * 0.9, -0.62, out.z).normalize();
+      this.fold[c].identity().slerp(this.q.setFromUnitVectors(DOWN, this.a.lerp(this.b, behind).normalize()), lap);
     });
     if (this.fresh || this.went.length() > JUMPED) {
       this.fresh = false;
@@ -153,6 +158,7 @@ export class Cloth {
       const fast = this.went.length() / dt;
       this.speed.lerp(this.a.copy(this.went).divideScalar(dt).clampLength(0, fast > PUT ? 0 : FASTEST), 1 - Math.exp(-12 * dt));
     }
+    if (dt > 0) this.soft += (SOFT[0] + (SOFT[1] - SOFT[0]) * Math.min(1, quickest / dt / QUICK) - this.soft) * (1 - Math.exp(-9 * dt));
     this.air.copy(wind).sub(this.speed);
     this.part.identity().slerp(this.turned, this.look.follow);
     for (const points of [this.at, this.before])
@@ -214,7 +220,7 @@ export class Cloth {
         p.addScaledVector(this.air, look.air * down * gust * h2);
         // And under it: it fills.
         this.a.copy(this.out[c]).applyQuaternion(this.r);
-        p.addScaledVector(this.a, look.air * down * blown * 0.16 * gust * (1 - lap) * h2);
+        p.addScaledVector(this.a, look.air * down * blown * 0.09 * gust * (1 - lap) * h2);
         before[c][j + 1].copy(this.c);
       }
     }
@@ -224,7 +230,8 @@ export class Cloth {
         for (let j = 0; j < levels; j++) {
           const p = at[c][j + 1];
           if (lap < 0.98) this.lift(p, before[c][j + 1], c, pass ? 0.22 : 0.3, 1 - lap);
-          const lowest = lap > 0.3 && this.out[c].z < 0.45 ? Math.max(floor, seat) : floor;
+          if (lap > 0.05) this.rest(p, before[c][j + 1], lap);
+          const lowest = lap > 0.3 && this.out[c].z < 0.1 ? Math.max(floor, seat) : floor;
           if (p.y < lowest + 0.012) p.y = lowest + 0.012;
           this.length(at[c][j], p, c, j);
         }
@@ -270,11 +277,31 @@ export class Cloth {
       if (off < 1) furthest = Math.max(furthest, lump.dot(out) + LUMP - off * off * 0.10);
     }
     const short = furthest - p.dot(out);
-    if (short <= -SOFT) return;
-    const push = (short >= SOFT ? short : (short + SOFT) ** 2 / (4 * SOFT)) * share * much;
+    const { soft } = this;
+    if (short <= -soft) return;
+    const push = (short >= soft ? short : (short + soft) ** 2 / (4 * soft)) * share * much;
     p.addScaledVector(out, push);
     // Most of it is carried, and a little is thrown: it flows on over the knee.
     was.addScaledVector(out, push * 0.80);
+  }
+
+  /** Sitting it lies on the thighs, over them and down beside them. */
+  private rest(p: THREE.Vector3, was: THREE.Vector3, lap: number): void {
+    const each = this.bones.length / this.legs.length;
+    for (let k = 0; k < this.bones.length; k += each) {
+      const { from, to } = this.bones[k];
+      this.a.subVectors(to, from);
+      const along = THREE.MathUtils.clamp(this.b.subVectors(p, from).dot(this.a) / Math.max(1e-6, this.a.lengthSq()), 0, 1);
+      const thick = (this.look.thigh[0] + (this.look.thigh[1] - this.look.thigh[0]) * along) * lap + 0.004;
+      this.b.copy(from).addScaledVector(this.a, along);
+      this.a.subVectors(p, this.b);
+      const far = this.a.length();
+      if (far >= thick || far < 1e-6) continue;
+      // Out of it upwards rather than down: it lies on them, not under them.
+      this.a.y = Math.max(this.a.y, thick * 0.15);
+      p.copy(this.b).addScaledVector(this.a.normalize(), thick);
+      was.lerp(p, 0.6);
+    }
   }
 
   /** At its length from the joint above, and turned no further from its cut than it goes. */

@@ -19,6 +19,8 @@ export interface FleshLook {
 /** A push harder than this is someone being put somewhere, m/s. */
 const HARDEST = 2.5;
 const AXES = ['x', 'y', 'z'] as const;
+/** How far each way, to up and down: least out and in, or what is round comes to a point. */
+const WAYS = { x: 0.7, y: 1, z: 0.35 };
 
 class Layer {
   private readonly bone: THREE.Object3D;
@@ -43,7 +45,7 @@ class Layer {
       const before = loose.speed;
       loose.push(-push[axis] * this.share);
       loose.to(0, dt);
-      this.bone.position[axis] = this.rest[axis] + within(loose.value, axis === 'y' ? this.most : this.most * 0.7);
+      this.bone.position[axis] = this.rest[axis] + within(loose.value, this.most * WAYS[axis]);
       // The next one feels this one move too.
       push[axis] += (loose.speed - before) * 0.25;
     }

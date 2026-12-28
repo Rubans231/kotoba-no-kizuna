@@ -120,7 +120,7 @@ describe('a skirt', () => {
     expect(Math.abs(hem(8).y - before)).toBeLessThan(0.05);
     for (let k = 0; k < 180; k++) step(1 / 60, Math.min(1, k / 30));
     // In front forward, at the sides and behind on the seat.
-    expect(hem(0).z).toBeGreaterThan(0.28);
+    expect(hem(0).z).toBeGreaterThan(0.24);
     for (const c of [4, 8, 12]) expect(hips.localToWorld(hem(c)).y).toBeGreaterThan(0.49);
   });
 });

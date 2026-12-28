@@ -99,7 +99,7 @@ def make(name, shape_only):
     for _, part in sculpture.parts[of_head:]:
         part.points = proportions.stood(part.points)
     mesh, used = build(sculpture)
-    joints = rig.bones({**sculpture.chains, **sculpture.soft}, proportions)
+    joints = rig.bones({**sculpture.chains, **sculpture.soft, **sculpture.marks}, proportions)
     missing = set(used) - set(joints)
     if missing:
         raise RuntimeError(f"no such bones: {sorted(missing)}")
