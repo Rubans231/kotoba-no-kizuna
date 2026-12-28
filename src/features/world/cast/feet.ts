@@ -84,7 +84,7 @@ export class Feet {
         // Slowing, feet stay down for longer: not one that is in the air already, that finishes its step.
         const duty = foot.planted || p < foot.duty ? stride.duty : Math.min(foot.duty, stride.duty);
         const step = footAt(p, speed, { ...stride, duty });
-        const [x, z, out] = [asideWalking * s, step.z + ahead, 0.05 * s];
+        const [x, z, out] = [(asideWalking + step.aside) * s, step.z + ahead, 0.05 * s];
         const [hereX, hereZ] = this.local(foot, body, sin, cos);
         if (step.planted) {
           // It lands where its stride says, and stays there until it leaves, whatever the body does meanwhile.

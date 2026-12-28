@@ -309,17 +309,24 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   the fringe casts its shadow on the face. Figures are found by their alpha, which says what each pixel
   of them is and how far (`FIGURE_ALPHA`). Then the whole picture is graded: bright things spread
   softly, shadows and lights take the hour's colours (`LOOKS` in `atmosphere.ts`), corners are darker.
-- **Goes** (`locomotion.ts`, tested): a walk (1.6 m/s), a jog (3.6) and a sprint (7.6). While you
+- **Goes** (`locomotion.ts`, tested): a walk (1.1 m/s), a jog (3.6) and a sprint (7.6). While you
   hold a key you go where you steer at once, and a turn costs no speed. Momentum is only for letting
   go: then you run on through the slower gaits to a stand, about 1.4 m from a jog, about 5 m from a
   sprint.
-- **Moves** (`figure.ts`): each arm goes with the other leg (`gait.ts`, tested), the chest turns
-  against the hips and the head stays level. A foot on the ground stays exactly where it is until it
-  leaves (`feet.ts`, tested); the last steps of a stop go to where the body will come to rest, and the
-  foot behind joins the other. Arms and legs are solved to reach (`limbs.ts`).
+- **Moves** (`figure.ts`): keyed pose by pose for each gait (`poses.ts`, tested): landing, taking the
+  weight, passing, pushing off. It comes from the hips, out and up over the leg that carries; the chest
+  stays square over them and the head level. Walking is an unhurried catwalk (0.9 strides a second), the
+  arms floating out from the body; jogging (1.5), an arm folds up to the ribs as it comes forward and
+  opens out behind; sprinting, they lean in, with the same beat and far longer strides. `sway` in
+  `MANNERS` is how much of it each of them does. What is keyed goes through springs (`Loose` in
+  `keys.ts`, tested), so that the chest, the head, the elbow and the hand come late, one after the
+  other, and settle. A foot on the ground stays exactly where it is until it leaves (`feet.ts`,
+  tested); the last steps of a stop go to where the body will come to rest, and the foot behind joins
+  the other. Arms and legs are solved to reach (`limbs.ts`).
 - **Stands** (`idle.ts`, tested): with the weight on one leg, shifting now and then to another stance
   with a small step; fingers through the hair, a look round, a stretch, a cuff put straight, up on
-  the toes. Also jumping and landing, sitting, punching (R), waving (V), holding things.
+  the toes, a sway to a tune. Each is keyed part by part (`MOVES`), and let go of when you set off.
+  Also jumping and landing, sitting, punching (R), waving (V), holding things.
 - **Swings** (`springs.ts`, tested): hair, cords, coats and skirts hang on springs. They go along with
   the body's turning, never bend further than they should, and stay out of the head and the legs (a
   skirt lies across both). The same at any frame rate.

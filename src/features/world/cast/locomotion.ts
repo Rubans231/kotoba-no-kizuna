@@ -6,7 +6,7 @@
  */
 
 /** m/s. */
-export const WALK = 1.6;
+export const WALK = 1.1;
 export const JOG = 3.6;
 export const SPRINT = 7.6;
 

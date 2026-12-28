@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bodyAt, footAt, reach, strideAt } from './gait';
+import { footAt, reach, strideAt } from './gait';
+import { poseAt } from './poses';
 
 const SPEEDS = [0.5, 1.6, 2.5, 3.6, 5.5, 7.6, 10.6];
 
@@ -45,7 +46,7 @@ describe('a stride', () => {
   });
 
   it('is highest over the foot walking, and lowest running', () => {
-    const over = (speed: number) => bodyAt(strideAt(speed).duty / 2, speed, strideAt(speed)).y;
+    const over = (speed: number) => poseAt(strideAt(speed).duty / 2, speed).y;
     expect(over(1.6)).toBeGreaterThan(0);
     expect(over(5)).toBeLessThan(0);
     expect(over(0)).toBeCloseTo(0);
@@ -60,13 +61,42 @@ describe('a stride', () => {
       for (let phase = 0; phase < 1; phase += 0.01) {
         // How far the left foot is ahead of the right, and the left arm back.
         const ahead = footAt(phase, speed, stride).z - footAt(phase + 0.5, speed, stride).z;
-        const { leftArm } = bodyAt(phase, speed, stride);
+        const pose = poseAt(phase, speed);
+        const leftArm = pose.left.fore - pose.right.fore;
         together += ahead * leftArm;
         legs += ahead ** 2;
         arms += leftArm ** 2;
       }
       // 1 would be exactly in step; half a stride off would be -1.
       expect(together / Math.sqrt(legs * arms)).toBeGreaterThan(0.85);
+    }
+  });
+
+  it('comes from the hips: up and out on the side that carries, forward with the leg, and the shoulders stay square', () => {
+    for (const speed of SPEEDS.slice(1)) {
+      const stride = strideAt(speed);
+      const carrying = poseAt(stride.duty / 2, speed);
+      expect(carrying.roll).toBeGreaterThan(0.05);
+      expect(carrying.x).toBeGreaterThan(0);
+      // As the left foot lands its hip is forward (turned to the right).
+      expect(poseAt(0, speed).turn).toBeLessThan(-0.1);
+      let [hips, chest] = [0, 0];
+      for (let phase = 0; phase < 1; phase += 0.02) {
+        const pose = poseAt(phase, speed);
+        hips = Math.max(hips, Math.abs(pose.turn));
+        chest = Math.max(chest, Math.abs(pose.chestTurn));
+      }
+      expect(chest).toBeLessThan(hips * 0.3);
+    }
+  });
+
+  it('does to the right what it did to the left, half a stride later', () => {
+    for (const speed of SPEEDS) for (let phase = 0; phase < 0.5; phase += 0.07) {
+      const [a, b] = [poseAt(phase, speed), poseAt(phase + 0.5, speed)];
+      expect(b.roll).toBeCloseTo(-a.roll);
+      expect(b.turn).toBeCloseTo(-a.turn);
+      expect(b.y).toBeCloseTo(a.y);
+      expect(b.right.elbow).toBeCloseTo(a.left.elbow);
     }
   });
 });

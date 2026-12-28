@@ -1,22 +1,26 @@
 import * as THREE from 'three';
 import type { Stage } from '../../scene3d/engine/stage';
 import { Feet } from './feet';
-import { bodyAt, runningAt, sprintingAt, strideAt } from './gait';
+import { runningAt, sprintingAt } from './gait';
 import { Idling, STANCES, during } from './idle';
 import type { Act, ArmRest, FootRest, Manner, StanceName } from './idle';
+import { Loose } from './keys';
 import { Arm, Leg } from './limbs';
 import { loadModel } from './model';
 import type { CastName } from './model';
+import { poseAt, standing as standingPose } from './poses';
 import { Springs } from './springs';
 import type { Capsule, Drape, SpringLook } from './springs';
 
 /**
  * Someone of the cast, alive: the main character or a companion. They stand
  * with their weight on one leg, shift, and do small things with their hands;
- * walk, jog and sprint, arms against legs, the chest against the hips and the
- * head steady over them; brake through the slower gaits and step to a stand;
- * jump and land, sit, punch, wave, hold things. Hair and cloth swing after
- * them; they blink, look where they look, and smile.
+ * walk, jog and sprint from the hips, the chest and the head steady over them
+ * (poses.ts); brake through the slower gaits and step to a stand; jump and
+ * land, sit, punch, wave, hold things. Nothing of them is stiff: the chest,
+ * the head and each part of an arm goes after what moves it a little late, and
+ * a little too far (Loose). Hair and cloth swing after them; they blink, look
+ * where they look, and smile.
  */
 
 export interface Motion {
@@ -57,13 +61,15 @@ export const SEAT_DROP = 0.42;
 const LOWEST = 0.13;
 /** The arms are modelled held out (ARM_OUT in scripts/blender/people/rig.py): this lets them hang. */
 const ARMS_DOWN = 0.53;
+/** And the shoulders: as modelled they are a little up, as if held. */
+const SHOULDERS_DOWN = -0.075;
 
 /** How each chain swings, by the start of its name, and what it is kept out of. */
 const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
   ['fringe', { stiff: 620, drag: 16, weight: 1.5, air: 3.2, radius: 0.006, limit: 0.3, follow: 0.94 }, 'head'],
   ['back', { stiff: 360, drag: 12, weight: 2.5, air: 3.4, radius: 0.008, limit: 0.42, follow: 0.9 }, 'back'],
   ['side', { stiff: 210, drag: 9, weight: 4, air: 2.6, radius: 0.008, limit: 0.5, follow: 0.88 }, 'back'],
-  ['tail', { stiff: 130, drag: 6.5, weight: 6, air: 2.3, radius: 0.05, limit: 0.62, follow: 0.82 }, 'back'],
+  ['tail', { stiff: 130, drag: 8, weight: 8.5, air: 1.9, radius: 0.05, limit: 0.62, follow: 0.82 }, 'back'],
   ['long', { stiff: 120, drag: 7, weight: 7, air: 2.1, radius: 0.02, limit: 0.5, follow: 0.84 }, 'back'],
   ['cord', { stiff: 110, drag: 6, weight: 8, air: 1.9, radius: 0.006, limit: 0.8, follow: 0.82 }, 'back'],
   ['knot', { stiff: 420, drag: 9, weight: 6, air: 2.2, radius: 0.012, limit: 0.7, follow: 0.85 }, 'back'],
@@ -75,13 +81,13 @@ const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
 
 /** How each of them stands about. */
 const MANNERS: Partial<Record<string, Manner>> = {
-  hero: { stances: ['easy', 'other', 'hip', 'behind'], acts: ['hair', 'look', 'stretch', 'cuff', 'heels'], smile: 0.7 },
-  aoi_grammar: { stances: ['neat', 'easy'], acts: ['hair', 'look', 'heels'], smile: 0.45 },
-  rin_slang: { stances: ['both', 'hip', 'other', 'behind'], acts: ['stretch', 'look', 'cuff', 'heels'], smile: 1 },
-  yui_kanji: { stances: ['hip', 'easy', 'other'], acts: ['look', 'cuff', 'hair'], smile: 0.4 },
-  sora_news: { stances: ['neat', 'hip', 'easy'], acts: ['hair', 'look', 'heels'], smile: 0.9 },
+  hero: { stances: ['easy', 'other', 'hip', 'behind'], acts: ['hair', 'look', 'stretch', 'cuff', 'heels', 'sway'], smile: 0.7, sway: 1 },
+  aoi_grammar: { stances: ['neat', 'easy'], acts: ['hair', 'look', 'heels'], smile: 0.45, sway: 0.55 },
+  rin_slang: { stances: ['both', 'hip', 'other', 'behind'], acts: ['stretch', 'look', 'cuff', 'heels', 'sway'], smile: 1, sway: 0.8 },
+  yui_kanji: { stances: ['hip', 'easy', 'other'], acts: ['look', 'cuff', 'hair'], smile: 0.4, sway: 0.65 },
+  sora_news: { stances: ['neat', 'hip', 'easy'], acts: ['hair', 'look', 'heels'], smile: 0.9, sway: 0.7 },
 };
-const PLAIN: Manner = { stances: ['easy', 'other'], acts: ['look'], smile: 0.3 };
+const PLAIN: Manner = { stances: ['easy', 'other'], acts: ['look'], smile: 0.3, sway: 0.5 };
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 /** A little movement that never repeats: slow, about 1 at most. */
@@ -133,12 +139,11 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   const air3 = new THREE.Vector3();
   const wind = new THREE.Vector3();
   /** How they stand, going over from one stance to the next. */
-  const stand = { weight: 0, turn: 0, left: { ...STANCES[manner.stances[0]].left }, right: { ...STANCES[manner.stances[0]].right }, L: { hip: 0, behind: 0, front: 0 }, R: { hip: 0, behind: 0, front: 0 } };
+  const stand = { left: { ...STANCES[manner.stances[0]].left }, right: { ...STANCES[manner.stances[0]].right }, L: { hip: 0, behind: 0, front: 0 }, R: { hip: 0, behind: 0, front: 0 } };
   let pace = 0;
   let air = 0;
   let sit = 0;
   let landing = 0;
-  let lean = 0;
   let push = 0;
   let look = 0;
   let gaze = 0;
@@ -153,17 +158,33 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   let blinkIn = 2;
   let glance = { x: 0, y: 0, in: 1 };
   const place = { x: 0, z: 0, facing: 0 };
+  const body = standingPose();
+  // From one leg to the other takes its time, goes past, and settles.
+  const weight = new Loose(0.62, 0.62, STANCES[manner.stances[0]].weight);
+  const faces = new Loose(0.8, 0.7, STANCES[manner.stances[0]].turn);
+  const lean = new Loose(1.9, 0.6);
+  // The chest over the hips, the head over the chest; and thrown by setting off, braking, landing.
+  const chestTurn = new Loose(6, 0.7);
+  const chestRoll = new Loose(6.5, 0.62);
+  const thrown = new Loose(1.9, 0.36);
+  const nods = new Loose(2.6, 0.42);
+  const tilts = new Loose(2.2, 0.5);
+  const sinks = new Loose(2.6, 0.5);
+  /** Each part of an arm after the one above it: the hand last. */
+  const loose = () => ({ fore: new Loose(4.2, 0.46), away: new Loose(3, 0.42, 0.04), turned: new Loose(3.6, 0.55, -0.3), elbow: new Loose(3.3, 0.42, 0.24), wrist: new Loose(2.8, 0.34) });
+  const hangs = { L: loose(), R: loose() };
   let started = false;
   let begun: Act | undefined;
 
   /** An arm: forward (-) and back (+) at the shoulder, away from the body, turned in, bent at the elbow. */
-  const arm = (side: 'L' | 'R', swing: number, away: number, turn: number, elbow: number, curl: number, wrist = 0) => {
+  const arm = (side: 'L' | 'R', swing: number, away: number, turn: number, elbow: number, curl: number, wrist = 0, out = 0) => {
     const s = side === 'L' ? 1 : -1;
     pose(`arm${side}`, swing, turn * s, (away - ARMS_DOWN) * s, 'ZXY');
     pose(`elbow${side}`, -elbow, 0, 0);
-    pose(`hand${side}`, -0.06 + wrist, 0, -0.05 * s);
-    pose(`fingers${side}`, 0, 0, -curl * 0.85 * s);
-    pose(`tips${side}`, 0, 0, -curl * 1.05 * s);
+    pose(`hand${side}`, -0.06 + wrist, 0, (out - 0.05) * s);
+    // A hand at rest is bent more at its tips than at the knuckles.
+    pose(`fingers${side}`, 0, 0, -curl * 0.75 * s);
+    pose(`tips${side}`, 0, 0, -(curl * 1.0 + 0.12) * s);
     pose(`thumb${side}`, curl * 0.4, 0, -curl * 0.35 * s);
   };
   /** A point of a bone's own space, in the world. */
@@ -188,7 +209,16 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       hold += (Number(holding !== undefined) - hold) * ease(8);
       both += (Number(holding === 'arms') - both) * ease(8);
       talk += (Number(talking) - talk) * ease(10);
-      if (wasAirborne && !airborne) landing = 1;
+      if (wasAirborne && !airborne) {
+        landing = 1;
+        // It goes through all of them.
+        nods.push(2.2);
+        thrown.push(1.1);
+        for (const side of ['L', 'R'] as const) {
+          hangs[side].elbow.push(4);
+          hangs[side].away.push(-1.5);
+        }
+      }
       wasAirborne = airborne;
       landing = Math.max(0, landing - dt * 2.9);
       const crouch = during(1 - landing, 0.22, 0.72) * (landing > 0 ? 1 : 0) * (1 - smoothstep(pace, 2, 7) * 0.6);
@@ -208,54 +238,60 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       idle.step(dt, busy);
       if (asked) idle.stance = asked;
       const stance = STANCES[idle.stance];
-      const over = ease(2.2);
-      stand.weight += (stance.weight - stand.weight) * over;
-      stand.turn += (stance.turn - stand.turn) * over;
+      // Never quite still: a little more on this leg, a little less.
+      weight.to(stance.weight + drift(t, 1) * 0.2, dt);
+      faces.to(stance.turn + drift(t, 7) * 0.05, dt);
       // A foot's place changes at once: it takes a step there.
       Object.assign(stand.left, stance.left satisfies FootRest);
       Object.assign(stand.right, stance.right satisfies FootRest);
       for (const [side, rest] of [['L', stance.leftArm], ['R', stance.rightArm]] as const)
-        for (const kind of ['hip', 'behind', 'front'] as const satisfies ArmRest[]) stand[side][kind] += (Number(rest === kind && !busy && !(idle.act && idle.act !== 'look' && idle.act !== 'heels')) - stand[side][kind]) * ease(3.4);
+        for (const kind of ['hip', 'behind', 'front'] as const satisfies ArmRest[]) stand[side][kind] += (Number(rest === kind && !busy && !(idle.act && idle.act !== 'look' && idle.act !== 'heels' && idle.act !== 'sway')) - stand[side][kind]) * ease(3.4);
 
       // --- The feet. Braking, they land further out in front. ---
-      feet.update(dt, airborne || sitting ? 0 : speed, place, stand, lerp(0.058, lerp(0.032, 0.016, sprint), run), clamp(-push * 0.011, -0.03, 0.09) * (feet.going ? 1 : 0), change);
+      feet.update(dt, airborne || sitting ? 0 : speed, place, stand, lerp(lerp(0.05, 0.006, manner.sway), lerp(0.014, 0.01, sprint), run), clamp(-push * 0.011, -0.03, 0.09) * (feet.going ? 1 : 0), change);
       standing += (Number(!feet.going) - standing) * ease(6);
       const still = standing * (1 - air) * (1 - sit);
       const go = (1 - standing) * (1 - air) * (1 - sit);
-      const stride = strideAt(pace);
-      const body = bodyAt(feet.phase, pace, stride);
-      const heels = idle.of('heels', 0.3, 0.35) * still;
-      const stretch = idle.of('stretch', 0.3, 0.26) * still;
-      const tidy = idle.of('hair', 0.24, 0.3) * still;
-      const cuff = idle.of('cuff', 0.24, 0.28) * still;
-      const looking = idle.of('look', 0.2, 0.24) * still;
+      poseAt(feet.phase, pace, manner.sway, body);
+      const toes_ = Math.max(0, idle.move('toes')) * still;
+      const stretch = idle.move('hand', 'stretch') * still;
+      const tidy = idle.move('hand', 'hair') * still;
+      const cuff = idle.move('hand', 'cuff') * still;
       const breath = Math.sin(t * (1.55 + effort * 2.8)) * (0.55 + effort * 0.9);
+      // The shoulders come up after the chest has filled.
+      const breathLate = Math.sin(t * (1.55 + effort * 2.8) - 0.7) * (0.55 + effort * 0.9);
+      thrown.to(clamp(push * 0.011, -0.11, 0.11), dt);
 
-      // --- The hips: over the foot that carries, and never higher than the legs reach. ---
-      const sway = stand.weight + drift(t, 1) * 0.12;
-      const twist = body.turn * go + stand.turn * still * 0.5;
-      const drop = body.drop * go + (-stand.weight * 0.075 + drift(t, 2) * 0.006) * still;
-      const forward = go * lerp(0.03, lerp(0.1, 0.23, sprint), run) + clamp(push * 0.016, -0.16, 0.16) + crouch * 0.3 + air * 0.05;
-      const bob = body.y * go + breath * 0.0012 * still + stretch * 0.004;
-      const x = body.x * go + sway * 0.03 * still;
-      const z = go * lerp(0.01, 0.025, run) - crouch * 0.035 + drift(t, 3) * 0.004 * still;
-      let fits = 0;
+      // --- The hips: out over the foot that carries and up on its side, and never higher than the legs reach. ---
+      const twist = body.turn * go + (faces.value * 0.55 + idle.move('turn') * 0.3) * still;
+      const roll = body.roll * go + (weight.value * 0.16 + idle.move('side') * 3) * still;
+      const forward = go * lerp(-0.045, lerp(0.2, 0.42, sprint), run) + thrown.value + crouch * 0.3 + air * 0.05;
+      // Going over from one leg to the other they sink a little between.
+      const between_ = sinks.to(Math.min(0.03, Math.abs(weight.speed) * 0.012) * still, dt);
+      const bob = body.y * go + breath * 0.0015 * still - between_ - idle.move('dip') * still;
+      const x = body.x * go + (weight.value * 0.056 + idle.move('side')) * still;
+      const z = go * lerp(0.01, 0.025, run) - crouch * 0.035 + (drift(t, 3) * 0.006 - idle.move('bend') * 0.08) * still;
+      // As high as the leg that carries lets them, walking: it is straight as they pass over it.
+      let fits = -1;
       for (const [foot, s] of [[feet.left, 1], [feet.right, -1]] as const) {
-        if (!foot.planted || air > 0.5 || sit > 0.5) continue;
+        // Walking, the leg that comes through counts too: they settle onto it as it lands, and don't drop.
+        if ((!foot.planted && run > 0.3) || air > 0.5 || sit > 0.5) continue;
         const aside = hipSocket.x * s + x - foot.at.x;
         const ahead = hipSocket.z + hips.place.z + z - (foot.at.z + ankle.z);
         const up = Math.sqrt(Math.max(0.2, (legs.L.length * 0.992) ** 2 - aside * aside - ahead * ahead));
-        fits = Math.max(fits, hips.place.y + bob + hipSocket.y - (ankle.y + foot.at.y + up));
+        fits = Math.max(fits, hips.place.y + bob + hipSocket.y + Math.sin(roll) * hipSocket.x * s - (ankle.y + foot.at.y + up));
       }
-      low += (Math.max(Math.min(fits, LOWEST), go * lerp(0.01, lerp(0.045, 0.06, sprint), run)) - low) * ease(fits > low ? 22 : 9);
-      hips.object.position.set(hips.place.x + x, hips.place.y - low + bob - crouch * 0.2 - air * 0.02 + heels * 0.035, hips.place.z + z);
-      pose('hips', forward * 0.4 - sit * 0.14, twist, drop);
+      low += (Math.max(Math.min(fits, LOWEST), go * lerp(-0.012, lerp(0.045, 0.06, sprint), run)) - low) * ease(fits > low ? 24 : lerp(9, 15, go * (1 - run)));
+      hips.object.position.set(hips.place.x + x, hips.place.y - low + bob - crouch * 0.2 - air * 0.02 + toes_ * 0.05, hips.place.z + z);
+      // Standing easy: the small of the back hollow, the chest over it, nothing held in.
+      const easy = still * 0.075;
+      pose('hips', forward * 0.6 + body.tip * go + easy - sit * 0.14, twist, roll);
 
       // --- The legs. ---
       for (const [side, s, foot] of [['L', 1, feet.left], ['R', -1, feet.right]] as const) {
-        target.set(foot.at.x, ankle.y + foot.at.y + heels * 0.045, ankle.z + foot.at.z);
-        let pitch = foot.pitch + heels * 0.42;
-        let toe = foot.toe + heels * 0.4;
+        target.set(foot.at.x, ankle.y + foot.at.y + toes_ * 0.06, ankle.z + foot.at.z);
+        let pitch = foot.pitch + toes_ * 0.52;
+        let toe = foot.toe + toes_ * 0.48;
         let toes = foot.turn;
         if (air > 0.001) {
           // Up: one knee high, the other leg trailing. Down: both reaching for the ground.
@@ -276,31 +312,34 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
         legs[side].reach(target, toes * lerp(0.8, 0.3, go * run) - 0.02 * s * go, toes, pitch, toe);
       }
 
-      // --- The trunk, against the hips: what the chest and the head don't do is what makes it a body. ---
+      // --- The trunk: the chest is where it should be over the ground, whatever the hips do under it. ---
       const jab = Math.sin(Math.min(1, punch) * Math.PI);
-      const counter = -body.turn * go * lerp(1.9, 2.3, run);
-      const about = looking * Math.sin(idle.at * Math.PI * 2.2 - 0.4);
-      const back = -drop;
-      pose('spine', forward * 0.35 + sit * 0.1 - breath * 0.004 - stretch * 0.1, counter * 0.4 + jab * 0.25 + about * 0.12 - stand.turn * still * 0.2, back * 0.75 + drift(t, 4) * 0.008 * still);
-      pose('chest', forward * 0.25 + breath * 0.014 + sit * 0.05 - stretch * 0.14 - stand.L.behind * 0.04 + cuff * 0.05, counter * 0.6 + jab * 0.4 + about * 0.2 - stand.turn * still * 0.2, back * 0.6 + drift(t, 5) * 0.008 * still);
-      for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-        const armBack = body.leftArm * s * go;
-        pose(`shoulder${side}`, 0, -armBack * lerp(0.05, 0.15, run) * s, s * (breath * 0.013 + air * 0.1 + stretch * 0.34 + crouch * 0.05 - stand[side].hip * 0.03 + (side === 'R' ? tidy * 0.12 : 0)));
+      const turnOver = chestTurn.to(body.chestTurn * go + (faces.value * 0.15 + idle.move('turn') + drift(t, 12) * 0.012) * still - twist, dt);
+      const rollOver = chestRoll.to(body.chestRoll * go - (weight.value * 0.085 + idle.move('lean')) * still - roll, dt);
+      const bend = idle.move('bend') * still;
+      // Bent where she is narrow, and less in the ribs.
+      pose('spine', forward * 0.25 - body.tip * go * 0.85 - easy * 1.5 + thrown.value * 0.3 + sit * 0.1 - breath * 0.004 + bend * 0.45, turnOver * 0.5 + jab * 0.25, rollOver * 0.6 + drift(t, 4) * 0.01 * still);
+      pose('chest', forward * 0.15 + easy * 0.35 + breath * 0.02 + sit * 0.05 + bend * 0.55 + thrown.value * 0.35 - stand.L.behind * 0.05, turnOver * 0.5 + jab * 0.4, rollOver * 0.4 + drift(t, 5) * 0.01 * still);
+      const chestFaces = twist + turnOver;
+      const chestLeans = roll + rollOver;
+      const shrug = idle.move('shrug') * still;
+      for (const [side, s, swung] of [['L', 1, body.left], ['R', -1, body.right]] as const) {
+        // A shoulder goes a little along with its arm, and no further.
+        pose(`shoulder${side}`, 0, swung.fore * go * lerp(0.05, lerp(0.03, 0.07, sprint), run) * s, s * (SHOULDERS_DOWN * (1 - Math.max(stretch, air)) + breathLate * 0.022 + air * 0.1 + shrug + crouch * 0.05 - stand[side].hip * 0.03 + (side === 'R' ? tidy * 0.12 : 0)));
       }
 
-      // --- The arms: each with the other leg; walking they hang and swing, running they are bent and drive. ---
-      for (const [side, s] of [['L', 1], ['R', -1]] as const) {
+      // --- The arms: loose from the shoulder; each with the other leg. ---
+      for (const [side, s, swung] of [['L', 1, body.left], ['R', -1, body.right]] as const) {
         const right = side === 'R';
-        const swing = body.leftArm * s;
-        const backward = Math.max(0, swing);
-        const onward = Math.max(0, -swing);
-        let fore = go * lerp(backward * 0.34 - onward * 0.32, lerp(0.12 + backward * 0.62 - onward * 0.42, 0.08 + backward * 0.92 - onward * 0.86, sprint), run) + still * (0.035 + drift(t, 6 + s) * 0.012);
-        let away = lerp(0.1 + breath * 0.006, lerp(0.09, 0.17, sprint) + backward * 0.09, go * run) + air * 0.55 - stand.weight * s * 0.02 * still;
-        // In front of the chest as it comes forward, not across it.
-        let turned = lerp(-0.22, lerp(-0.14, -0.34, onward), go * run);
-        let elbow = lerp(0.2 + onward * 0.16 * go, lerp(1.42, 1.5, sprint) + onward * lerp(0.2, 0.42, sprint) - backward * lerp(0.16, 0.3, sprint), go * run) + air * 0.45 + crouch * 0.25;
-        let curl = lerp(0.3 + drift(t, 8 + s) * 0.04, lerp(0.62, 0.9, sprint), go * run) - air * 0.1;
-        let wrist = go * run * 0.08;
+        const hang = hangs[side];
+        // They hang straight down from shoulders that lean, and stay behind as she sets off.
+        const lag = clamp(push * 0.022, -0.22, 0.22);
+        let fore = hang.fore.to(swung.fore * go + lag + (0.05 + drift(t, 6 + s) * 0.03 - bend * 0.8) * still, dt);
+        let away = hang.away.to(lerp(0.15 + breathLate * 0.014 + drift(t, 13 + s) * 0.01, swung.away, go) - chestLeans * s * 0.9 + Math.min(0.12, Math.abs(turning) * 0.012) + air * 0.55, dt);
+        let turned = hang.turned.to(lerp(-0.3 + drift(t, 15 + s) * 0.05, swung.turned, go), dt);
+        let elbow = hang.elbow.to(lerp(0.3 + drift(t, 17 + s) * 0.03, swung.elbow, go) + Math.abs(lag) * 0.5 + air * 0.45 + crouch * 0.25, dt);
+        let curl = lerp(0.34 + drift(t, 8 + s) * 0.07, lerp(0.28, lerp(0.3, 0.75, sprint), run), go) - air * 0.1;
+        let wrist = hang.wrist.to(swung.wrist * go - hang.fore.speed * 0.02, dt);
         fore = lerp(fore, -0.18 + (s === 1 ? -0.2 : 0.24), air);
         fore = lerp(fore, -0.4, sit);
         elbow = lerp(elbow, 0.74, sit);
@@ -330,7 +369,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
         }
         curl = lerp(curl, 0.12, Math.max(stretch * 0.6, right ? tidy : 0));
         curl = lerp(curl, 0.5, stand[side].hip);
-        arm(side, fore, away, turned, elbow, curl, wrist);
+        arm(side, fore, away, turned, elbow, curl, wrist, swung.hand * go * (1 - air) * (1 - (right ? Math.max(hold, wave > 0 ? 1 : 0, jab) : Math.max(both, jab))) + 0.12 * still * (1 - sit));
       }
 
       // --- The head and the face: the eyes go first, the head after them, and it stays level over the run. ---
@@ -342,21 +381,20 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
         if (away && Math.random() < 0.35) blinkIn = Math.min(blinkIn, 0);
       }
       const to = clamp(wanted, -1.15, 1.15);
-      const facing = to * (1 - go * run * 0.55) + (drift(t, 9) * 0.09 + glance.x * 0.16) * still * (Math.abs(to) < 0.3 ? 1 : 0.3) + about * 0.75 + clamp(turning * 0.09, -0.45, 0.45) * go;
-      look += (facing - look) * ease(4.2);
-      gaze += (clamp((facing - look) * 1.5 + glance.x * still * 0.8 + about * 0.3, -1, 1) - gaze) * ease(16);
-      const hipsTurn = twist + counter;
-      pose('neck', -forward * 0.45 - 0.02 + cuff * 0.12 - stretch * 0.05, look * 0.4 - hipsTurn * 0.5 - stand.turn * still * 0.2, -back * 0.2);
-      pose(
-        'head',
-        -forward * 0.5 + crouch * 0.1 + breath * 0.005 - stretch * 0.16 + cuff * 0.26 + tidy * 0.1 + sit * 0.05 + drift(t, 10) * 0.018 * still - glance.y * 0.08 * still,
-        look * 0.6 - hipsTurn * 0.5 - tidy * 0.14,
-        -back * 0.3 + (drift(t, 11) * 0.03 + stand.weight * 0.035) * still - tidy * 0.16 - look * 0.05,
-      );
+      const glances = (drift(t, 9) * 0.09 + glance.x * 0.16) * still * (Math.abs(to) < 0.3 ? 1 : 0.3);
+      // Into a turn the head goes first.
+      const facing = to * (1 - go * run * 0.55) + glances + clamp(turning * 0.06, -0.4, 0.4) * go;
+      look += (facing - look) * ease(5.5);
+      const about = idle.move('look') * still;
+      gaze += (clamp((facing - look) * 1.5 + glance.x * still * 0.8 + about * 0.9, -1, 1) - gaze) * ease(16);
+      const nod = nods.to(idle.move('nod') * still + body.nod * go + thrown.value * 0.5 + crouch * 0.1 - breath * 0.01 + drift(t, 10) * 0.03 * still - glance.y * 0.08 * still + sit * 0.05, dt);
+      const tilt = tilts.to((drift(t, 11) * 0.045 + weight.value * 0.07 - idle.move('tilt')) * still - look * 0.06 - clamp(turning * 0.012, -0.07, 0.07) * go, dt);
+      const level = -forward - thrown.value * 0.65;
+      pose('neck', level * 0.5 - bend * 0.3 - 0.02 + nod * 0.35, (look + about - chestFaces) * 0.42, (tilt - chestLeans) * 0.45);
+      pose('head', level * 0.5 - bend * 0.3 + nod * 0.65, (look + about - chestFaces) * 0.58, (tilt - chestLeans) * 0.55);
 
       // --- Hands that touch something: brought exactly there. ---
-      leaning.rotation.z = lean;
-      lean += (clamp(-turning * 0.03, -0.2, 0.2) * go * (0.3 + run * 0.7) - lean) * ease(7);
+      leaning.rotation.z = lean.to(clamp(-turning * 0.022, -0.17, 0.17) * go * (0.3 + run * 0.7), dt);
       const reaches = Math.max(stretch, tidy, cuff, both, ...(['L', 'R'] as const).map((side) => Math.max(stand[side].hip, stand[side].behind, stand[side].front)));
       if (reaches > 0.002) {
         root.updateMatrixWorld(true);
@@ -369,8 +407,8 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
           arms[side].reach(of(target, chest, 0.045 * s, 0.665 + stretch * 0.03, 0.03), of(pole, chest, 0.8 * s, 0.45, -0.12), stretch);
         }
         // Fingers through the hair at the temple, and back behind the ear.
-        const behindEar = smoothstep(idle.at, 0.34, 0.7);
-        if (tidy > 0) arms.R.reach(of(target, head, lerp(-0.138, -0.142, behindEar), lerp(0.03, -0.028, behindEar), lerp(0.12, 0.028, behindEar)), of(pole, chest, -0.62, -0.3, 0.25), tidy);
+        const behindEar = smoothstep(idle.at, 0.3, 0.64);
+        if (tidy > 0) arms.R.reach(of(target, head, lerp(-0.138, -0.142, behindEar), lerp(0.03, -0.028, behindEar), lerp(0.12, 0.028, behindEar)), of(pole, chest, -0.42, -0.6, 0.75), tidy);
         if (cuff > 0) {
           arms.L.reach(of(target, chest, 0.05, -0.13, 0.25), of(pole, chest, 0.6, -0.4, 0), cuff);
           root.updateMatrixWorld(true);
