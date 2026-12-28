@@ -64,6 +64,7 @@ export interface Look {
   apart: number;
   lid: number;
   brows: number;
+  mouth: number;
   /** Her own, instead of the city's. */
   accent?: string;
 }
@@ -236,7 +237,7 @@ vec3 drawFace(vec3 skin, vec2 at, vec2 seen, float lightward) {
   c = mix(c, vec3(0.62, 0.25, 0.22), wedge * 0.72);
   c = mix(c, vec3(1.0), exp(-pow((q + 0.0012) / 0.0014, 2.0) - pow((p.y - 1.5272) / 0.0026, 2.0)) * 0.42);
   // The mouth, small and low.
-  vec2 m = vec2(0.5 + p.x / 0.0560, 0.5 + (1.5030 - p.y) / 0.0560);
+  vec2 m = vec2(0.5 + p.x / (0.0560 * MOUTH), 0.5 + (1.5030 - p.y) / (0.0560 * MOUTH));
   // One mouth or the other: two at once are a smear.
   float smiles = smoothstep(0.35, 0.55, smile);
   float calm = (1.0 - smiles) * (1.0 - agape);
@@ -349,7 +350,8 @@ void main() {
     float hairs = mix(0.5, uneven(strand), fine(strand));
     float down = smoothstep(0.0, 1.0, vAt.y);
     base = mix(tint * mix(0.74, 1.10, smoothstep(0.02, 0.55, down)), tips, saturate(vPaint.b * smoothstep(0.42, 0.98, down + (broad - 0.5) * 0.09)));
-    base *= 0.86 + broad * 0.16 + hairs * 0.14;
+    // (Soft: large shapes with a few strands in them, and not a comb.)
+    base *= 0.92 + broad * 0.09 + hairs * 0.07;
     if (inner) base *= 0.52;
   #endif
   #ifdef PART_LASH
@@ -557,7 +559,7 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
       fog: true,
       side: ink ? THREE.BackSide : bothSides || part === 'lash' ? THREE.DoubleSide : THREE.FrontSide,
       defines: {
-        [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted), EYES: n(look.eyes), IRIS: n(look.iris), APART: n(look.apart), LOW: n(look.lid), BROWS: n(look.brows),
+        [`PART_${part.toUpperCase()}`]: '', TURN: n(how.turn), EDGE: n(how.edge), ROUND: n(how.round), RIM: n(how.rim), RIM_POWER: n(how.rimPower), TINTED: n(how.tinted), EYES: n(look.eyes), IRIS: n(look.iris), APART: n(look.apart), LOW: n(look.lid), BROWS: n(look.brows), MOUTH: n(look.mouth),
         CLOTH_MM: `vec2(${n(width)}, ${n(height)})`, ...(ink && { INK: '' }), ...(drawing === 'through' && { THROUGH: n(THROUGH_HAIR.skin), THROUGH_EYES: n(THROUGH_HAIR.eyes) }),
       },
       uniforms: {

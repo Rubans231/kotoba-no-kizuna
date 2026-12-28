@@ -18,7 +18,7 @@ from .shapes import around, bump, curve, push, rings, smoothstep, through, tube,
 #: Eight heads tall, and in heels.
 BUILD = Build(
     heights=((1.400, 1.400), (1.4708, 1.4708), (1.5110, 1.5148), (1.5510, 1.5585), (1.6000, 1.6030), (1.6600, 1.6545), (1.7180, 1.7010), (1.8000, 1.7670)),
-    head=1.15, up=0.012, slim=2.0,
+    head=1.15, up=0.012, slim=0.9,
     stature=((0.0, 0.0), (0.095, 0.140), (0.480, 0.530), (0.905, 0.948), (1.045, 1.094), (1.175, 1.206), (1.372, 1.384), (1.415, 1.420), (1.6, 1.6)),
 )
 
@@ -479,7 +479,7 @@ def _skin(m):
     p[..., 1] -= 0.0026 * np.exp(-(((p[..., 2] - 1.4070 - 0.10 * np.abs(x)) / 0.0050) ** 2)) * (np.abs(x) > 0.008) * (np.abs(x) < 0.085) * front
     # Between the breasts, in shadow.
     between = bump(x, 0, 0.010) * bump(p[..., 2], 1.318, 0.024) * front
-    m.add("skin", p, (0, 0), _torso, ink=0.5, shade=0.5 - 0.20 * smoothstep(1.425, 1.450, p[..., 2]) - 0.16 * between)
+    m.add("skin", p, (0, 0), _torso, ink=0.5 * (1 - np.exp(-((x / 0.020) ** 2)) * front), shade=0.5 - 0.20 * smoothstep(1.425, 1.450, p[..., 2]) - 0.16 * between)
 
 
 def _top_and_suit(m):
@@ -492,7 +492,7 @@ def _top_and_suit(m):
     p = TORSO.at(np.broadcast_to(a, z.shape), z, 0.0045)
     p = np.concatenate([[TORSO.at(a, edge, 0.0)], p])
     v = np.concatenate([[0 * a], np.broadcast_to((z[:1] - z) / 0.150, z.shape)])
-    m.add("cloth", p, ("top", np.broadcast_to(a / math.tau, p.shape[:2]), np.clip(v, 0, 1)), _torso, ink=0.7)
+    m.add("cloth", p, ("top", np.broadcast_to(a / math.tau, p.shape[:2]), np.clip(v, 0, 1)), _torso, ink=0.7 * (1 - np.exp(-((p[..., 0] / 0.020) ** 2)) * (p[..., 1] < 0)))
     disc(m, "steel", TORSO.at(np.array(0.0), np.array(1.3180), 0.0050), (0, -1, 0.1), 0.0052, 0.0024, {"chest": 1.0})
     rows = np.linspace(1.215, 0.985, 22)[:, None]
     p = TORSO.at(np.broadcast_to(a, (22, 65)), np.broadcast_to(rows, (22, 65)), 0.0030)

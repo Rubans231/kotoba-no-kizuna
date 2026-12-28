@@ -100,7 +100,9 @@ const SKIRTS: [string, ClothLook][] = [
 const HAIR: [string, StrandLook, 'head' | 'back'][] = [
   // A bang moves a little, and comes back; what frames the face stays there.
   ['hairfringe', { stiff: [900, 520], drag: 11, weight: 3, air: 2.2, follow: 0.94, ride: 0.8, bend: 0.26, loose: 0.6, radius: 0.005 }, 'head'],
-  ['haircheek', { stiff: [760, 300], drag: 10, weight: 7, air: 1.1, follow: 0.9, ride: 0.85, bend: 0.22, loose: 0.6, radius: 0.006 }, 'head'],
+  ['haircheek', { stiff: [1100, 900], drag: 10, weight: 7, air: 1.1, follow: 0.9, ride: 0.85, bend: 0.22, loose: 0.6, radius: 0.006 }, 'head'],
+  // Behind, to the collar: short, and heavy together.
+  ['hairnape', { stiff: [700, 420], drag: 8, weight: 8, air: 1.0, follow: 0.8, ride: 0.86, bend: 0.28, loose: 0.8, radius: 0.010 }, 'back'],
   ['hairside', { stiff: [420, 40], drag: 6.5, weight: 9.8, air: 0.95, follow: 0.7, ride: 0.84, bend: 0.34, loose: 0.9, radius: 0.010 }, 'back'],
   ['hairtail', { stiff: [620, 18], drag: 5.2, weight: 9.8, air: 1.7, follow: 0.5, ride: 0.8, bend: 0.36, loose: 1.1, radius: 0.014 }, 'back'],
 ];

@@ -293,8 +293,8 @@ the furniture is modelled in Blender with the kit (`int_*` in `scripts/blender/w
 
 ## The main character
 
-You, the same in the city and the countryside, after her sheet: silver hair in a high tail with a braid
-on each side, gold eyes, a cropped jacket with a steel-plated right shoulder over a harness, a pleated
+You, the same in the city and the countryside: silver hair that runs to violet, the upper half in a high
+tail with a braid on each side and the lower in a round layered cut over the collar, gold eyes, a cropped jacket with a steel-plated right shoulder over a harness, a pleated
 skirt over a paler one, crossed belts with pouches, stockings and heeled boots. Her lights are cyan in
 every city. Her hair and face are `scripts/blender/people/cast/hero.py`, traced from the sheet's
 portrait; her clothes `people/armour.py`, in heights read off its ruler.

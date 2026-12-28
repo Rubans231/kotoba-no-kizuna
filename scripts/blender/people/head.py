@@ -48,6 +48,8 @@ class Face:
     iris_size: float = 0.55
     low: float = 0.700
     brow_up: float = 0.0
+    #: How large her mouth is.
+    mouth: float = 1.0
     #: How wide the head is at places down its profile, to the one they share: [(how far down, how wide)]. Below 1 under the cheeks, the face runs into a small pointed chin.
     sides: tuple = ((0.0, 1.0), (1.0, 1.0))
 
@@ -207,8 +209,8 @@ def add_lashes(m, face, skull_points, build):
 
 #: Full lashes, overlapping like feathers: each as (where on the lid, to the outside, up, forward, how wide at the root), in mm. Short and upright over the iris, long and swept back at the outer corner.
 LUSH = (
-    (0.26, 0.2, 2.4, 1.8, 3.0), (0.35, 1.2, 4.6, 2.4, 3.4), (0.43, 1.8, 4.0, 2.6, 3.8), (0.50, 2.2, 6.6, 3.0, 4.0), (0.57, 3.4, 5.2, 3.0, 4.2), (0.64, 4.6, 6.8, 3.2, 4.2), (0.71, 5.8, 5.2, 3.0, 4.2),
-    (0.78, 7.8, 5.8, 2.8, 4.2), (0.84, 9.0, 4.4, 2.6, 4.2), (0.89, 11.0, 4.2, 2.4, 4.0), (0.94, 11.6, 2.4, 2.0, 3.8), (0.98, 12.4, 0.8, 1.6, 3.4), (0.995, 9.4, -1.2, 1.4, 3.0),
+    (0.26, 0.2, 1.6, 1.8, 3.2), (0.35, 1.0, 3.0, 2.4, 3.6), (0.43, 1.5, 2.6, 2.6, 4.0), (0.50, 1.9, 4.4, 3.0, 4.2), (0.57, 2.9, 3.4, 3.0, 4.4), (0.64, 4.0, 4.5, 3.2, 4.4), (0.71, 5.0, 3.4, 3.0, 4.4),
+    (0.78, 6.7, 3.8, 2.8, 4.4), (0.84, 7.7, 2.9, 2.6, 4.4), (0.89, 9.5, 2.8, 2.4, 4.2), (0.94, 10.0, 1.6, 2.0, 4.0), (0.98, 10.7, 0.5, 1.6, 3.6), (0.995, 8.1, -0.8, 1.4, 3.2),
 )
 
 

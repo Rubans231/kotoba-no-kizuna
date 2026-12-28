@@ -112,7 +112,7 @@ def make(name, shape_only):
     )
     pack(os.path.join(out, "model.glb"))
     print(f"MADE {name}: {sum(len(p.vertices) - 2 for p in mesh.data.polygons)} triangles, {len(joints)} bones", flush=True)
-    return {**who.LOOK, "lash": who.FACE.lash, "eyes": who.FACE.size, "iris": who.FACE.iris_size, "apart": who.FACE.apart, "lid": who.FACE.low, "brows": who.FACE.brow_up, "chains": sorted(sculpture.chains), "soft": sorted(sculpture.soft)}
+    return {**who.LOOK, "lash": who.FACE.lash, "eyes": who.FACE.size, "iris": who.FACE.iris_size, "apart": who.FACE.apart, "lid": who.FACE.low, "brows": who.FACE.brow_up, "mouth": who.FACE.mouth, "chains": sorted(sculpture.chains), "soft": sorted(sculpture.soft)}
 
 
 def main():
