@@ -24,8 +24,8 @@ and moments" in the generation bar), one step at a time, so there is always one 
    out. With neither, the prop's name is shown.
 4. **Voices**: every line is spoken ahead into a file, in its speaker's voice.
 
-Each step follows the last at once.
-
+Each step follows the last at once. A story finished without the voice engine, or with a line
+that failed, gets its voices once there are any; at startup one waits to hear whether there are.
 Older stories that were all narrated are written again with the cast in them, keeping their
 places and props.
 

@@ -540,6 +540,10 @@ export function nextToMake(story: Story, canVoice: boolean): { kind: 'place'; pl
   return null;
 }
 
+/** The lines of the cast without a voice, as [scene, beat]. Pure. */
+export const silentLines = (story: Pick<Story, 'scenes'>): [number, number][] =>
+  story.scenes.flatMap((scene, s) => scene.beats.flatMap((beat, b): [number, number][] => (beat.kind === 'line' && beat.who !== NARRATOR && !beat.audio ? [[s, b]] : [])));
+
 export interface StoryBrief {
   subject: { name: string; level: string; language: string };
   topic: string;

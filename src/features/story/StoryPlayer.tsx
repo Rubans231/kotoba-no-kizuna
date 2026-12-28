@@ -169,7 +169,9 @@ export function StoryPlayer() {
     setSkipped(skipping);
     if (!story.seen && !skipping) {
       // Unless it was replaced meanwhile (written again in its language): that one is kept as it is.
-      if (key && useBoundStore.getState().generatedAssets[key]) void saveStory({ ...story, seen: true });
+      // As it is now: it may have got its voices since it began.
+      const now = key ? useBoundStore.getState().generatedAssets[key] : undefined;
+      if (now) void saveStory({ ...(JSON.parse(now) as Story), seen: true });
       if (story.kind === 'story') {
         // Her stories grow her talents, and a story fortune pays more.
         const host = story.host ?? story.cast[0];
@@ -190,9 +192,14 @@ export function StoryPlayer() {
     if (beat.show) setShown(beat.show);
     let live = true;
     const { settings, setSpeaking } = useBoundStore.getState();
+    const read = () => new Promise<void>((resolve) => window.setTimeout(resolve, 1200 + beat.say.length * 45));
     const ends: Promise<void> = beat.audio
-      ? (setSpeaking({ id: VOICE_ID, state: 'playing' }), invoke<void>('play_voice_file', { path: beat.audio, volume: settings.voice.volume, speed: settings.voice.speed ?? 1 }).catch(() => {}).finally(() => live && setSpeaking(null)))
-      : new Promise((resolve) => window.setTimeout(resolve, 1200 + beat.say.length * 45));
+      ? (setSpeaking({ id: VOICE_ID, state: 'playing' }),
+        invoke<void>('play_voice_file', { path: beat.audio, volume: settings.voice.volume, speed: settings.voice.speed ?? 1 })
+          .finally(() => live && setSpeaking(null))
+          // It couldn't be played: time to read it, not on to the next at once.
+          .catch(read))
+      : read();
     void ends.then(() => {
       // Not while a word is being looked at: when it no longer is.
       const goOn = () => {

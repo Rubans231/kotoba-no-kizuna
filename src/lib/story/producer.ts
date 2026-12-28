@@ -11,7 +11,7 @@ import { SCENE_SIZE } from '../characterArt';
 import { spokenLines } from '../voice/player';
 import { voiceOf } from '../voice/voices';
 import { notify } from '../notify';
-import { canDraw, recordAsset, waitToDraw } from '../generation/assets';
+import { asset, canDraw, recordAsset, waitToDraw } from '../generation/assets';
 import { deleteGeneratedAssets } from '../db';
 import { CULTURE_THEMES, PERSONAL_THEMES } from '../../data/storyThemes';
 import { hashText } from '../world/random';
@@ -19,8 +19,8 @@ import { about, alike, leastTold } from './variety';
 import type { GenerationTask, Producer } from '../generation/queue';
 import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
-import { MOMENT_MOODS, PROBLEMS, englishLines, inLanguage, momentPrompt, nextToMake, nobodyIn, outdatedMoments, readStory, storyPrompt, translationPrompt, waitingMoment, wrongLanguage } from './story';
-import type { Story, StoryBrief, StoryMode, StoryProblem, StorySource } from './story';
+import { MOMENT_MOODS, PROBLEMS, englishLines, inLanguage, momentPrompt, nextToMake, nobodyIn, outdatedMoments, silentLines, readStory, storyPrompt, translationPrompt, waitingMoment, wrongLanguage } from './story';
+import type { Beat, Story, StoryBrief, StoryMode, StoryProblem, StorySource } from './story';
 import { isTrusted, languageMode, pickCast } from './casting';
 import { diaryOf } from '../life';
 import { contextTokens } from '../harness/model';
@@ -71,6 +71,8 @@ const canVoice = () => {
   const voice = useBoundStore.getState().engines.voice;
   return Boolean(voice && (!voice.problem || voice.state === 'external'));
 };
+/** At startup it isn't known yet: a story waits to hear, instead of being finished without voices. */
+const voiceKnown = () => Boolean(useBoundStore.getState().engines.voice);
 const webAllowed = () => {
   const { network } = useBoundStore.getState().settings;
   return network.enabled && network.web;
@@ -375,18 +377,51 @@ async function makeProp(story: Story, propId: string): Promise<void> {
   await saveStory(story);
 }
 
-async function voiceLine(story: Story, sceneIndex: number, beatIndex: number): Promise<void> {
+/** A line in its speaker's voice, as a file. */
+async function sayLine(story: Story, beat: Beat): Promise<string> {
   await waitForQuiet();
-  const beat = story.scenes[sceneIndex].beats[beatIndex];
-  if (beat.kind !== 'line') return;
+  if (beat.kind !== 'line') return '';
   const { settings, proceduralCharacters, subjects } = useBoundStore.getState();
   const voice = voiceOf(beat.who, settings.voice.voices, proceduralCharacters);
   // The language the story is in: an old one in English is spoken in English.
   const language = story.language ?? subjects.find((s) => s.id === story.subjectId)?.language ?? '';
   const delivery = beat.mood === 'neutral' ? '' : `Sounding ${beat.mood}.`;
   const [path] = await invoke<[string, number]>('render_speech_file', { lines: spokenLines(beat.say, voice, language, delivery) });
-  beat.audio = path;
+  return path;
+}
+
+async function voiceLine(story: Story, sceneIndex: number, beatIndex: number): Promise<void> {
+  const beat = story.scenes[sceneIndex].beats[beatIndex];
+  if (beat.kind !== 'line') return;
+  beat.audio = await sayLine(story, beat);
   await saveStory(story);
+}
+
+/** Lines that couldn't be voiced the last time they were tried, since the app started: tried again when it starts the next time. */
+const mute = new Set<string>();
+
+/** The voices a finished story hasn't got: it was made without the voice engine, or a line failed. */
+function missingVoices(story: Story): GenerationTask[] {
+  const key = storyKey(story);
+  return silentLines(story)
+    .map(([scene, beat]) => ({ scene, beat, key: `${key}:voice:${scene}:${beat}` }))
+    .filter((line) => !mute.has(line.key))
+    .map(({ scene, beat, key: line }) => ({
+      key: line,
+      label: `"${story.title}": the voice of a line`,
+      run: async () => {
+        mute.add(line);
+        const audio = await sayLine(story, story.scenes[scene].beats[beat]);
+        // Onto the story as it is by now: watched meanwhile, perhaps, or gone.
+        const now = asset(key);
+        if (!now) return;
+        const current = JSON.parse(now) as Story;
+        const said = current.scenes[scene]?.beats[beat];
+        if (said?.kind !== 'line') return;
+        said.audio = audio;
+        await saveStory(current);
+      },
+    }));
 }
 
 /**
@@ -441,6 +476,7 @@ function step(story: Story, key: string, label: string, make: () => Promise<void
 function stepFor(story: Story): GenerationTask | null {
   const next = nextToMake(story, canVoice());
   const key = `${storyKey(story)}:`;
+  if (!next && !voiceKnown() && silentLines(story).length) return null;
   if (!next) {
     return {
       key: `${key}ready`,
@@ -547,6 +583,9 @@ export const stories: Producer = {
       const step = stepFor(story);
       if (step) tasks.push(step);
     }
+    const ready = known.filter((s) => s.status === 'ready');
+    // What finished stories lack: their voices, if there were none then.
+    if (canVoice()) tasks.push(...ready.flatMap(missingVoices));
     const unwatched = known.filter((s) => s.kind === 'story' && !s.seen).length;
     if (!canWrite()) return tasks;
     if (unwatched < STORIES_WANTED + asked && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
