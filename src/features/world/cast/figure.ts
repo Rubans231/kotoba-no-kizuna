@@ -134,6 +134,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   const hips = model.bone('hips');
   const head = model.bone('head').object;
   const chest = model.bone('chest').object;
+  const spine = model.bone('spine');
   const legs = { L: new Leg(model, 'L'), R: new Leg(model, 'R') };
   const arms = { L: new Arm(model, 'L'), R: new Arm(model, 'R') };
   const ankle = model.bone('legL').place.clone().add(hips.place).add(model.bone('kneeL').place).add(model.bone('footL').place);
@@ -200,8 +201,8 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   const faces = new Loose(0.8, 0.7, STANCES[manner.stances[0]].turn);
   const lean = new Loose(1.9, 0.6);
   // The chest over the hips, the head over the chest; and thrown by setting off, braking, landing.
-  const chestTurn = new Loose(6, 0.7);
-  const chestRoll = new Loose(6.5, 0.62);
+  const chestTurn = new Loose(12, 0.9);
+  const chestRoll = new Loose(12, 0.9);
   const thrown = new Loose(1.9, 0.36);
   const nods = new Loose(2.6, 0.42);
   const tilts = new Loose(2.2, 0.5);
@@ -361,6 +362,9 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       // Bent where she is narrow, and less in the ribs.
       pose('spine', forward * 0.25 - body.tip * go * 0.85 - easy * 1.5 + thrown.value * 0.3 + sit * 0.1 - breath * 0.004 + bend * 0.45, turnOver * 0.5 + jab * 0.25, rollOver * 0.6 + drift(t, 4) * 0.01 * still);
       pose('chest', forward * 0.15 + easy * 0.35 + breath * 0.02 + sit * 0.05 + bend * 0.55 + thrown.value * 0.35 - stand.L.behind * 0.05, turnOver * 0.5 + jab * 0.4, rollOver * 0.4 + drift(t, 5) * 0.01 * still);
+      // And over where they go, not over the hips: bent at the waist, and brought back there.
+      const waist = x - Math.sin(roll) * spine.place.y - Math.sin(roll + rollOver * 0.6) * model.bone('chest').place.y;
+      spine.object.position.set(spine.place.x - waist * 0.88 * go, spine.place.y, spine.place.z);
       const chestFaces = twist + turnOver;
       const chestLeans = roll + rollOver;
       const shrug = idle.move('shrug') * still;
