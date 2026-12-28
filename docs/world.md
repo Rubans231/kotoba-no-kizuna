@@ -322,6 +322,7 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
 `pnpm dev`, then `/animation-lab.html?play=hero&q=high` has them alone under the city's sky, to look
 at from any side: `sceneLab.set({ yaw: 0.4, distance: 4, wanted: 3.6 })`, then `wanted: 0` to see them
 stop; `act: 'hair'`, `stance: 'hip'`, `hour: 'night'` (`src/dev/heroScene.ts`). `&who=rin_slang` is Rin.
+`heroLab.run(60)` goes on a second without drawing it, where drawing is slow.
 
 ## Companions in 3D
 

@@ -27,6 +27,16 @@ export interface HeroLabParams extends Partial<Motion> {
   height: number;
 }
 
+/** `window.heroLab`. */
+interface HeroLab {
+  /** Where a bone is, from under the body: to its left, up, ahead. For measuring a motion. */
+  bone(name: string): number[] | undefined;
+  /** Shows or hides what is drawn in a material ('hair'): to see the head under it. */
+  show(part: string, shown: boolean): void;
+  /** Goes on for so many frames without drawing them, for screenshots where drawing is slow; `each`: after every one. */
+  run(frames: number, dt?: number, each?: (frame: number) => void): void;
+}
+
 export const HERO_LAB: HeroLabParams = { who: 'hero', wanted: 0, way: 0, hour: 'day', accent: '#ff4f8f', yaw: 0.5, pitch: 0.05, distance: 4.2, height: 0.95 };
 
 export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => {
@@ -55,23 +65,23 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
   scene.add(floor);
   const hero = await makeFigure(stage, initial.who, initial.accent);
   scene.add(hero.root);
-  (window as { heroLab?: unknown }).heroLab = {
-    /** Where a bone is, from under the body: to its left, up, ahead. For measuring a motion. */
+  const lab: HeroLab = {
     bone: (name: string) => {
       const bone = hero.root.getObjectByName(name);
       return bone && hero.root.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).toArray();
     },
-    /** Shows or hides what is drawn in a material ('hair'): to see the head under it. */
     show: (part: string, shown: boolean) =>
       hero.root.traverse((o) => {
         const name = ((o as THREE.Mesh).material as THREE.Material | undefined)?.name;
         if (name?.startsWith(`figure-${part}-`)) o.visible = shown;
       }),
+    run: () => undefined,
   };
+  (window as { heroLab?: HeroLab }).heroLab = lab;
   let velocity = { x: 0, z: 0 };
   let height = 0;
   const at = hero.root.position;
-  stage.onFrame((t, dt) => {
+  const frame = (t: number, dt: number) => {
     shared.time.value = t;
     velocity = move(velocity, { x: Math.sin(params.way) * params.wanted, z: Math.cos(params.way) * params.wanted }, dt);
     const speed = Math.hypot(velocity.x, velocity.z);
@@ -87,6 +97,20 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
     camera.position.set(at.x + Math.sin(yaw) * Math.cos(pitch) * distance, params.height + Math.sin(pitch) * distance, at.z + Math.cos(yaw) * Math.cos(pitch) * distance);
     camera.lookAt(at.x, params.height, at.z);
     atmosphere.update(dt, at);
+  };
+  // Run on without drawing: its own clock is that much ahead.
+  let skipped = 0;
+  lab.run = (frames, dt = 1 / 60, each) => {
+    for (let k = 0; k < frames; k++) {
+      skipped += dt;
+      frame(last + skipped, dt);
+      each?.(k);
+    }
+  };
+  let last = 0;
+  stage.onFrame((t, dt) => {
+    last = t;
+    frame(t + skipped, dt);
   });
   return {
     update(next) {
