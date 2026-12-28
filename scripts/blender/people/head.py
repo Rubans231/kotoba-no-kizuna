@@ -48,15 +48,15 @@ PROFILE = [
     (0.16, -0.063, 1.6900, 0.0600, 0.014, 1.6820, 0.086, 1.6800),
     (0.28, -0.0825, 1.6560, 0.0745, 0.016, 1.6470, 0.1035, 1.6440),
     (0.40, -0.0895, 1.6150, 0.0805, 0.018, 1.6110, 0.1085, 1.6000),
-    (0.49, -0.0875, 1.5830, 0.0808, 0.018, 1.5830, 0.1030, 1.5690),
-    (0.56, -0.0830, 1.5590, 0.0792, 0.016, 1.5620, 0.0940, 1.5430),
-    # The cheek, full; from it to the corner of the jaw, and from there straight to the chin.
-    (0.63, -0.0848, 1.5340, 0.0758, 0.014, 1.5420, 0.0820, 1.5190),
-    (0.70, -0.0862, 1.5110, 0.0712, 0.016, 1.5290, 0.0720, 1.5030),
-    (0.745, -0.0860, 1.4970, 0.0662, 0.016, 1.5165, 0.0670, 1.4930),
-    (0.785, -0.0838, 1.4860, 0.0565, 0.003, 1.5035, 0.0640, 1.4900),
-    (0.820, -0.0815, 1.4775, 0.0360, -0.024, 1.4890, 0.0620, 1.4860),
-    (0.848, -0.0772, 1.4718, 0.0165, -0.050, 1.4788, 0.0610, 1.4800),
+    (0.49, -0.0878, 1.5830, 0.0806, 0.018, 1.5830, 0.1030, 1.5690),
+    (0.56, -0.0846, 1.5590, 0.0790, 0.016, 1.5630, 0.0940, 1.5430),
+    # One soft curve from the temple over the cheek to a small chin: no corner anywhere on it.
+    (0.63, -0.0840, 1.5340, 0.0762, 0.013, 1.5450, 0.0820, 1.5190),
+    (0.70, -0.0842, 1.5110, 0.0716, 0.010, 1.5300, 0.0720, 1.5030),
+    (0.745, -0.0834, 1.4970, 0.0674, 0.005, 1.5165, 0.0670, 1.4930),
+    (0.785, -0.0804, 1.4860, 0.0590, -0.007, 1.5030, 0.0640, 1.4900),
+    (0.820, -0.0772, 1.4778, 0.0432, -0.028, 1.4895, 0.0620, 1.4860),
+    (0.848, -0.0722, 1.4722, 0.0205, -0.050, 1.4790, 0.0610, 1.4800),
     (0.875, -0.0660, 1.4722, 0.0190, -0.034, 1.4810, 0.0600, 1.4760),
     (0.915, -0.0380, 1.4800, 0.0310, 0.006, 1.4840, 0.0580, 1.4690),
     (0.96, -0.0160, 1.4760, 0.0335, 0.020, 1.4700, 0.0560, 1.4560),
@@ -80,7 +80,7 @@ def skull(rows=76, columns=80):
     front = np.cos(a) >= 0
     s, c = np.sin(a), np.cos(a)
     # The front is nearly flat across the eyes, so that the far one is still seen from aside; the chin, seen from below, small and soft.
-    flat = 0.86 - 0.34 * (smoothstep(0.30, 0.48, t) * (1 - smoothstep(0.60, 0.76, t)))[:, None] + 0.16 * smoothstep(0.70, 0.84, t)[:, None]
+    flat = 0.86 - 0.26 * smoothstep(0.30, 0.48, t)[:, None] + 0.40 * smoothstep(0.50, 0.86, t)[:, None]
     k = np.where(front, np.abs(c) ** flat, np.abs(c))
     # Behind the line of the jaw it goes in to the neck at once: that makes the line.
     under = smoothstep(0.68, 0.75, t)[:, None] * (1 - smoothstep(0.90, 0.94, t)[:, None])
@@ -89,12 +89,12 @@ def skull(rows=76, columns=80):
     y = np.where(front, sy + (fy - sy) * k, sy + (by - sy) * k)
     z = np.where(front, sz + (fz - sz) * k**1.5, sz + (bz - sz) * k)
     ahead = smoothstep(0.1, 0.6, c) * np.ones_like(t)[:, None]
-    # A small, straight nose; hollows for the eyes; lips that barely are; the cheekbone, and the flat of the cheek under it.
-    nose = 0.0125 * np.exp(-((x / 0.0058) ** 2)) * np.where(z > 1.5245, bump(z, 1.5245, 0.0120), bump(z, 1.5245, 0.0050))
+    # A small, straight nose; hollows for the eyes; lips that barely are; the cheek a little full, under the eye.
+    nose = 0.0138 * np.exp(-((x / 0.0058) ** 2)) * np.where(z > 1.5245, bump(z, 1.5245, 0.0120), bump(z, 1.5245, 0.0050))
     bridge = 0.0040 * np.exp(-((x / 0.0066) ** 2)) * bump(z, 1.5440, 0.016)
     hollow = 0.0046 * bump(np.abs(x), EYE[0] + 0.001, 0.018) * bump(z, EYE[1] + 0.001, 0.0130)
     lips = 0.0022 * bump(x, 0, 0.0100) * bump(z, 1.5045, 0.0050) - 0.0020 * bump(x, 0, 0.013) * bump(z, 1.4930, 0.0045)
-    cheek = 0.0062 * bump(np.abs(x), 0.053, 0.017) * bump(z, 1.5280, 0.0130) - 0.0052 * bump(np.abs(x), 0.066, 0.014) * bump(z, 1.5600, 0.0130)
+    cheek = 0.0016 * bump(np.abs(x), 0.044, 0.020) * bump(z, 1.5290, 0.0150)
     y = y - ahead * (nose + bridge + lips + cheek - hollow)
     return np.stack(np.broadcast_arrays(x, y, z), -1), t, np.broadcast_to(np.where(front, 0, under * smoothstep(0.02, 0.25, np.abs(c))), np.broadcast(x, y).shape)
 

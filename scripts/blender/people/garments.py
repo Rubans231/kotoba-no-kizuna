@@ -13,7 +13,7 @@ from . import rig
 from .pieces import LEG, at_hand, block, down, edged, folds, put, spread, turned_in
 from .paint import Canvas, half
 from .rig import ARM, SHOULDER, mirrored
-from .shapes import around, curve, push, rings, smoothstep, through, tube
+from .shapes import around, bump, curve, push, rings, smoothstep, through, tube
 
 __all__ = ["Sheet", "Shell", "block", "folds", "mirrored"]
 
@@ -231,12 +231,14 @@ TROUSER_FOLDS = ((0.55, 0.016, 0.0036, 3.14, 0.015), (0.60, 0.016, 0.0040, 3.0, 
 TROUSERS = [*LEG[:-2], (0.3400, 0.0900, 0.0060, 0.0520, 0.0520, 0.0620), (0.2000, 0.0910, 0.0100, 0.0480, 0.0520, 0.0560), (0.1050, 0.0920, 0.0080, 0.0490, 0.0620, 0.0560)]
 
 
-def pelvis(m, name, low=0.812, grow=0.0, **how):
+def pelvis(m, name, low=0.812, grow=0.0, seat=0.0, **how):
+    """`seat`: how much fuller it is behind."""
     keys = [(1.0250, 0.0090, 0.1100, 0.0860, 0.0850), (0.9800, 0.0080, 0.1260, 0.0920, 0.0990), (0.9300, 0.0070, 0.1420, 0.0970, 0.1110), (0.8850, 0.0070, 0.1500, 0.0970, 0.1150), (0.8500, 0.0080, 0.1400, 0.0900, 0.1060), (0.8250, 0.0090, 0.0950, 0.0720, 0.0840), (low, 0.0090, 0.0400, 0.0400, 0.0480)]
     a = around(40)
     rows = down(keys, 20)
     rows[:, 3:] += grow
     p = rings(rows, a, power=0.93)
+    p[..., 1] += seat * bump(np.abs(p[..., 0]), 0.062, 0.050) * bump(p[..., 2], 0.895, 0.062) * smoothstep(0.1, 0.7, -np.cos(a))
     m.add("cloth", p, (name, *spread(p, a)), "hips", shade=0.5 - 0.2 * (1 - smoothstep(0.81, 0.87, p[..., 2])), caps=(False, True), **{"ink": 0.8, **how})
 
 

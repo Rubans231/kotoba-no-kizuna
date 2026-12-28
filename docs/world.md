@@ -301,9 +301,9 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   the hair, a twill in the cloth close by, a rim against the sky, and an ink line in the colour of
   what it goes round. Brightness is kept between limits, so they read by day, at night and in the
   shade. The eyes, brows and mouth are drawn on the face by the shader: they blink, look where you
-  look, smile and gasp, and the fringe is a little transparent before them. The cheekbone, the hollow
-  under it and the jaw are shaded there too (`bones`), deeper on the side away from the light. The
-  lashes are modelled, and come down with the lids.
+  look, smile and gasp, and the fringe is a little transparent before them. The cheeks are
+  smooth; only the turn under the jaw is shaded (`bones`). Her stockings are sheer: the skin shows
+  where you look straight at them. The lashes are modelled, and come down with the lids.
 - **Goes** (`locomotion.ts`, tested): a walk (1.6 m/s), a jog (3.6) and a sprint (7.6). While you
   hold a key you go where you steer at once, and a turn costs no speed. Momentum is only for letting
   go: then you run on through the slower gaits to a stand, about 1.4 m from a jog, about 5 m from a
@@ -341,7 +341,7 @@ This writes `public/world/cast/NAME/` (the mesh and its three textures) and thei
 `src/data/cast.json`. `--shape-only` leaves the textures as they are. In `scripts/blender/people/`:
 the head and face, hair, clothes (`garments.py`) and bones they share, and `cast/NAME.py` for what is
 theirs. Everyone is modelled on one body, and then brought to her own proportions (`Build` in `rig.py`:
-the head's and its size, how tall, how long the legs). `heroLab.show('hair', false)` in the animation lab takes the hair off, to see the head. Another companion is another file there, by her character ID.
+the head's and its size, how narrow at its sides, how tall, how long the legs). `heroLab.show('hair', false)` in the animation lab takes the hair off, to see the head. Another companion is another file there, by her character ID.
 
 Hair is made in one of two ways (`hair.py`): combed as one mass that parts into locks (`comb`, the
 companions), or laid lock by lock (`tress`, the main character): each thick, with an inner side in

@@ -17,8 +17,8 @@ from .shapes import around, bump, curve, push, rings, smoothstep, through, tube,
 
 #: Eight heads tall, and in heels.
 BUILD = Build(
-    heights=((1.400, 1.400), (1.4708, 1.4708), (1.5110, 1.5150), (1.5510, 1.5585), (1.6000, 1.6010), (1.6600, 1.6480), (1.7180, 1.6890), (1.8000, 1.7450)),
-    head=1.09, up=0.010,
+    heights=((1.400, 1.400), (1.4708, 1.4752), (1.5110, 1.5168), (1.5510, 1.5585), (1.6000, 1.6040), (1.6600, 1.6600), (1.7180, 1.7130), (1.8000, 1.7850)),
+    head=1.09, up=0.010, slim=2.0,
     stature=((0.0, 0.0), (0.095, 0.140), (0.480, 0.530), (0.905, 0.948), (1.045, 1.094), (1.175, 1.206), (1.372, 1.384), (1.415, 1.420), (1.6, 1.6)),
 )
 
@@ -291,7 +291,7 @@ def back(z):
     return moved(BUILD.stature, z, back=True)
 
 
-BUST = (0.056, 1.296)
+BUST = (0.057, 1.292)
 
 
 class Body(Shell):
@@ -300,17 +300,22 @@ class Body(Shell):
     def at(self, a, z, lift=0.0):
         p = super().at(a, z, lift)
         front = np.clip(np.cos(np.asarray(a, float)), 0, 1)
-        p[..., 1] -= 0.021 * bump(np.abs(p[..., 0]), BUST[0], 0.038) * bump(p[..., 2], BUST[1], 0.040) * smoothstep(0.1, 0.6, front)
+        # Long from above, rounder below; a little out to the sides too.
+        high = np.where(p[..., 2] > BUST[1], bump(p[..., 2], BUST[1], 0.052), bump(p[..., 2], BUST[1], 0.036))
+        # (Both sides everywhere: no crease where they meet.)
+        full = (bump(p[..., 0], BUST[0], 0.040) + bump(p[..., 0], -BUST[0], 0.040)) * high * smoothstep(0.05, 0.6, front)
+        p[..., 1] -= 0.044 * full
+        p[..., 0] += np.clip(p[..., 0] / 0.03, -1, 1) * 0.004 * full
         return p
 
 
 TORSO = Body([
     (1.4560, 0.0200, 0.0385, 0.0385, 0.0400), (1.4360, 0.0190, 0.0420, 0.0415, 0.0430), (1.4180, 0.0170, 0.0560, 0.0450, 0.0520), (1.4030, 0.0150, 0.0870, 0.0510, 0.0640), (1.3820, 0.0120, 0.1160, 0.0690, 0.0800),
-    (1.3400, 0.0080, 0.1260, 0.0880, 0.0870), (1.2900, 0.0060, 0.1270, 0.0960, 0.0850), (1.2300, 0.0070, 0.1150, 0.0890, 0.0800), (1.1600, 0.0090, 0.1030, 0.0810, 0.0760), (1.1150, 0.0095, 0.0995, 0.0790, 0.0760), (1.0600, 0.0090, 0.1130, 0.0850, 0.0880), (1.0000, 0.0080, 0.1320, 0.0920, 0.1040),
+    (1.3400, 0.0080, 0.1260, 0.0880, 0.0870), (1.2900, 0.0060, 0.1270, 0.0960, 0.0850), (1.2300, 0.0070, 0.1150, 0.0890, 0.0800), (1.1600, 0.0090, 0.0985, 0.0790, 0.0730), (1.1150, 0.0095, 0.0965, 0.0780, 0.0750), (1.0600, 0.0090, 0.1150, 0.0850, 0.0940), (1.0000, 0.0080, 0.1370, 0.0920, 0.1180),
 ])
 JACKET = Body([
-    (1.4400, 0.0170, 0.0640, 0.0560, 0.0600), (1.4290, 0.0160, 0.0900, 0.0650, 0.0740), (1.4160, 0.0145, 0.1220, 0.0790, 0.0880), (1.4000, 0.0125, 0.1450, 0.0920, 0.0980), (1.3620, 0.0090, 0.1530, 0.1060, 0.1060),
-    (1.3000, 0.0070, 0.1510, 0.1180, 0.1080), (1.2400, 0.0070, 0.1460, 0.1160, 0.1080), (1.1950, 0.0070, 0.1430, 0.1110, 0.1070), (1.1580, 0.0070, 0.1410, 0.1080, 0.1050),
+    (1.4400, 0.0170, 0.0640, 0.0560, 0.0600), (1.4290, 0.0160, 0.0850, 0.0650, 0.0740), (1.4160, 0.0145, 0.1110, 0.0790, 0.0880), (1.4000, 0.0125, 0.1310, 0.0920, 0.0980), (1.3620, 0.0090, 0.1450, 0.1060, 0.1060),
+    (1.3000, 0.0070, 0.1440, 0.1180, 0.1080), (1.2400, 0.0070, 0.1370, 0.1160, 0.1080), (1.1950, 0.0070, 0.1320, 0.1110, 0.1070), (1.1580, 0.0070, 0.1300, 0.1080, 0.1050),
 ], gap=[(1.45, 1.55), (1.42, 1.15), (1.40, 0.66), (1.36, 0.50), (1.27, 0.47), (1.20, 0.56), (1.15, 0.64)])
 
 
@@ -555,7 +560,8 @@ def _around_arm(m, name, keys, side, s, rows=12, columns=28, hem=True, creases=(
     """As garments.sleeves, on one arm."""
     a = around(columns)
     along = np.linspace(keys[0][0], keys[-1][0], rows)
-    r = through(keys, at=along)
+    # Slimmer than they were drawn, above the bracer: the arms hang closer.
+    r = through(keys, at=along) * (1 - 0.09 * (1 - smoothstep(0.33, 0.38, along)))[:, None]
     path = SHOULDER + along[:, None] * ARM + np.stack([0 * along, -0.008 * smoothstep(0.2, 0.5, along), 0 * along], 1)
     p = tube(path, np.column_stack([r[:, 0], r[:, 1], r[:, 1]]), a)
     if creases:
@@ -646,7 +652,9 @@ def _plates(m):
 #: How low the skirt comes, by degrees from the front to her left: short there, long at her right.
 HEM = [(-180, 0.802), (-158, 0.770), (-140, 0.752), (-110, 0.756), (-80, 0.768), (-52, 0.788), (-33, 0.812), (-15, 0.826), (15, 0.832), (45, 0.840), (75, 0.852), (110, 0.852), (145, 0.838), (180, 0.802)]
 WAIST = 1.0900
-HIPS = [(1.0900, 0.1070, 0.0860, 0.0880), (1.0500, 0.1270, 0.1000, 0.1080), (1.0000, 0.1500, 0.1180, 0.1320), (0.9400, 0.1730, 0.1360, 0.1540), (0.8700, 0.1990, 0.1560, 0.1760), (0.7500, 0.2340, 0.1840, 0.2060)]
+HIPS = [(1.0900, 0.1060, 0.0860, 0.0890), (1.0500, 0.1300, 0.0990, 0.1180), (1.0000, 0.1580, 0.1160, 0.1530), (0.9400, 0.1830, 0.1340, 0.1800), (0.8700, 0.2060, 0.1540, 0.1970), (0.7500, 0.2360, 0.1830, 0.2160)]
+#: Her legs: full at the top, slim from the knee.
+THIGHS = [(0.9200, 0.0770, 0.0060, 0.0740, 0.0830, 0.1060), (0.8600, 0.0810, 0.0060, 0.0785, 0.0850, 0.1060), (0.7900, 0.0830, 0.0050, 0.0765, 0.0820, 0.0920), (0.6800, 0.0840, 0.0010, 0.0655, 0.0730, 0.0740), (0.5700, 0.0855, -0.0040, 0.0535, 0.0590, 0.0580), *BARE_LEG[5:]]
 
 
 def on_hips(a, z, lift=0.0):
@@ -656,7 +664,7 @@ def on_hips(a, z, lift=0.0):
     return np.stack([s * k[..., 0], 0.008 - c * np.where(c > 0, k[..., 1], k[..., 2]), z], -1)
 
 
-CHAINS, JOINTS, HELD = 10, 3, 0.34
+CHAINS, JOINTS, HELD = 10, 3, 0.22
 
 
 def _skirts(m):
@@ -684,8 +692,10 @@ def _skirts(m):
         z = top + (low - top) * t
         deep = lift * (1 - 0.45 * smoothstep(0.5, 1.0, t)) + 0.0110 * inside * smoothstep(0.05, 0.5, t)
         p = on_hips(np.broadcast_to(a, z.shape), z, deep)
-        held = (1 - smoothstep(HELD - 0.12, HELD + 0.14, t)) * np.ones((1, columns + 1))
-        along = np.interp(t[:, 0], HELD + (1 - HELD) * np.arange(JOINTS + 1) / JOINTS, np.arange(JOINTS + 1))[:, None]
+        # Both follow the bones by how low they are, and not by how far down themselves: one never comes through the other.
+        down_ = (WAIST - z) / (WAIST - low - further)
+        held = 1 - smoothstep(HELD - 0.12, HELD + 0.14, down_)
+        along = np.interp(down_, HELD + (1 - HELD) * np.arange(JOINTS + 1) / JOINTS, np.arange(JOINTS + 1))
         round_ = (a / math.tau * CHAINS) % CHAINS
         bones = {"hips": held}
         for k, chain in enumerate(names):
@@ -750,11 +760,13 @@ STOCKING, BOOT_TOP = 0.7400, 0.4280
 
 
 def _legs(m, up):
-    pelvis(m, "black", grow=0.001)
-    legs(m, None, BARE_LEG, low=float(back(STOCKING - 0.02)), rows=18)
-    legs(m, "tights", BARE_LEG, top=float(back(STOCKING)), low=float(back(BOOT_TOP - 0.05)), grow=0.0016, rows=32)
+    pelvis(m, "black", grow=0.003, seat=0.022)
+    # Short tights under the skirt: what may show when a knee comes up.
+    legs(m, "black", THIGHS, low=float(back(0.872)), grow=0.0030, rows=10)
+    legs(m, None, THIGHS, low=float(back(STOCKING - 0.02)), rows=18)
+    legs(m, "tights", THIGHS, top=float(back(STOCKING)), low=float(back(BOOT_TOP - 0.05)), grow=0.0016, rows=32, lining=0.5)
     for side, s in rig.SIDES:
-        k = through([(-r[0], *r[1:]) for r in BARE_LEG], at=[-float(back(0.7370))])[0]
+        k = through([(-r[0], *r[1:]) for r in THIGHS], at=[-float(back(0.7370))])[0]
         leg = lambda a, g, k=k, s=s: np.array([(k[0] + math.sin(a) * (k[2] + g)) * s, k[1] - math.cos(a) * ((k[3] if math.cos(a) > 0 else k[4]) + g), 0])  # noqa: E731
         rows = [(k[0], k[1], z, *(k[2:] + g)) for z, g in ((0.7530, 0.001), (0.7510, 0.0055), (0.7230, 0.0050), (0.7210, 0.001))]
         put(up, rings(rows, around(32), power=0.98), ("black", 0.5, 0.5), {f"leg{side}": 1.0}, s, ink=0.7)

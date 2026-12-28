@@ -8,8 +8,8 @@ import * as THREE from 'three';
  * goes round, holds it together. The eyes, brows and mouth are put on the face
  * here, so that they move without a seam: the iris lies behind the lids,
  * the lashes are modelled and come down with them, and
- * the fringe is a little transparent before them. So are the cheekbones and the
- * jaw: painted by which side the light is on.
+ * the fringe is a little transparent before them. So is the turn under the jaw:
+ * painted by which side the light is on.
  *
  * One shader for the five materials of a model (scripts/blender/world_character.py).
  * From its vertex colours: red, the ink's width; green, how soon it falls in
@@ -176,21 +176,13 @@ vec4 drawEyes(vec2 p, vec2 seen) {
   vec4 browed = cell(4.0, b);
   return above(drawn, vec4(browed.rgb, browed.a * 0.92));
 }
-/** What of the face stands out to the light (above 0) and what lies back from it: the bones a simple face doesn't have. \`lightward\`: the side the light comes from, -1 to 1. */
+/** What of the face lies back from the light (below 0): only the turn under the jaw, and a little light on the chin. A cheek is smooth. \`lightward\`: the side the light comes from, -1 to 1. */
 float bones(vec2 p, float lightward) {
   float ax = abs(p.x);
   float away = 0.5 - 0.5 * lightward * (p.x < 0.0 ? -1.0 : 1.0);
-  // The cheekbone, from under the eye's outer corner up to the ear.
-  float ridge = p.y - (1.5310 + (ax - 0.0450) * 0.42);
-  float wide = smoothstep(0.030, 0.050, ax);
-  float bone = exp(-pow(ridge / 0.0062, 2.0)) * wide;
-  // The hollow under it: a band that comes down from the ear towards the corner of the mouth and runs out there; below it the jaw is in the light again.
-  float slant = p.y - (1.5060 + (ax - 0.0300) * 0.92);
-  float under = smoothstep(0.0040, -0.0070, slant) * smoothstep(-0.0520, -0.0120, slant) * smoothstep(0.0270, 0.0640, ax);
-  // The side of the jaw, and the chin's own small round before it.
-  float jaw = smoothstep(0.0, 0.013, ax * 0.78 - (p.y - 1.4640));
+  float jaw = smoothstep(0.0, 0.020, ax * 0.70 - (p.y - 1.4620));
   float chin = exp(-pow(p.x / 0.0120, 2.0) - pow((p.y - 1.4800) / 0.0070, 2.0));
-  return bone * 0.16 - under * mix(0.24, 0.50, away) - jaw * mix(0.10, 0.26, away) + chin * 0.12;
+  return chin * 0.08 - jaw * mix(0.05, 0.16, away);
 }
 vec3 drawFace(vec3 skin, vec2 at, vec2 seen, float lightward) {
   vec2 p = onFace(at);
@@ -308,6 +300,10 @@ void main() {
       base = mix(base * 0.50, accent * 0.72, vPaint.b);
       kind = vec3(0.0);
     }
+    // Sheer (half lined: her stockings): the skin shows where it is looked at straight, and the yarn closes where it turns away.
+    float sheer = inner ? 0.0 : 1.0 - smoothstep(0.02, 0.12, abs(vPaint.b - 0.5));
+    float through_ = saturate(dot(normal, toEye));
+    base = mix(base, mix(base * vec3(0.60, 0.50, 0.48), mix(base, tint * vec3(1.0, 0.86, 0.78), 0.24), smoothstep(0.15, 0.95, through_)), sheer);
   #endif
   #ifdef PART_HAIR
     // Strands: some lighter, some darker, from the root to the tip; and finer ones among them.
@@ -455,6 +451,8 @@ void main() {
       // A soft gleam on the cloth's folds; metal: a bright band and a dark one, as it turns.
       float gloss = dot(normal, halfway);
       colour += (base * 0.5 + 0.10) * pow(saturate(gloss), 18.0) * full * lit * 0.26 * (1.0 + weave * 0.35) * (inner ? 0.0 : 1.0);
+      // A long soft light down a stocking.
+      colour += (base * 0.6 + 0.05) * smoothstep(0.70, 0.96, gloss) * sheer * full * mix(0.35, 1.0, lit) * 0.30;
       float gleam = smoothstep(0.74, 0.88, gloss) + smoothstep(0.34, 0.16, abs(normal.y + 0.15)) * 0.38;
       colour = mix(colour, base * (0.46 + gleam * 1.05) * full + vec3(0.40, 0.36, 0.28) * smoothstep(0.92, 0.965, gloss) * full, kind.b);
       colour += (accent * 1.1 + 0.22) * kind.g;

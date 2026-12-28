@@ -34,6 +34,8 @@ class Build:
     #: How large the head is then, from where the neck meets it, and how much higher: the body is a little over seven heads tall.
     head: float = 1.17
     up: float = 0.012
+    #: How much narrower the head is at its sides, with the hair on it: the more, the further out. The face between them stays.
+    slim: float = 0.0
     #: How high what is modelled of the body at each height is (its arms too): longer legs, a higher waist.
     stature: tuple = ((0.0, 0.0), (1.6, 1.6))
 
@@ -43,6 +45,8 @@ class Build:
         p[..., 2] = moved(self.heights, p[..., 2])
         # The neck stays as it is, and so does what hangs down the back.
         share = smoothstep(1.180 if hangs else 1.440, 1.476, p[..., 2:3])
+        beyond = np.clip(np.abs(p[..., 0]) - 0.045, 0, 0.1)
+        p[..., 0] -= np.sign(p[..., 0]) * self.slim * beyond**2 * share[..., 0]
         return p + ((p - HEAD_FROM) * (self.head - 1) + (0, 0, self.up)) * share
 
     def stood(self, points):

@@ -5,25 +5,27 @@ import math
 import numpy as np
 
 from .. import armour
-from ..armour import BUILD
+from ..armour import BUILD  # noqa: F401  (world_character.py reads it here)
 from ..hair import MIDDLE, braid, chain_weights, hang, over_head, rope, scalp, tress
 from ..head import Face
 from ..rig import moved
-from ..shapes import around, curve, smoothstep, tube, unit
+from ..shapes import around, bump, curve, smoothstep, tube, unit
 
 NAME = "hero"
-FACE = Face(iris=("#54343f", "#c98d16", "#ffe53b"), lash="#34201f", brow="#6d6467", lip="#cf6f66", fleck="#fff6b0", tilt=0.035, open=0.95, dusk=0.95, pupil=0.60, size=1.14)
+FACE = Face(iris=("#54343f", "#c98d16", "#ffe53b"), lash="#34201f", brow="#6d6467", lip="#cf6f66", fleck="#fff6b0", tilt=0.035, open=0.95, dusk=0.95, pupil=0.60, size=1.18)
 LOOK = {"hair": "#c8c5c8", "ends": "#b7aeca", "skin": "#ffe9de", "accent": "#35e4ee"}
 atlas, paint_cloth = armour.SHEET.atlas, armour.SHEET.paint
 
 #: The portrait on the sheet: its middle, the height of the eyes, and metres to a pixel.
 MID, EYES, PIXEL = 765, 810, 0.000258
+#: The skull it was traced over: hers is higher (BUILD), and what is traced rises with it.
+TRACED = ((1.400, 1.400), (1.4708, 1.4708), (1.5110, 1.5150), (1.5510, 1.5585), (1.6000, 1.6010), (1.6600, 1.6480), (1.7180, 1.6890), (1.8000, 1.7450))
 
 
 def at(px, py, lift=0.0):
     """A spot of the portrait, on the hair as it lies there: over the head, and below it before the face. `lift`: off it."""
     x = (px - MID) * PIXEL
-    z = float(moved(BUILD.heights, 1.5585 - (py - EYES) * PIXEL, back=True))
+    z = float(moved(TRACED, 1.5585 - (py - EYES) * PIXEL, back=True))
     out = np.clip(1 - (x / 0.104) ** 2, 0.02, 1)
     high = max(0.0, (z - 1.612) / 0.128)
     face = 0.124 * math.sqrt(out)
@@ -33,7 +35,7 @@ def at(px, py, lift=0.0):
 
 def aside(px, py, x=0.0):
     """A spot of the side view on the sheet (its own pixels: the eye is at 205, 370), `x` to her left."""
-    return np.array([x, -0.063 + (px - 205) * 0.000500, float(moved(BUILD.heights, 1.5585 - (py - 370) * 0.000501, back=True))])
+    return np.array([x, -0.063 + (px - 205) * 0.000500, float(moved(TRACED, 1.5585 - (py - 370) * 0.000501, back=True))])
 
 
 def hair(m):
@@ -44,6 +46,16 @@ def hair(m):
     _sides(m)
     _tail(m)
     _clips(m)
+    _volume(m)
+
+
+def _volume(m):
+    """It stands up off the front of the crown, in one round line from the fringe to the tie."""
+    for _, part in m.parts:
+        away = part.points - MIDDLE
+        way = unit(away)
+        over = bump(way @ unit(np.array([0, -0.72, 0.70])), 1, 0.26) * smoothstep(0.095, 0.118, np.linalg.norm(away, axis=1))
+        part.points = part.points + way * (0.014 * over)[:, None]
 
 
 def _along(names, start):

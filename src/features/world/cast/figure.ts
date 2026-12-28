@@ -121,7 +121,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   for (const { name: chain, bones } of model.chains) {
     const kind = SPRINGS.find(([start]) => chain.startsWith(start));
     if (!kind) throw new Error(`Nothing says how ${chain} swings`);
-    springs.add(bones, kind[1], inTheWay[kind[2]], /^(skirt|pleat)/.test(chain) ? overLegs(0.07) : chain.startsWith('coat') && overSkirt ? overLegs(0.092) : undefined);
+    springs.add(bones, kind[1], inTheWay[kind[2]], /^(skirt|pleat)/.test(chain) ? overLegs(chain.startsWith('pleat') ? 0.092 : 0.07) : chain.startsWith('coat') && overSkirt ? overLegs(0.092) : undefined);
   }
 
   const idle = new Idling(manner);
@@ -362,8 +362,8 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
         root.updateMatrixWorld(true);
         for (const [side, s] of [['L', 1], ['R', -1]] as const) {
           const { hip, behind, front } = stand[side];
-          arms[side].reach(of(target, hips.object, 0.168 * s, 0.085, 0.03), of(pole, chest, 0.62 * s, -0.1, -0.3), hip);
-          arms[side].reach(of(target, hips.object, 0.045 * s, 0.03, -0.19), of(pole, chest, 0.5 * s, -0.1, -0.5), behind);
+          arms[side].reach(of(target, hips.object, 0.172 * s, 0.085, 0.03), of(pole, chest, 0.62 * s, -0.1, -0.3), hip);
+          arms[side].reach(of(target, hips.object, 0.045 * s, 0.035, -0.215), of(pole, chest, 0.5 * s, -0.1, -0.5), behind);
           arms[side].reach(of(target, hips.object, 0.055 * s, 0.02, 0.185 + (s === 1 ? 0.012 : -0.01)), of(pole, chest, 0.5 * s, -0.3, -0.25), front);
           // Overhead, the hands together, a little before the crown; the elbows wide, beside the head and never before it.
           arms[side].reach(of(target, chest, 0.045 * s, 0.665 + stretch * 0.03, 0.03), of(pole, chest, 0.8 * s, 0.45, -0.12), stretch);
