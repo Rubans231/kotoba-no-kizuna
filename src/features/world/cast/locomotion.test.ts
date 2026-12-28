@@ -31,9 +31,23 @@ describe('setting off and stopping', () => {
       for (let k = 0; k < fps * seconds; k++) v = move(v, { x: 0, z: SPRINT }, 1 / fps);
       return v.z;
     };
-    expect(after(60, 0.2)).toBeGreaterThan(JOG);
-    expect(after(60, 0.4)).toBeCloseTo(SPRINT, 1);
-    expect(after(30, 0.2)).toBeCloseTo(after(150, 0.2), 1);
+    expect(after(60, 0.1)).toBeGreaterThan(WALK * 0.8);
+    expect(after(60, 0.45)).toBeGreaterThan(JOG);
+    expect(after(60, 1)).toBeCloseTo(SPRINT, 1);
+    expect(Math.abs(after(30, 0.2) - after(150, 0.2))).toBeLessThan(0.4);
+  });
+
+  it('goes from a walk to a jog and back through the paces between', () => {
+    for (const [from, to] of [[WALK, JOG], [JOG, WALK]]) {
+      let v = { x: 0, z: from };
+      let between = 0;
+      while (Math.abs(v.z - to) > 0.01) {
+        v = move(v, { x: 0, z: to }, 1 / 60);
+        between += 1 / 60;
+      }
+      expect(between).toBeGreaterThan(0.25);
+      expect(between).toBeLessThan(0.5);
+    }
   });
 
   it('goes where they steer at once, and loses no speed on the way', () => {

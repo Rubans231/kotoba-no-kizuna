@@ -15,8 +15,11 @@ export interface Velocity {
   z: number;
 }
 
-/** m/s²: to another pace while a key is held, at once as good as; and how they brake once none is, from slow and from fast. */
+/** m/s²: setting off, at once as good as; from one pace to another, through those between; and how they brake once no key is held, from slow and from fast. */
 const PICK_UP = 22;
+const CHANGE = 8;
+/** Slower than this they set off, m/s. */
+const SET_OFF = 0.9;
 const EASE_OFF = 3.6;
 const BRAKE = 7;
 /** rad/s: the way they go turns to the way they want this fast, whatever their speed: right round in a seventh of a second. */
@@ -40,7 +43,8 @@ export function move(now: Velocity, wanted: Velocity, dt: number): Velocity {
     return { x: (now.x / speed) * left, z: (now.z / speed) * left };
   }
   // How fast, and which way, each by itself: turning costs no speed.
-  const next = speed + Math.min(PICK_UP * dt, Math.max(-PICK_UP * dt, target - speed));
+  const rate = speed < SET_OFF ? PICK_UP : CHANGE;
+  const next = speed + Math.min(rate * dt, Math.max(-rate * dt, target - speed));
   const way = Math.atan2(wanted.x, wanted.z);
   const going = speed < STOPPED ? way : Math.atan2(now.x, now.z);
   const off = wrap(way - going);

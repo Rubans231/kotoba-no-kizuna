@@ -146,6 +146,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   /** How they stand, going over from one stance to the next. */
   const stand = { left: { ...STANCES[manner.stances[0]].left }, right: { ...STANCES[manner.stances[0]].right }, L: { hip: 0, behind: 0, front: 0 }, R: { hip: 0, behind: 0, front: 0 } };
   let pace = 0;
+  let gait = 0;
   let air = 0;
   let sit = 0;
   let landing = 0;
@@ -235,8 +236,8 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       before = speed;
       push += (change - push) * ease(7);
 
-      const run = runningAt(pace);
-      const sprint = sprintingAt(pace);
+      const run = runningAt(gait);
+      const sprint = sprintingAt(gait);
       effort += (sprint - effort) * ease(sprint > effort ? 0.3 : 0.16);
 
       // --- How they stand, and what they do with their hands. ---
@@ -260,7 +261,9 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       standing += (Number(!feet.going) - standing) * ease(6);
       const still = standing * (1 - air) * (1 - sit);
       const go = (1 - standing) * (1 - air) * (1 - sit);
-      poseAt(feet.phase, pace, manner.sway, body);
+      // The body goes over from one gait to the next a little after the feet.
+      gait += (pace - gait) * ease(speed < 0.4 ? 12 : 6.5);
+      poseAt(feet.phase, gait, manner.sway, body);
       const toes_ = Math.max(0, idle.move('toes')) * still;
       const stretch = idle.move('hand', 'stretch') * still;
       const tidy = idle.move('hand', 'hair') * still;

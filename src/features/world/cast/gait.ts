@@ -29,7 +29,7 @@ export interface Foot {
 }
 
 /** Between strolling and running: 0 to 1. */
-export const runningAt = (speed: number) => smooth(1.9, 2.9, speed);
+export const runningAt = (speed: number) => smooth(1.5, 3.1, speed);
 /** Between jogging and sprinting. */
 export const sprintingAt = (speed: number) => smooth(4.2, 7, speed);
 

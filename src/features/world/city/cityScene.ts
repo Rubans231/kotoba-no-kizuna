@@ -572,10 +572,10 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     const next = move({ x: velocity.x, z: velocity.y }, { x: Math.sin(way) * pace, z: Math.cos(way) * pace }, airborne ? dt * 0.4 : dt);
     velocity.set(next.x, next.z);
     const { x, z } = player.position;
-    const moved = (rooms.inside ? rooms : solids).move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
+    // On a seat nothing pushes them off it: it is solid itself.
+    const moved = seat ? { x, z } : (rooms.inside ? rooms : solids).move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
     const speed = dt > 0 ? Math.hypot(moved.x - x, moved.z - z) / dt : 0;
-    // Against a wall there is no going on.
-    if (dt > 0 && speed < velocity.length() * 0.6) velocity.set((moved.x - x) / dt, (moved.z - z) / dt);
+    // (What they want is kept as it is, also against a wall: taken from how far they got, it starts anew with every frame, and they shake.)
     player.position.x = moved.x;
     player.position.z = moved.z;
     const before = player.rotation.y;

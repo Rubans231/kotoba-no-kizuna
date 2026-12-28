@@ -139,4 +139,25 @@ describe('traffic', () => {
     const end = railAt(RAIL_LENGTH - 0.001);
     expect(Math.hypot(end.x - railAt(0).x, end.z - railAt(0).z)).toBeLessThan(0.1);
   });
+
+  it('lets you walk against anything round without shaking: what you want is kept, and you slide or stand', () => {
+    const plan = city(5);
+    const solids = new CitySolids(plan);
+    const machines = plan.solids.filter((s) => 'r' in s && Math.abs(s.r - 0.55) < 0.01).slice(0, 24);
+    expect(machines.length).toBeGreaterThan(10);
+    for (const machine of machines)
+      for (let a = 0; a < 16; a++)
+        for (const off of [-0.4, 0, 0.2]) {
+          const [sin, cos] = [Math.sin((a / 8) * Math.PI), Math.cos((a / 8) * Math.PI)];
+          let at = { x: machine.x - sin * 2.2 + cos * off, z: machine.z - cos * 2.2 - sin * off };
+          let [speed, change, shakes] = [0, 0, 0];
+          for (let k = 0; k < 150; k++) {
+            const next = solids.move(at.x, at.z, (sin * 3.6) / 60, (cos * 3.6) / 60, 0.35);
+            const now = Math.hypot(next.x - at.x, next.z - at.z) * 60;
+            if (k > 60 && (now - speed) * change < 0 && Math.min(Math.abs(now - speed), Math.abs(change)) > 0.1) shakes++;
+            [change, speed, at] = [now - speed, now, next];
+          }
+          expect(shakes).toBeLessThan(3);
+        }
+  });
 });
