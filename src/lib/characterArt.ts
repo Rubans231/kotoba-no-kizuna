@@ -146,9 +146,9 @@ function identityOf(persona: CompanionPersona): ArtIdentity {
   return resolveArtIdentity(persona, studioStates[persona.characterId], settings.loraEnabled);
 }
 
-/** What a picture of her is drawn after: her approved images, else the sprite she already has, so that it is the same person. */
-function likeness(persona: CompanionPersona, identity: ArtIdentity) {
-  const sprite = useBoundStore.getState().characterArt[persona.characterId]?.spriteImagePath;
+/** What a picture of her is drawn after: her approved images, else the sprite she already has (`own`: the file of one that came with the app), so that it is the same person. */
+function likeness(persona: CompanionPersona, identity: ArtIdentity, own?: string) {
+  const sprite = useBoundStore.getState().characterArt[persona.characterId]?.spriteImagePath ?? own;
   const references = identity.referenceImagePaths.length ? identity.referenceImagePaths : sprite ? [sprite] : [];
   const kind = identity.lora || references.length === 0 ? ('t2i_base' as const) : referenceWorkflow(references);
   return { references, kind };
@@ -202,13 +202,13 @@ export async function generateSprite(persona: CompanionPersona, change = ''): Pr
 }
 
 /**
- * Her in a pose of the drinking duel (tipsy, drunk, passed out), drawn from
- * her references (or her sprite) so she stays herself, with the pose free to
- * change. Cut out like her sprite.
+ * Her in a pose of the drinking duel (tipsy, drunk, passed out) or of a
+ * story, drawn from her references (or her sprite) so she stays herself, with
+ * the pose free to change. Cut out like her sprite. `framing`: how much of her.
  */
-export async function generateBarPose(persona: CompanionPersona, pose: string): Promise<string> {
+export async function generatePose(persona: CompanionPersona, pose: string, { framing = 'upper body', own }: { framing?: string; own?: string } = {}): Promise<string> {
   const identity = identityOf(persona);
-  const { references, kind } = likeness(persona, identity);
+  const { references, kind } = likeness(persona, identity, own);
   const MAX_ATTEMPTS = 3;
   for (let attempt = 1; ; attempt++) {
     try {
@@ -217,7 +217,7 @@ export async function generateBarPose(persona: CompanionPersona, pose: string): 
         purpose: 'sprite',
         background: true,
         kind,
-        prompt: `${identity.subject}, upper body, ${pose}, ${SPRITE_BACKGROUND_PROMPT}`,
+        prompt: `${identity.subject}, ${framing}, ${pose}, ${SPRITE_BACKGROUND_PROMPT}`,
         negative: SPRITE_NEGATIVE,
         references: kind === 't2i_base' ? [] : references,
         lora: identity.lora,

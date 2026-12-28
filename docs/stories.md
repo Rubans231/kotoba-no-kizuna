@@ -22,7 +22,13 @@ and moments" in the generation bar), one step at a time, so there is always one 
    photographs from Wikimedia Commons when **Settings > Network** allows the web
    (`find_photo`; freely licensed, credited on screen). Otherwise they are drawn and cut
    out. With neither, the prop's name is shown.
-4. **Voices**: every line is spoken ahead into a file, in its speaker's voice.
+4. **Poses**: how each of the cast stands in stories, in the moods this one uses
+   (`src/lib/story/poses.ts`): written for them once by the language model, drawn after their
+   approved design (or their sprite) from the thighs up, and cut out. Kept, so that the next
+   story has them already (`frames:<id>:story:...`); their lips are drawn once the story is
+   ready. They have nothing to do with LoRA training or its images, and the chat sprites stay
+   as they are. Until a pose is drawn, or if it can't be, the chat sprite stands in for it.
+5. **Voices**: every line is spoken ahead into a file, in its speaker's voice.
 
 Each step follows the last at once. A story finished without the voice engine, or with a line
 that failed, gets its voices once there are any; at startup one waits to hear whether there are.

@@ -22,6 +22,8 @@ import { waitForQuiet } from '../generation/quiet';
 import { MOMENT_MOODS, PROBLEMS, englishLines, inLanguage, momentPrompt, nextToMake, nobodyIn, outdatedMoments, silentLines, readStory, storyPrompt, translationPrompt, waitingMoment, wrongLanguage } from './story';
 import type { Beat, Story, StoryBrief, StoryMode, StoryProblem, StorySource } from './story';
 import { isTrusted, languageMode, pickCast } from './casting';
+import { moodsIn } from './poses';
+import { storyFrames } from '../generation/expressionFrames';
 import { diaryOf } from '../life';
 import { contextTokens } from '../harness/model';
 import { charsFor, estimateTokens } from '../harness/budget';
@@ -33,6 +35,7 @@ import type { Subject } from '../../core/types/subject';
  * Makes stories and moments in the background, a step at a time, so that one
  * is always ready: the script (language model), each place and prop (ComfyUI,
  * or a photo from Wikimedia Commons for real things if the web is allowed),
+ * how each of the cast stands in its moods (kept for the next stories: poses.ts),
  * and each line in its speaker's voice. Kept in generated_assets as
  * `story:<id>` and `moment:<characterId>:<id>`, updated after every step.
  */
@@ -424,6 +427,15 @@ function missingVoices(story: Story): GenerationTask[] {
     }));
 }
 
+/** Poses that couldn't be drawn since the app started: the stories go on with her chat sprite. */
+const undrawn = new Set<string>();
+
+/** What the cast of a story still need to be seen in it, and then for their lips to move. */
+function castFrames(story: Story): { poses: GenerationTask[]; lips: GenerationTask[] } {
+  const each = [...moodsIn(story)].map(([id, moods]) => storyFrames(id, moods));
+  return { poses: each.flatMap((f) => f.poses).filter((t) => !undrawn.has(t.key)), lips: each.flatMap((f) => f.lips) };
+}
+
 /**
  * Why a story being made is standing still, by its key: waiting for an
  * engine, or an error. Shown on its card. Cleared when it moves again.
@@ -476,6 +488,11 @@ function step(story: Story, key: string, label: string, make: () => Promise<void
 function stepFor(story: Story): GenerationTask | null {
   const next = nextToMake(story, canVoice());
   const key = `${storyKey(story)}:`;
+  if (!next || next.kind === 'voice') {
+    // The places are painted: the cast, each in the moods they have in it. A moment is at once, with what there is.
+    const pose = story.kind === 'story' ? castFrames(story).poses[0] : undefined;
+    if (pose) return step(story, pose.key, `"${story.title}": ${pose.label}`, pose.run, () => void undrawn.add(pose.key));
+  }
   if (!next && !voiceKnown() && silentLines(story).length) return null;
   if (!next) {
     return {
@@ -584,10 +601,17 @@ export const stories: Producer = {
       if (step) tasks.push(step);
     }
     const ready = known.filter((s) => s.status === 'ready');
-    // What finished stories lack: their voices, if there were none then.
+    // What finished stories lack: their voices, if there were none then...
     if (canVoice()) tasks.push(...ready.flatMap(missingVoices));
+    // ...and the cast as they stand in stories, then their lips. There are many: not while a story is being made or waited for, and last.
+    const later: GenerationTask[] = [];
+    if (asked === 0 && ready.length === known.length) {
+      const acted = ready.filter((s) => s.kind === 'story').sort((a, b) => Number(a.seen) - Number(b.seen) || b.createdAt.localeCompare(a.createdAt)).map(castFrames);
+      const all = [...acted.flatMap((f) => f.poses), ...acted.flatMap((f) => f.lips)];
+      later.push(...all.filter((t, i) => all.findIndex((o) => o.key === t.key) === i));
+    }
     const unwatched = known.filter((s) => s.kind === 'story' && !s.seen).length;
-    if (!canWrite()) return tasks;
+    if (!canWrite()) return [...tasks, ...later];
     if (unwatched < STORIES_WANTED + asked && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
     // Stories in the wrong language (before a language subject's were written in it), or narrated with nobody in them: written again, one at a time.
     const retelling = known.some((s) => s.replaces && s.status !== 'ready');
@@ -606,6 +630,6 @@ export const stories: Producer = {
     // A moment that was only narrated, before that was refused: she isn't in it.
     const empty = known.filter((s) => s.kind === 'moment' && !s.seen && nobodyIn(s.scenes));
     if (empty.length) tasks.push({ key: 'moment:nobody', label: 'Moments with no one in them make way', run: () => dropStories(empty) });
-    return tasks;
+    return [...tasks, ...later];
   },
 };

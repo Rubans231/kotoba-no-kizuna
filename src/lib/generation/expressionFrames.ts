@@ -1,8 +1,11 @@
-import { soloTags } from '../gender';
+import { genderNote, soloTags } from '../gender';
 import { invoke } from '@tauri-apps/api/core';
 import { useBoundStore } from '../../store/useBoundStore';
 import { EXPRESSIONS, EXPRESSION_TAGS } from '../../core/types/expression';
 import type { Expression } from '../../core/types/expression';
+import type { CompanionPersona } from '../../core/types/companion';
+import { generatePose } from '../characterArt';
+import { STORY_POSES, storyShot, writeStoryPoses } from '../story/poses';
 import { pooledPersonas } from './companionPool';
 import { HEADMASTER_ART, builtInArt } from '../../data/companionArt';
 import { HEADMASTER_VOICE } from '../../data/voices';
@@ -29,11 +32,14 @@ export type Mouth = 'closed' | 'half' | 'open';
 export const MOUTHS: readonly Mouth[] = ['closed', 'half', 'open'];
 
 /**
- * Poses: only the default one is drawn. A drawn pose (arms up, a hand on her
- * cheek) would be keyed `frames:<id>:<pose>:<expression>:<mouth>` and drawn
- * from its own base; the sprite shows whichever it is told to (CharacterSprite `pose`).
+ * Poses: the default one is her chat sprite. In another each face is a picture
+ * of its own, keyed `frames:<id>:<pose>:<expression>:<mouth>`; the sprite shows
+ * whichever it is told to (CharacterSprite `pose`). `story`: how she acts in
+ * stories (story/poses.ts), drawn for the moods they use.
  */
 export type Pose = 'default' | (string & {});
+
+export const STORY_POSE: Pose = 'story';
 
 export const frameKey = (characterId: string, expression: Expression, mouth: Mouth, pose: Pose = 'default') =>
   pose === 'default' ? `frames:${characterId}:${expression}:${mouth}` : `frames:${characterId}:${pose}:${expression}:${mouth}`;
@@ -58,8 +64,20 @@ export function framesOf(assets: Record<string, string>, characterId: string): R
   return frames;
 }
 const baseKey = (characterId: string) => `frames:${characterId}:base`;
-const faceKey = (characterId: string, expression?: Expression) =>
-  expression ? `frames:${characterId}:face:${expression}` : `frames:${characterId}:face`;
+const faceKey = (characterId: string, expression?: Expression, pose: Pose = 'default') =>
+  `frames:${characterId}:${pose === 'default' ? '' : `${pose}:`}face${expression ? `:${expression}` : ''}`;
+
+/**
+ * The frame to show: this face, with this mouth or the nearest drawn of it
+ * (never another face's mouth, she would jump). In a pose, this face of it,
+ * else its calm one; all of it from her chat sprite as long as the pose isn't drawn. Pure.
+ */
+export function frameFor(frames: Record<string, string>, characterId: string, expression: Expression, mouths: readonly Mouth[], pose: Pose = 'default'): string | undefined {
+  const has = (face: Expression, of: Pose) => Boolean(frames[frameKey(characterId, face, 'closed', of)]);
+  const shown: Pose = has('neutral', pose) || has(expression, pose) ? pose : 'default';
+  const face = has(expression, shown) ? expression : 'neutral';
+  return mouths.map((mouth) => frames[frameKey(characterId, face, mouth, shown)]).find(Boolean);
+}
 
 /** The image the Studio drew of her with this emotion, in a pose of its own. */
 function posedImage(characterId: string, expression: Expression): string | null {
@@ -68,7 +86,8 @@ function posedImage(characterId: string, expression: Expression): string | null 
 }
 
 /** Where the face is in the picture of this emotion: her own, when she has one. */
-function faceOf(characterId: string, expression: Expression): unknown {
+function faceOf(characterId: string, expression: Expression, pose: Pose = 'default'): unknown {
+  if (pose !== 'default') return JSON.parse(asset(faceKey(characterId, expression, pose)) ?? 'null');
   const own = asset(faceKey(characterId, expression));
   return JSON.parse(own ?? asset(faceKey(characterId)) ?? 'null');
 }
@@ -178,11 +197,11 @@ async function adoptPosed(sprite: Sprite, expression: Expression, path: string):
   await recordAsset(frameKey(sprite.characterId, expression, 'closed'), path);
 }
 
-async function draw(sprite: Sprite, expression: Expression, mouth: Mouth): Promise<void> {
+async function draw(sprite: Sprite, expression: Expression, mouth: Mouth, pose: Pose = 'default'): Promise<void> {
   await waitToDraw();
-  const face = faceOf(sprite.characterId, expression);
+  const face = faceOf(sprite.characterId, expression, pose);
   // A mouth that is not closed is drawn over the same face with the mouth closed.
-  const from = mouth !== 'closed' ? asset(frameKey(sprite.characterId, expression, 'closed')) : base(sprite.characterId)?.path;
+  const from = mouth !== 'closed' ? asset(frameKey(sprite.characterId, expression, 'closed', pose)) : base(sprite.characterId)?.path;
   if (!face || !from) throw new Error(`${sprite.name} has no ${mouth !== 'closed' ? `${expression} face` : 'sprite'} to draw from yet`);
   const path = await invoke<string>('draw_expression_frame', {
     spritePath: from,
@@ -195,7 +214,59 @@ async function draw(sprite: Sprite, expression: Expression, mouth: Mouth): Promi
     loraName: null,
     loraWeight: null,
   });
-  await recordAsset(frameKey(sprite.characterId, expression, mouth), path);
+  await recordAsset(frameKey(sprite.characterId, expression, mouth, pose), path);
+}
+
+const posesKey = (characterId: string) => `storyposes:${characterId}`;
+
+/** How she stands in stories in each mood: written for her once, from who she is. */
+async function storyPosesOf(persona: CompanionPersona): Promise<Record<Expression, string>> {
+  const kept = asset(posesKey(persona.characterId));
+  if (kept) return { ...STORY_POSES, ...(JSON.parse(kept) as Partial<Record<Expression, string>>) };
+  const { studioStates } = useBoundStore.getState();
+  const poses = await writeStoryPoses(persona.displayName, lookOf(persona, studioStates[persona.characterId]).prompt, persona.personality + genderNote(persona));
+  // Without the language model: the usual ones, and hers for those drawn later.
+  if (!poses) return STORY_POSES;
+  await recordAsset(posesKey(persona.characterId), JSON.stringify(poses));
+  return poses;
+}
+
+/** Her in one mood, as she stands in stories: a whole picture of its own, and where her face is in it. */
+async function drawStoryPose(sprite: Sprite, expression: Expression): Promise<void> {
+  const { characterId } = sprite;
+  const persona = resolvePersona(characterId, useBoundStore.getState().proceduralCharacters);
+  if (!persona) throw new Error(`${sprite.name} is gone`);
+  const pose = storyShot((await storyPosesOf(persona))[expression]);
+  await waitToDraw();
+  const path = await generatePose(persona, `${pose}, ${EXPRESSION_TAGS[expression]}, ${MOUTH_TAGS.closed}`, { framing: 'cowboy shot', own: base(characterId)?.path });
+  const face = await invoke<unknown>('find_face', { spritePath: path }).catch(() => null);
+  await recordAsset(faceKey(characterId, expression, STORY_POSE), JSON.stringify(face));
+  await recordAsset(frameKey(characterId, expression, 'closed', STORY_POSE), path);
+}
+
+/**
+ * What is missing for someone to act in a story with these moods: `poses`, to
+ * be seen at all in it; `lips`, so that they move as she talks.
+ */
+export function storyFrames(characterId: string, moods: readonly Expression[]): { poses: GenerationTask[]; lips: GenerationTask[] } {
+  const sprite = sprites().find((s) => s.characterId === characterId);
+  const none = { poses: [], lips: [] };
+  if (!sprite || characterId === HEADMASTER_VOICE || !canDraw()) return none;
+  const poses: GenerationTask[] = [];
+  const lips: GenerationTask[] = [];
+  // A new sprite drops every frame of the old one: first that, or these would go with them.
+  const fresh = base(characterId)?.source !== sprite.source;
+  if (fresh) poses.push({ key: `${baseKey(characterId)}:${sprite.source}`, label: `${sprite.name}: finding the face`, run: () => prepare(sprite) });
+  for (const mood of moods) {
+    const key = frameKey(characterId, mood, 'closed', STORY_POSE);
+    if (fresh || !asset(key)) poses.push({ key, label: `${sprite.name}: ${mood}, as in stories`, run: () => drawStoryPose(sprite, mood) });
+    else if (faceOf(characterId, mood, STORY_POSE))
+      for (const mouth of ['open', 'half'] as const) {
+        const spoken = frameKey(characterId, mood, mouth, STORY_POSE);
+        if (!asset(spoken)) lips.push({ key: spoken, label: `${sprite.name}: ${mood}, talking in stories`, run: () => draw(sprite, mood, mouth, STORY_POSE) });
+      }
+  }
+  return { poses, lips };
 }
 
 function tasksFor(sprite: Sprite): GenerationTask[] {

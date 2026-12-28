@@ -20,6 +20,7 @@ import { RESONANCE } from '../../lib/talents';
 import { stopSpeaking } from '../../lib/voice/player';
 import { LearnText } from '../words/LearnText';
 import { WordSwitches } from '../words/WordSwitches';
+import { STORY_POSE } from '../../lib/generation/expressionFrames';
 import { CharacterSprite } from '../chat/components/CharacterSprite';
 import './story.css';
 
@@ -40,7 +41,7 @@ const Actor = memo(function Actor({ characterId, slot, mood, speaking, active }:
       <div className={`story__ground story__ground--${slot}`} />
       <div className={`story__actor story__actor--${slot} ${active ? 'story__actor--active' : ''}`}>
         {picture ? (
-          <CharacterSprite characterId={characterId} fallback={picture} expression={mood} speaking={speaking} justReplied={active && !speaking} className="story__sprite" alt={name} />
+          <CharacterSprite characterId={characterId} fallback={picture} expression={mood} speaking={speaking} justReplied={active && !speaking} pose={STORY_POSE} className="story__sprite" alt={name} />
         ) : (
           <div className="story__nobody">{name.slice(0, 1)}</div>
         )}

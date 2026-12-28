@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls: { command: string; args: Record<string, unknown> }[] = [];
+/** Commands that fail, and why. */
+let failing: Record<string, string> = {};
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(async (command: string, args: Record<string, unknown> = {}) => {
     calls.push({ command, args });
+    if (failing[command] && !(command === 'generate_character_image' && !args.cutout)) throw new Error(failing[command]);
     if (command === 'render_speech_file') return [`/voice/${calls.length}.wav`, 1];
     if (command === 'find_face') return { x: 1, y: 1, width: 10, height: 10 };
     return `/x/${calls.length}.png`;
@@ -51,9 +54,10 @@ const did = (command: string) => calls.filter((c) => c.command === command);
 describe('making a story', () => {
   beforeEach(() => {
     calls.length = 0;
+    failing = {};
   });
 
-  it('goes from step to step until it is ready: the place, and then her voice', async () => {
+  it('goes from step to step until it is ready: the place, how she stands in it, her voice; then her lips', async () => {
     const story = written();
     start(story, { comfy: engine, voice: engine });
     await makeAll();
@@ -61,6 +65,28 @@ describe('making a story', () => {
     expect(silentLines(now(story))).toEqual([]);
     // Narration isn't voiced.
     expect(did('render_speech_file')).toHaveLength(2);
+    for (const mood of ['neutral', 'happy', 'sad']) for (const mouth of ['closed', 'half', 'open']) expect(assets()[`frames:aoi_grammar:story:${mood}:${mouth}`]).toMatch(/^\/x\//);
+    // Only the moods it uses.
+    expect(assets()['frames:aoi_grammar:story:annoyed:closed']).toBeUndefined();
+    const poses = did('generate_character_image').filter((c) => c.args.cutout);
+    expect(poses).toHaveLength(3);
+    // After her, though nothing was trained and she has no training images.
+    for (const { args } of poses) {
+      expect(args.referenceImagePaths).toHaveLength(1);
+      expect(args.positivePrompt).toContain('cowboy shot');
+    }
+  });
+
+  it('draws her once: the next story has her already', async () => {
+    const story = written();
+    start(story, { comfy: engine, voice: engine });
+    await makeAll();
+    calls.length = 0;
+    const next = written();
+    useBoundStore.setState((s) => ({ generatedAssets: { ...s.generatedAssets, [`story:${next.id}`]: JSON.stringify(next) } }));
+    await makeAll();
+    expect(now(next).status).toBe('ready');
+    expect(did('generate_character_image').filter((c) => c.args.cutout)).toHaveLength(0);
   });
 
   it('gives a story that was finished without a voice engine its voices later, and leaves it watched', async () => {
@@ -80,5 +106,16 @@ describe('making a story', () => {
     start(story, {});
     await makeAll();
     expect(now(story).status).toBe('drawing');
+  });
+
+  it('goes on with her chat sprite when a pose cannot be drawn', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 400 });
+    const story = written();
+    start(story, { comfy: engine, voice: engine });
+    failing = { generate_character_image: 'out of memory' };
+    await makeAll();
+    vi.useRealTimers();
+    expect(now(story).status).toBe('ready');
+    expect(silentLines(now(story))).toEqual([]);
   });
 });

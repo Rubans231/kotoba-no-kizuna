@@ -187,8 +187,8 @@ async function voiceCheer(persona: CompanionPersona, moment: CheerMoment, i: num
 
 async function drawCheerPose(persona: CompanionPersona, pose: CheerPose): Promise<void> {
   await waitToDraw();
-  const { generateBarPose } = await import('./characterArt');
-  const path = await generateBarPose(persona, POSE_ART[temperamentOf(persona)][pose]);
+  const { generatePose } = await import('./characterArt');
+  const path = await generatePose(persona, POSE_ART[temperamentOf(persona)][pose]);
   await recordAsset(poseKey(persona.characterId, pose), path);
 }
 

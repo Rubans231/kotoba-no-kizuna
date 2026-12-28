@@ -37,7 +37,7 @@ export function ChatSprite({ characterId, editable }: { characterId: string; edi
               setChange('');
             }}
           >
-            <p className="muted">The picture used in chats, stories and at the bar. The faces and lip-sync are drawn over it.</p>
+            <p className="muted">The picture used in chats and at the bar; for stories, poses of their own are drawn from the design. The faces and lip-sync are drawn over it.</p>
             <textarea className="studio-textarea" value={change} onChange={(e) => setChange(e.target.value)} placeholder="What to change (optional): hands behind the back, a warmer smile..." aria-label="What to change in the chat sprite" />
             <button className="btn btn--small" type="submit" disabled={busy}>
               <RotateCcw size={13} /> {path ? 'Draw it again' : 'Draw it'}

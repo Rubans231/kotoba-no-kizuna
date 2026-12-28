@@ -276,9 +276,9 @@ export function barPose(characterId: string | null, level: PoseLevel): string | 
 
 /** Draws her at a level, in a pose of her temperament. */
 export async function drawPose(persona: CompanionPersona, level: PoseLevel): Promise<void> {
-  const { generateBarPose } = await import('./characterArt');
+  const { generatePose } = await import('./characterArt');
   const description = level === 'out' ? OUT_POSE : POSE_ART[temperamentOf(persona)][level];
-  const path = await generateBarPose(persona, description);
+  const path = await generatePose(persona, description);
   await recordAsset(poseKey(persona.characterId, level), path);
 }
 

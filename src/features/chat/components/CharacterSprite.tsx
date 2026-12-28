@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { useBoundStore } from '../../../store/useBoundStore';
 import type { Expression } from '../../../core/types/expression';
 import { artSrc } from '../../../lib/artUrl';
-import { frameKey, framesOf } from '../../../lib/generation/expressionFrames';
+import { frameFor, framesOf } from '../../../lib/generation/expressionFrames';
 import type { Pose } from '../../../lib/generation/expressionFrames';
 import { BODY_POSE, FLAP, LipTracker, amplitude, mouthFallbacks, nextGlanceMs } from '../../../lib/characterMotion';
 import type { MouthShape } from '../../../lib/characterMotion';
@@ -167,17 +167,19 @@ export function CharacterSprite({ characterId, fallback, expression, speaking, j
   const body = useRef<HTMLImageElement>(null);
   useTalkMotion(body, animated && speaking, amplitude(motion));
 
-  const frame = (face: Expression, mouth: MouthShape) => frames[frameKey(characterId, face, mouth, pose)];
-  // Never another face's mouth: the face would jump.
-  const face: Expression = frame(expression, 'closed') ? expression : 'neutral';
-  const path = mouthFallbacks(shape).map((mouth) => frame(face, mouth)).find(Boolean);
+  const path = frameFor(frames, characterId, expression, mouthFallbacks(shape), pose);
+  /** Pictures that aren't on the disk any more: her one picture instead of a hole. */
+  const [gone, setGone] = useState<string[]>([]);
 
   // Every frame of hers in the cache, so that switching is instant.
   useEffect(() => {
-    for (const each of Object.values(frames)) new Image().src = artSrc(each) ?? '';
-  }, [frames]);
+    const inPose = pose === 'default' ? /^frames:[^:]+:[^:]+:[^:]+$/ : new RegExp(`^frames:[^:]+:${pose}:`);
+    const [own, rest] = [Object.keys(frames).filter((key) => inPose.test(key)), Object.values(frames)];
+    for (const each of own.length ? own.map((key) => frames[key]) : rest) new Image().src = artSrc(each) ?? '';
+  }, [frames, pose]);
 
-  const src = path ? artSrc(path) : fallback;
+  const drawn = path ? artSrc(path) : null;
+  const src = drawn && !gone.includes(drawn) ? drawn : fallback;
   if (!src) return null;
   const classes = [
     className,
@@ -188,5 +190,5 @@ export function CharacterSprite({ characterId, fallback, expression, speaking, j
     animated && speaking && 'sprite--speaking',
     animated && justReplied && 'sprite--replied',
   ];
-  return <img ref={body} className={classes.filter(Boolean).join(' ')} style={{ '--amp': amplitude(motion) } as CSSProperties} src={src} alt={alt} draggable={false} />;
+  return <img ref={body} className={classes.filter(Boolean).join(' ')} style={{ '--amp': amplitude(motion) } as CSSProperties} src={src} alt={alt} draggable={false} onError={() => drawn && src === drawn && setGone((all) => [...all, drawn])} />;
 }
