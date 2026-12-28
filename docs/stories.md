@@ -13,7 +13,10 @@ and moments" in the generation bar), one step at a time, so there is always one 
    (`src/lib/story/variety.ts`). It stars up to two companions who have a
    picture, in their own personalities. It includes a question for you in each scene and
    3–5 flashcards of what was learned. `normalizeStory` (`src/lib/story/story.ts`, tested)
-   makes whatever the model wrote safe to play.
+   makes whatever the model wrote safe to play. Who says a line is found however the model
+   writes them: ID, name, either half of "Miyabi-chan (みやびちゃん)", with or without the
+   honorific (`castMember` in `casting.ts`, tested). What nobody of the cast says is the
+   narrator's, who is neither seen nor voiced; a story that is only that is written again.
 2. **Places**: each is painted by ComfyUI (scenery, no people).
 3. **Props**: things the story shows. Real things (an amoeba, a planet, a landmark) are
    photographs from Wikimedia Commons when **Settings > Network** allows the web
@@ -22,6 +25,9 @@ and moments" in the generation bar), one step at a time, so there is always one 
 4. **Voices**: every line is spoken ahead into a file, in its speaker's voice.
 
 Each step follows the last at once.
+
+Older stories that were all narrated are written again with the cast in them, keeping their
+places and props.
 
 The player (`src/features/story/StoryPlayer.tsx`) shows the place with a slow pan, the cast
 standing in it with their faces and lip-sync (the one speaking lit, the others dimmed),

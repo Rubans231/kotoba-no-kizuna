@@ -61,6 +61,14 @@ describe('a story from what the model wrote', () => {
     expect(story.takeaways).toHaveLength(1);
   });
 
+  it('refuses what only the narrator says: no one would be seen or heard', () => {
+    const narrated = { ...draft, scenes: draft.scenes.map((s) => ({ ...s, beats: s.beats.map((b) => ('say' in b ? { ...b, who: 'narrator' } : b)) })) };
+    expect(readStory(narrated, cast, meta)).toBe('nobody');
+    // A moment is hers alone, whoever the model says it is.
+    const moment = readStory({ ...narrated, places: [{ id: 'room', look: 'her room' }] }, cast.slice(0, 1), { ...meta, kind: 'moment' });
+    expect(typeof moment !== 'string' && moment.scenes[0].beats.every((b) => b.kind !== 'line' || b.who === 'aoi_grammar')).toBe(true);
+  });
+
   it('refuses what has nothing to play', () => {
     expect(normalizeStory({ title: 'x', scenes: [] }, cast, meta)).toBeNull();
     expect(normalizeStory({ ...draft, places: [] }, cast, meta)).toBeNull();

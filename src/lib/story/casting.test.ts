@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTrusted, languageMode, pickCast } from './casting';
+import { isTrusted, languageMode, pickCast, castMember, speakers } from './casting';
 
 describe('where facts may come from', () => {
   it('trusts references, universities and governments, not just anyone', () => {
@@ -31,5 +31,35 @@ describe('who tells the next story', () => {
     expect(pickCast(people, [], 'mika')[0].characterId).toBe('mika');
     expect(pickCast([{ characterId: 'rin' }], [])).toEqual([{ characterId: 'rin' }]);
     expect(pickCast([], [])).toEqual([]);
+  });
+});
+
+describe('who says a line', () => {
+  const two = [{ id: 'proc_7f3a', name: 'Miyabi-chan (みやびちゃん)' }, { id: 'proc_91bc', name: 'Miyabi-sensei (雅先生)' }];
+  const [chan, sensei] = two.map((c) => c.id);
+
+  it('is found however the model writes them', () => {
+    for (const name of ['proc_7f3a', 'Miyabi-chan (みやびちゃん)', 'Miyabi-chan', 'miyabi_chan', 'MIYABI CHAN', 'みやびちゃん', 'みやび', 'cast 1', 'host']) expect(castMember(name, two), name).toBe(chan);
+    for (const name of ['proc_91bc', 'Miyabi-sensei', 'miyabi sensei', '雅先生', '雅', 'Guest']) expect(castMember(name, two), name).toBe(sensei);
+    const plain = [{ id: 'aoi_grammar', name: 'Aoi' }, { id: 'x', name: 'Haruka Mori' }];
+    for (const name of ['Aoi', 'aoi-san', 'Aoi (happy)', 'Aoi_Grammar']) expect(castMember(name, plain), name).toBe('aoi_grammar');
+    for (const name of ['Haruka', 'haruka mori', 'Haruka-chan']) expect(castMember(name, plain), name).toBe('x');
+  });
+
+  it('is not one of them for the narrator, a stranger, or someone of theirs', () => {
+    for (const name of ['narrator', 'Narration', 'ナレーター', '旁白', '', 'a passing teacher', "Miyabi-chan's mother"]) expect(castMember(name, two), name).toBeNull();
+  });
+
+  it('is one of two with the same name rather than neither', () => {
+    expect(castMember('Miyabi', two)).toBe(chan);
+  });
+
+  it('takes a name nobody has for the one who was never named, if they talk', () => {
+    const cast = [{ id: 'aoi', name: 'Aoi' }, { id: 'rin', name: 'Rin' }];
+    expect(Object.fromEntries(speakers(['Aoi', 'リン', 'Aoi', 'リン', 'narrator'], cast))).toEqual({ Aoi: 'aoi', リン: 'rin' });
+    // In passing, or with everyone there already: the narrator's.
+    expect(speakers(['Aoi', 'a waiter'], cast).get('a waiter')).toBeUndefined();
+    expect(speakers(['Aoi', 'Rin', 'a waiter', 'a waiter'], cast).get('a waiter')).toBeUndefined();
+    expect(Object.fromEntries(speakers(['アオイ', 'リン'], cast))).toEqual({ アオイ: 'aoi', リン: 'rin' });
   });
 });

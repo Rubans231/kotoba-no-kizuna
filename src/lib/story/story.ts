@@ -1,6 +1,7 @@
 import { EXPRESSIONS, isExpression } from '../../core/types/expression';
 import type { Expression } from '../../core/types/expression';
 import { FIRST_STEPS, NO_TICS, READ_ALOUD, inLanguage, mostlyInLanguage, languageName as languageNameOf, readingFor, saidRules } from '../immersion';
+import { speakers } from './casting';
 import { withoutTics } from './variety';
 
 /**
@@ -159,8 +160,8 @@ interface Draft {
   quiz?: unknown;
 }
 
-/** Why what the model wrote can't be played: hardly anything in it, not in the language, nothing to ask, or told before. */
-export type StoryProblem = 'empty' | 'language' | 'question' | 'told';
+/** Why what the model wrote can't be played: hardly anything in it, none of the cast says a word, not in the language, nothing to ask, or told before. */
+export type StoryProblem = 'empty' | 'nobody' | 'language' | 'question' | 'told';
 
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -284,6 +285,9 @@ export function wrongLanguage(story: Pick<Story, 'kind' | 'language' | 'scenes'>
   return (story.language ?? '') !== subjectLanguage || !toldInItsLanguage(story);
 }
 
+/** Whether none of the cast says anything in it: then no one is seen, and nothing is heard. */
+export const nobodyIn = (scenes: Scene[]) => !scenes.some((s) => s.beats.some((b) => b.kind === 'line' && b.who !== NARRATOR));
+
 /** Whether its lines are in the language it says: one with a few words of it in English sentences once passed for it. */
 export const toldInItsLanguage = (story: Pick<Story, 'language' | 'scenes'>) =>
   mostlyInLanguage(story.scenes.flatMap((s) => s.beats).flatMap((b) => (b.kind === 'line' ? [b.say] : [])), story.language ?? '');
@@ -294,7 +298,7 @@ export const toldInItsLanguage = (story: Pick<Story, 'language' | 'scenes'>) =>
  * language was kept were written in English. Pure.
  */
 export function waitingMoment(known: Story[], characterId: string, language: string, ready = true): Story | undefined {
-  return known.find((s) => s.kind === 'moment' && !s.seen && s.cast[0] === characterId && (s.language ?? '') === language && toldInItsLanguage(s) && (!ready || s.status === 'ready'));
+  return known.find((s) => s.kind === 'moment' && !s.seen && s.cast[0] === characterId && (s.language ?? '') === language && !nobodyIn(s.scenes) && toldInItsLanguage(s) && (!ready || s.status === 'ready'));
 }
 
 /**
@@ -322,11 +326,11 @@ export function readStory(draft: Draft, cast: { id: string; name: string }[], me
     const meaning = language ? text(value, 300) : '';
     return meaning === said ? '' : meaning;
   };
-  const who = (value: unknown): string => {
-    const name = text(value, 60).toLowerCase();
-    const found = cast.find((c) => c.id.toLowerCase() === name || c.name.toLowerCase() === name || name.startsWith(c.name.toLowerCase()));
-    return found ? found.id : NARRATOR;
-  };
+  const written = list(draft.scenes).map((raw) => record(raw) ?? {});
+  const nameOf = (beat: Record<string, unknown> | null) => text(beat?.who ?? beat?.speaker ?? beat?.character ?? beat?.name, 60);
+  const known = speakers(written.flatMap((scene) => list(scene.beats).map((raw) => nameOf(record(raw)))), cast);
+  // A moment has no one in it but her.
+  const who = (beat: Record<string, unknown>): string => (meta.kind === 'moment' ? cast[0]?.id : known.get(nameOf(beat))) ?? NARRATOR;
   const places: Place[] = list(draft.places)
     .map((p) => p as Record<string, unknown>)
     .map((p) => {
@@ -353,7 +357,6 @@ export function readStory(draft: Draft, cast: { id: string; name: string }[], me
   let beatsLeft = LIMITS.beats;
   let quizzesLeft = LIMITS.quizzes;
   const scenes: Scene[] = [];
-  const written = list(draft.scenes).map((raw) => record(raw) ?? {});
   for (const [index, scene] of written.entries()) {
     const place = slug(text(scene.place, 40));
     const beats: Beat[] = [];
@@ -391,7 +394,7 @@ export function readStory(draft: Draft, cast: { id: string; name: string }[], me
       const meaning = meaningOf(beat?.meaning ?? beat?.english ?? beat?.translation, say);
       beats.push({
         kind: 'line',
-        who: who(beat?.who),
+        who: who(beat),
         say,
         ...(reading && { reading }),
         ...(meaning && { meaning }),
@@ -406,6 +409,8 @@ export function readStory(draft: Draft, cast: { id: string; name: string }[], me
   for (const scene of scenes) scene.beats = withoutTics(scene.beats, tics);
   const lines = scenes.flatMap((s) => s.beats).filter((b) => b.kind === 'line');
   if (lines.length < 2 || (meta.kind === 'story' && places.length === 0)) return 'empty';
+  // Only narration: no one on the stage, and no voice.
+  if (nobodyIn(scenes)) return 'nobody';
   // Mostly in English: small models slip back into it.
   if (!mostlyInLanguage(lines.map((b) => b.say), language)) return 'language';
   const takeaways = list(draft.takeaways)
@@ -460,6 +465,7 @@ export function normalizeStory(...args: Parameters<typeof readStory>): Story | n
 export const PROBLEMS: Record<StoryProblem, (language: string) => string> = {
   empty: () => 'That had no scenes with lines in "beats", or no "places". Write the whole JSON object again, exactly in the shape asked for.',
   language: (language) => `Most of the lines ("say") were in English. Write it all again with every "say" in ${language}; English goes only in "meaning".`,
+  nobody: () => 'None of the cast said anything: every line was the narrator\'s. Write it all again with the cast talking to each other, "who" exactly one of the cast ids given.',
   told: () => 'It was told before. Write another one: about something else, with another title, another trouble and other words to learn.',
   question: () => 'It had no question that works: one with "quiz", "choices" and "answer" among the "beats" of a scene, and no takeaways. Write it all again with them.',
 };
@@ -589,7 +595,8 @@ function retelling(story: Story, language: string): string {
     .map((scene, i) => `Scene ${i + 1} (place "${scene.place}"):\n${scene.beats.map((b) => (b.kind === 'line' ? `  ${b.who}: ${b.say}${b.show ? ` [shows "${b.show}"]` : ''}` : `  Quiz: ${b.question}`)).join('\n')}`)
     .join('\n');
   const props = story.props.length ? ` and prop ids (${story.props.map((p) => `"${p.id}"`).join(', ')})` : '';
-  return `\nWRITE THIS STORY AGAIN in ${language}: it was written in the wrong language by mistake. The same story, people and scenes, retold as the rules below say (its quizzes and takeaways about the ${language} in it). Keep the same place ids (${story.places.map((p) => `"${p.id}"`).join(', ')})${props}, with the same looks.\nTitle: ${story.title}\nLesson: ${story.lessonMeaning ?? story.lesson}\n${script}\n`;
+  const mistake = nobodyIn(story.scenes) ? 'all of it was narrated by mistake. Now the cast act it out: almost every line is said by one of them' : 'it was written in the wrong language by mistake';
+  return `\nWRITE THIS STORY AGAIN in ${language}: ${mistake}. The same story, people and scenes, retold as the rules below say (its quizzes and takeaways about the ${language} in it). Keep the same place ids (${story.places.map((p) => `"${p.id}"`).join(', ')})${props}, with the same looks.\nTitle: ${story.title}\nLesson: ${story.lessonMeaning ?? story.lesson}\n${script}\n`;
 }
 
 /** The instructions for the model, for a story. */
@@ -619,6 +626,7 @@ ${cast.map((c) => `- id "${c.id}", ${c.name}: ${c.personality} Speaks: ${c.speec
 Rules:
 - 2 scenes, 5 to 8 lines each. Lines are short (one or two sentences), in character, fun.
 - ${NO_TICS}
+- The cast tell it by talking to each other. "who" is exactly one of the ids ${cast.map((c) => `"${c.id}"`).join(', ')}, never a name; "narrator" for at most one line in a scene.
 - Show, don't lecture: they discover, argue, make mistakes and correct each other.
 - Set scenes somewhere with life when it fits: a café, a train, a street market, a park, a festival, a classroom, a beach at dusk. Each place has a "sound", one of: ${SOUNDS.join(', ')}.
 - "mood" is one of: ${EXPRESSIONS.join(', ')}.

@@ -19,7 +19,7 @@ import { about, alike, leastTold } from './variety';
 import type { GenerationTask, Producer } from '../generation/queue';
 import { hurry } from '../generation/queue';
 import { waitForQuiet } from '../generation/quiet';
-import { MOMENT_MOODS, PROBLEMS, englishLines, inLanguage, momentPrompt, nextToMake, outdatedMoments, readStory, storyPrompt, translationPrompt, waitingMoment, wrongLanguage } from './story';
+import { MOMENT_MOODS, PROBLEMS, englishLines, inLanguage, momentPrompt, nextToMake, nobodyIn, outdatedMoments, readStory, storyPrompt, translationPrompt, waitingMoment, wrongLanguage } from './story';
 import type { Story, StoryBrief, StoryMode, StoryProblem, StorySource } from './story';
 import { isTrusted, languageMode, pickCast } from './casting';
 import { diaryOf } from '../life';
@@ -185,6 +185,7 @@ function castOf(story: Story): CompanionPersona[] {
 
 const WRONG: Record<StoryProblem, (language: string) => string> = {
   empty: () => 'a story with no scenes to play',
+  nobody: () => 'a story that none of the companions says a word in',
   language: (language) => `a story in English instead of ${language}`,
   question: () => 'a story with nothing to ask about',
   told: () => 'a story told before',
@@ -522,11 +523,11 @@ async function dropStories(gone: Story[]): Promise<void> {
   }
 }
 
-/** Stories in the wrong language for their subject, not being written again already, the newest first. */
+/** Stories in the wrong language for their subject, or with nobody in them, not being written again already, the newest first. */
 function staleStories(known: Story[]): Story[] {
   const replaced = new Set(known.flatMap((s) => (s.replaces ? [s.replaces] : [])));
   return known
-    .filter((s) => s.status === 'ready' && !replaced.has(s.id) && wrongLanguage(s, subjectLanguage(s)))
+    .filter((s) => s.status === 'ready' && !replaced.has(s.id) && (wrongLanguage(s, subjectLanguage(s)) || (s.kind === 'story' && subjectLanguage(s) !== undefined && nobodyIn(s.scenes))))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -549,13 +550,13 @@ export const stories: Producer = {
     const unwatched = known.filter((s) => s.kind === 'story' && !s.seen).length;
     if (!canWrite()) return tasks;
     if (unwatched < STORIES_WANTED + asked && currentSubject() && castable().length) tasks.push({ key: `story:new:${unwatched}`, label: 'Writing a story', run: writeStory });
-    // Stories in the wrong language (before a language subject's were written in it): written again, one at a time.
+    // Stories in the wrong language (before a language subject's were written in it), or narrated with nobody in them: written again, one at a time.
     const retelling = known.some((s) => s.replaces && s.status !== 'ready');
     // One that was ready but whose old story is still there (the app closed in between): the old one goes now.
     for (const done of known.filter((s) => s.replaces && s.status === 'ready' && known.some((o) => o.id === s.replaces)))
       tasks.push({ key: `story:replace:${done.id}`, label: `"${done.title}" replaces the old one`, run: () => dropReplaced(done) });
     const stale = retelling ? undefined : staleStories(known)[0];
-    if (stale) tasks.push({ key: `story:retell:${stale.id}`, label: `Writing "${stale.title}" again in ${LANGUAGE_NAMES[subjectLanguage(stale) ?? ''] ?? 'its language'}`, run: () => writeOneStory(stale) });
+    if (stale) tasks.push({ key: `story:retell:${stale.id}`, label: nobodyIn(stale.scenes) ? `Writing "${stale.title}" again, with the cast in it` : `Writing "${stale.title}" again in ${LANGUAGE_NAMES[subjectLanguage(stale) ?? ''] ?? 'its language'}`, run: () => writeOneStory(stale) });
     // Her moments, in the language of the subject: those from before, in English, go once one in it is ready.
     const language = currentSubject()?.language ?? '';
     for (const persona of castable().slice(0, 3)) {
@@ -563,6 +564,9 @@ export const stories: Producer = {
       const outdated = outdatedMoments(known, persona.characterId, language);
       if (outdated.length) tasks.push({ key: `moment:outdated:${persona.characterId}`, label: `${persona.displayName}'s moment in English makes way`, run: () => dropStories(outdated) });
     }
+    // A moment that was only narrated, before that was refused: she isn't in it.
+    const empty = known.filter((s) => s.kind === 'moment' && !s.seen && nobodyIn(s.scenes));
+    if (empty.length) tasks.push({ key: 'moment:nobody', label: 'Moments with no one in them make way', run: () => dropStories(empty) });
     return tasks;
   },
 };
