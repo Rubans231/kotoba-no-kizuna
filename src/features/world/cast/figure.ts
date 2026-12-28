@@ -54,6 +54,8 @@ export interface Figure {
   /** Where what they hold is, in the world. */
   readonly hand: THREE.Vector3;
   update(t: number, dt: number, motion: Motion): void;
+  /** How much of them is drawn, 0 to 1: for a camera that is too near. */
+  show(share: number): void;
 }
 
 /** Sitting, the body is this much lower than standing (the scene's; the feet are on the floor below). */
@@ -198,6 +200,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   return {
     root,
     hand,
+    show: model.show,
     update(t, dt, { speed, turning, airborne, rising, look: wanted, sitting = false, punch = 0, wave = 0, holding, talking = false, act, stance: asked }) {
       const ease = (rate: number) => 1 - Math.exp(-rate * dt);
       // Put somewhere else: standing there, as if they always had.

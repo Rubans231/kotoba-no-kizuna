@@ -27,6 +27,8 @@ export interface Model {
   /** What hangs and swings: the bones of each chain, from the first to the last. */
   readonly chains: { name: string; bones: THREE.Bone[] }[];
   express(expression: Expression): void;
+  /** How much of them is drawn, 0 to 1. */
+  show(share: number): void;
 }
 
 export async function loadModel(stage: Stage, name: CastName, accent: string): Promise<Model> {
@@ -86,5 +88,9 @@ export async function loadModel(stage: Stage, name: CastName, accent: string): P
       return { name: chain, bones: joints };
     }),
     express: (expression) => materials.express(expression),
+    show: (share) => {
+      materials.show(share);
+      gltf.scene.visible = share > 0.01;
+    },
   };
 }

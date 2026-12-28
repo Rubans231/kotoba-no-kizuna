@@ -9,6 +9,7 @@ import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
 import { companionInWorld } from '../cast/companion';
 import { SEAT_DROP, makeFigure } from '../cast/figure';
+import { View, lookAt, shownAt } from '../../../lib/world/city/view';
 import { FACING, JOG, SPRINT, WALK, move } from '../cast/locomotion';
 import { Cutout } from './cutout';
 import { addExtras } from './extras';
@@ -413,6 +414,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     player.rotation.y = facing;
     view.yaw = facing + Math.PI;
     intro = INTRO_S;
+    sight.reset();
   };
   const rooms = addRooms(stage, pieces, materials, town, entrances(town.places, town.civic, (word) => signPhrase(word, initial.language)), initial.language, style.accents[0], {
     teleport,
@@ -496,7 +498,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   };
   const onWheel = (event: WheelEvent) => {
     event.preventDefault();
-    view.wanted = THREE.MathUtils.clamp(view.wanted * (1 + Math.sign(event.deltaY) * 0.12), 2, 18);
+    view.wanted = THREE.MathUtils.clamp(view.wanted * (1 + Math.sign(event.deltaY) * 0.12), 1.4, 18);
   };
   const onMenu = (event: Event) => event.preventDefault();
   window.addEventListener('keydown', onKeyDown);
@@ -519,7 +521,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   // --- Every frame. ---
   const velocity = new THREE.Vector2();
   const target = new THREE.Vector3();
-  const back = new THREE.Vector3();
+  const sight = new View();
   const eye = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const right = new THREE.Vector3();
@@ -617,14 +619,13 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     // The camera swings in behind you as you go, unless you are looking around.
     if (speed > 1 && forward > 0 && strafe !== 0 && !dragging && t - view.lastDragged > 1.5) view.yaw -= strafe * 0.45 * dt;
     view.distance += (view.wanted - view.distance) * ease(8);
-    target.set(player.position.x, height + 1.5, player.position.z);
-    back.set(Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch));
+    target.set(player.position.x, height + lookAt(view.distance) - (seat ? SEAT_DROP : 0), player.position.z);
     right.set(Math.cos(view.yaw), 0, -Math.sin(view.yaw));
-    eye.copy(target).addScaledVector(back, view.distance).addScaledVector(right, 0.45);
     // Looking up, it stays off the ground and tilts up instead.
-    aim.copy(target).addScaledVector(back, -6);
-    if (eye.y < floor + 0.45) eye.y = floor + 0.45;
-    eye.lerpVectors(target, eye, (rooms.inside ? rooms : solids).clearTo(target, eye));
+    sight.place(target, view.yaw, view.pitch, view.distance, floor + 0.45, dt, (from, to) => (rooms.inside ? rooms : solids).clearTo(from, to));
+    eye.copy(sight.eye as THREE.Vector3);
+    aim.copy(sight.aim as THREE.Vector3);
+    hero.show(intro < INTRO_S ? 1 : shownAt(sight.away));
     if (intro < INTRO_S) {
       intro += dt;
       const k = 1 - (1 - Math.min(1, intro / INTRO_S)) ** 3;

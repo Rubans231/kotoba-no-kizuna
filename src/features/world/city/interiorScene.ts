@@ -1,3 +1,4 @@
+import type { Point } from '../../../lib/world/city/view';
 import * as THREE from 'three';
 import type { Stage } from '../../scene3d/engine/stage';
 import type { Phrase } from '../../../lib/world/city/encounters';
@@ -71,7 +72,7 @@ export interface Rooms {
   /** Out at once (the police, a travel): back at the door. */
   leave(): void;
   move(x: number, z: number, dx: number, dz: number, radius: number): { x: number; z: number };
-  clearTo(from: THREE.Vector3, to: THREE.Vector3): number;
+  clearTo(from: Point, to: Point): number;
   /** The player, for the town: still at the door outside. */
   pin(me: PlayerState): void;
   /** Where someone's head is inside (their words go over it); null if not in here. */

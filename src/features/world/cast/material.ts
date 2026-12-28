@@ -75,6 +75,8 @@ export interface FigureMaterials {
   /** The eyes and brows, or the lashes, once more, faintly, over the hair before them. */
   through(part: 'face' | 'lash'): THREE.ShaderMaterial;
   express(expression: Expression): void;
+  /** How much of them is drawn, 0 to 1: in dots, as if seen through. */
+  show(share: number): void;
 }
 
 const VERTEX = /* glsl */ `
@@ -249,6 +251,7 @@ vec3 drawFace(vec3 skin, vec2 at, vec2 seen, float lightward) {
 
 const FRAGMENT = /* glsl */ `
 uniform vec3 tint, shadowTint, accent;
+uniform float shownShare;
 varying vec2 vAt;
 varying vec3 vPaint;
 varying vec3 vNormalV;
@@ -303,6 +306,7 @@ float uneven(float x) {
 /** Detail that goes before it is finer than a pixel. */
 float fine(float x) { return 1.0 - smoothstep(0.25, 0.7, fwidth(x)); }
 void main() {
+  if (shownShare < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= shownShare) discard;
   #ifdef INK
     // No line at all, where it has no width.
     if (vPaint.r < 0.03) discard;
@@ -538,6 +542,7 @@ function lashLight({ lash, hair }: Look): THREE.Color {
 export function makeFigureMaterials(textures: Textures, look: Look, accent: string): FigureMaterials {
   const drawn = { features: { value: textures.face }, blink: { value: 0 }, smile: { value: 0 }, agape: { value: 0 }, brows: { value: 0 }, gaze: { value: new THREE.Vector2() }, shineAt: { value: new THREE.Vector2() }, glintsAt: { value: new THREE.Vector2() }, wobble: { value: 0 }, pupil: { value: 1 } };
   const { width, height } = textures.cloth.image as { width: number; height: number };
+  const shown = { value: 1 };
   const make = (part: Part, drawing: 'surface' | 'ink' | 'through') => {
     const how = PART_LOOKS[part];
     const ink = drawing === 'ink';
@@ -565,6 +570,7 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
         tips: { value: part === 'lash' ? lashLight(look) : new THREE.Color(look.ends) },
         cloth: { value: textures.cloth },
         kinds: { value: textures.kinds },
+        shownShare: shown,
       },
     });
     if (drawing === 'through') {
@@ -586,6 +592,7 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
     surface: (part) => make(part, 'surface'),
     ink: (part) => make(part, 'ink'),
     through: (part) => make(part, 'through'),
+    show: (share) => void (shown.value = share),
     express({ blink, smile, open, brows, gazeX, gazeY, shine, glints, wobble, pupil }) {
       drawn.blink.value = blink;
       drawn.smile.value = smile;

@@ -94,7 +94,16 @@ export class CitySolids {
       const z = from.z + (to.z - from.z) * f;
       for (const solid of this.at(x, z)) {
         if ('r' in solid || y > solid.h) continue;
-        if (Math.abs(x - solid.x) < solid.hw + 0.35 && Math.abs(z - solid.z) < solid.hd + 0.35) return Math.max(0.08, (k - 1) / steps);
+        if (Math.abs(x - solid.x) >= solid.hw + 0.35 || Math.abs(z - solid.z) >= solid.hd + 0.35) continue;
+        // Just where it goes in, and not at the step before: the camera would jump from step to step.
+        let [free, shut] = [(k - 1) / steps, f];
+        for (let half = 0; half < 8; half++) {
+          const g = (free + shut) / 2;
+          const inside = Math.abs(from.x + (to.x - from.x) * g - solid.x) < solid.hw + 0.35 && Math.abs(from.z + (to.z - from.z) * g - solid.z) < solid.hd + 0.35 && from.y + (to.y - from.y) * g <= solid.h;
+          if (inside) shut = g;
+          else free = g;
+        }
+        return free;
       }
     }
     return 1;
