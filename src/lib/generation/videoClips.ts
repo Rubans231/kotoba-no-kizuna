@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { drawing } from '../drawingGate';
 import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
 import { resolvePersona } from '../personaResolver';
@@ -44,7 +45,7 @@ async function make(characterId: string): Promise<void> {
     const lines = spokenLines(line.say, voiceOf(characterId, settings.voice.voices, proceduralCharacters), voiceLanguage);
     [audioPath, spoken] = await invoke<[string, number]>('render_speech_file', { lines });
   }
-  const path = await invoke<string>('generate_character_video', {
+  const path = await drawing(() => invoke<string>('generate_character_video', {
     imagePaths: [image],
     audioPath,
     prompt: clipPrompt(persona),
@@ -53,7 +54,7 @@ async function make(characterId: string): Promise<void> {
     width: WIDTH,
     height: HEIGHT,
     background: true,
-  });
+  }));
   await recordAsset(clipKey(characterId), path);
 }
 

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { drawing } from './drawingGate';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CharacterImageKind } from '../core/types/characterImage';
 import { insertCharacterImage } from './db';
@@ -33,7 +34,7 @@ export interface RenderRequest {
  */
 export async function renderImage(request: RenderRequest): Promise<string> {
   await waitForTrainingIdle();
-  const path = await invoke<string>('generate_character_image', {
+  const path = await drawing(() => invoke<string>('generate_character_image', {
     kind: request.kind,
     positivePrompt: request.prompt,
     negativePrompt: request.negative ?? BASE_NEGATIVE,
@@ -47,7 +48,7 @@ export async function renderImage(request: RenderRequest): Promise<string> {
     cutout: request.cutout ?? false,
     referenceStrength: request.referenceStrength ?? null,
     background: request.background ?? false,
-  });
+  }));
   // Nothing back is a failure, not a picture: what waits for it would otherwise ask again forever.
   if (!path) throw new Error('ComfyUI gave no image');
   const image = {

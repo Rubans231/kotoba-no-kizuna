@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { drawing } from '../drawingGate';
 import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
 import { CHIBI_NEGATIVE, CHIBI_POSES, CHIBI_SIZE, chibiKey, chibiPrompt, chibiRefKey, featuredFive } from '../chibi';
@@ -53,7 +54,7 @@ async function draw(characterId: string, pose: ChibiPose): Promise<void> {
   const rejected: string[] = [];
   let path = '';
   for (let attempt = 0; attempt <= REDRAWS; attempt++) {
-    path = await invoke<string>('generate_character_image', {
+    path = await drawing(() => invoke<string>('generate_character_image', {
       kind: 'single_ipa',
       positivePrompt: chibiPrompt(tags, pose),
       negativePrompt: CHIBI_NEGATIVE,
@@ -68,7 +69,7 @@ async function draw(characterId: string, pose: ChibiPose): Promise<void> {
       // Her look carries over, the proportions and the pose do not.
       referenceStrength: 0.45,
       background: true,
-    });
+    }));
     // Two heads on one body: drawn again, with another seed. The last try is kept whatever it is.
     const found = attempt < REDRAWS ? await faces(path) : null;
     if (found === null || found <= 1) break;

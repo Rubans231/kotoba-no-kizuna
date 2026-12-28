@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { enterWorld } from '../../lib/drawingGate';
 import { Building2, Gauge, MessageCircle, Shuffle, Trees } from 'lucide-react';
 import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
@@ -35,6 +36,9 @@ export function WorldPage() {
   const procedural = useBoundStore((s) => s.proceduralCharacters);
   const characterArt = useBoundStore((s) => s.characterArt);
   const quality = use3d();
+  // The graphics card is the world's meanwhile: ComfyUI is stopped until you leave.
+  const playing = useBoundStore((s) => s.activeTab === 'world') && quality !== null;
+  useEffect(() => (playing ? enterWorld() : undefined), [playing]);
   const walking = useBoundStore((s) => s.settings.world.walking ?? false);
   const [stress, setStress] = useState(false);
   const [failed, setFailed] = useState(false);

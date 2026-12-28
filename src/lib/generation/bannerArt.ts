@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { drawing } from '../drawingGate';
 import { EVENTS, eventOn, nextEvent } from '../../data/calendar';
 import type { SeasonEvent } from '../../data/calendar';
 import { BASE_NEGATIVE } from '../renderImage';
@@ -17,7 +18,7 @@ export const bannerArtKey = (eventId: string) => `banner:${eventId}`;
 
 async function draw(event: SeasonEvent): Promise<void> {
   await waitToDraw();
-  const path = await invoke<string>('generate_character_image', {
+  const path = await drawing(() => invoke<string>('generate_character_image', {
     kind: 't2i_base',
     positivePrompt: `${event.scene}, ${STYLE}`,
     negativePrompt: NEGATIVE,
@@ -30,7 +31,7 @@ async function draw(event: SeasonEvent): Promise<void> {
     height: HEIGHT,
     cutout: false,
     background: true,
-  });
+  }));
   await recordAsset(bannerArtKey(event.id), path);
 }
 

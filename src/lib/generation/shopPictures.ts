@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { drawing } from '../drawingGate';
 import { DAILY_POOL, MONTHLY_ITEMS } from '../../data/shop';
 import type { ShopItem } from '../../data/shop';
 import { BASE_NEGATIVE } from '../renderImage';
@@ -18,7 +19,7 @@ export const shopPictureKey = (itemId: string) => `shop:${itemId}`;
 
 async function draw(item: ShopItem): Promise<void> {
   await waitToDraw();
-  const path = await invoke<string>('generate_character_image', {
+  const path = await drawing(() => invoke<string>('generate_character_image', {
     kind: 't2i_base',
     positivePrompt: `${item.picture}, ${STYLE}`,
     negativePrompt: NEGATIVE,
@@ -31,7 +32,7 @@ async function draw(item: ShopItem): Promise<void> {
     height: SIZE,
     cutout: false,
     background: true,
-  });
+  }));
   await recordAsset(shopPictureKey(item.id), path);
 }
 

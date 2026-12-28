@@ -1,5 +1,6 @@
 import { genderNote } from '../gender';
 import { invoke } from '@tauri-apps/api/core';
+import { drawing } from '../drawingGate';
 import { useBoundStore } from '../../store/useBoundStore';
 import { builtInArt } from '../../data/companionArt';
 import type { CompanionPersona } from '../../core/types/companion';
@@ -327,7 +328,7 @@ async function writeMoment(persona: CompanionPersona): Promise<void> {
 async function drawPlace(story: Story, placeId: string): Promise<void> {
   await waitToDraw();
   const place = story.places.find((p) => p.id === placeId)!;
-  place.image = await invoke<string>('generate_character_image', {
+  place.image = await drawing(() => invoke<string>('generate_character_image', {
     kind: 't2i_base',
     positivePrompt: `${place.look}, scenery, background art, no humans, anime style, detailed, soft lighting`,
     negativePrompt: `${BASE_NEGATIVE}, people, person, character, girl, boy`,
@@ -341,7 +342,7 @@ async function drawPlace(story: Story, placeId: string): Promise<void> {
     cutout: false,
     referenceStrength: null,
     background: true,
-  });
+  }));
   await saveStory(story);
 }
 
@@ -362,7 +363,7 @@ async function makeProp(story: Story, propId: string): Promise<void> {
     return saveStory(story);
   }
   await waitToDraw();
-  prop.image = await invoke<string>('generate_character_image', {
+  prop.image = await drawing(() => invoke<string>('generate_character_image', {
     kind: 't2i_base',
     positivePrompt: `${prop.look}, a single object, centered, simple plain white background, no humans, clean illustration`,
     negativePrompt: `${BASE_NEGATIVE}, people, person, multiple objects, busy background`,
@@ -376,7 +377,7 @@ async function makeProp(story: Story, propId: string): Promise<void> {
     cutout: true,
     referenceStrength: null,
     background: true,
-  });
+  }));
   await saveStory(story);
 }
 

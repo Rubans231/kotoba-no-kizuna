@@ -1,5 +1,6 @@
 import { genderNote, soloTags } from '../gender';
 import { invoke } from '@tauri-apps/api/core';
+import { drawing } from '../drawingGate';
 import { useBoundStore } from '../../store/useBoundStore';
 import { EXPRESSIONS, EXPRESSION_TAGS } from '../../core/types/expression';
 import type { Expression } from '../../core/types/expression';
@@ -203,7 +204,7 @@ async function draw(sprite: Sprite, expression: Expression, mouth: Mouth, pose: 
   // A mouth that is not closed is drawn over the same face with the mouth closed.
   const from = mouth !== 'closed' ? asset(frameKey(sprite.characterId, expression, 'closed', pose)) : base(sprite.characterId)?.path;
   if (!face || !from) throw new Error(`${sprite.name} has no ${mouth !== 'closed' ? `${expression} face` : 'sprite'} to draw from yet`);
-  const path = await invoke<string>('draw_expression_frame', {
+  const path = await drawing(() => invoke<string>('draw_expression_frame', {
     spritePath: from,
     face,
     region: mouth !== 'closed' ? 'mouth' : 'face',
@@ -213,7 +214,7 @@ async function draw(sprite: Sprite, expression: Expression, mouth: Mouth, pose: 
     negativePrompt: `${BASE_NEGATIVE}, deformed face, extra eyes${sprite.negative ? `, ${sprite.negative}` : ''}`,
     loraName: null,
     loraWeight: null,
-  });
+  }));
   await recordAsset(frameKey(sprite.characterId, expression, mouth, pose), path);
 }
 

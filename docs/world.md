@@ -1,6 +1,9 @@
 # The world
 
-**World** in the sidebar: the active subject's world, to walk around in, in third person. It
+**World** in the sidebar: the active subject's world, to walk around in, in third person. While you are in it
+ComfyUI is stopped and nothing is drawn (`src/lib/drawingGate.ts`): the graphics card is the game's. A picture it is
+in the middle of has 12 seconds to be finished, or is drawn again after you leave. One you started yourself is left
+running, and asked to give its memory back. It
 opens in the **city** (a demo); **Countryside** switches to the open land, and the choice is kept.
 
 ## The city
