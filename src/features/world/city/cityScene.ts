@@ -8,7 +8,7 @@ import type { WorldPerson, WorldStatus } from '../worldScene';
 import { makeAtmosphere } from './atmosphere';
 import type { Hour } from './atmosphere';
 import { companionInWorld } from '../cast/companion';
-import { SEAT_DROP, makeFigure } from '../cast/figure';
+import { SEAT_AHEAD, SEAT_DROP, makeFigure } from '../cast/figure';
 import { View, lookAt, shownAt } from '../../../lib/world/city/view';
 import { FACING, JOG, SPRINT, WALK, move } from '../cast/locomotion';
 import { Cutout } from './cutout';
@@ -243,6 +243,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   scene.add(beacon);
   /** Sitting there; `up`: where standing up puts you (behind a chair inside). */
   let seat: { x: number; z: number; turn: number; up?: { x: number; z: number } } | null = null;
+  /** Getting up: where they step to. */
+  let leaving: { x: number; z: number } | null = null;
   /** What E (and 1, 2...) would do now. */
   let options: (Option | ExtraOption | RoomOption | { verb: 'companion' | 'stand'; label: string })[] = [];
   /** Who came up to the player and waits for an answer. */
@@ -309,10 +311,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
         break;
       case 'sit':
         if (thing) {
-          seat = { x: thing.x, z: thing.z, turn: thing.turn };
           // A bench faces its `turn` (its back is behind): sit on the seat, facing out.
-          player.position.set(seat.x + Math.sin(seat.turn) * 0.05, player.position.y, seat.z + Math.cos(seat.turn) * 0.05);
-          player.rotation.y = seat.turn;
+          seat = { x: thing.x + Math.sin(thing.turn) * SEAT_AHEAD, z: thing.z + Math.cos(thing.turn) * SEAT_AHEAD, turn: thing.turn, up: { x: thing.x + Math.sin(thing.turn) * 0.9, z: thing.z + Math.cos(thing.turn) * 0.9 } };
           velocity.set(0, 0);
           params.onAction({ kind: 'sit' });
         }
@@ -348,8 +348,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const standUp = () => {
     if (!seat) return;
     // Up, and a step forward, off the bench.
-    const up = seat.up ?? { x: seat.x + Math.sin(seat.turn) * 0.9, z: seat.z + Math.cos(seat.turn) * 0.9 };
-    player.position.set(up.x, player.position.y, up.z);
+    leaving = seat.up ?? { x: seat.x + Math.sin(seat.turn) * 0.9, z: seat.z + Math.cos(seat.turn) * 0.9 };
     seat = null;
   };
   /** What can be done now: standing up, a companion, whoever waits for an answer, then whatever is faced. */
@@ -406,7 +405,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
 
   // --- Inside the buildings (interiorScene.ts): the rooms, and going in and out. ---
   const teleport = (x: number, y: number, z: number, facing: number) => {
-    seat = null;
+    seat = leaving = null;
     player.position.set(x, y, z);
     height = y;
     airborne = false;
@@ -420,8 +419,6 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     teleport,
     sit: (x, z, turn, up) => {
       seat = { x, z, turn, up };
-      player.position.set(x, player.position.y, z);
-      player.rotation.y = turn;
       velocity.set(0, 0);
       params.onAction({ kind: 'sit' });
     },
@@ -532,6 +529,8 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
   const introAim = new THREE.Vector3(0, 90, -20);
   const aim2 = new THREE.Vector3();
   let height = KERB;
+  /** How far they have sat down, 0 to 1. */
+  let sat = 0;
   let rising = 0;
   let airborne = false;
   let frames = 0;
@@ -573,13 +572,20 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     velocity.set(next.x, next.z);
     const { x, z } = player.position;
     // On a seat nothing pushes them off it: it is solid itself.
-    const moved = seat ? { x, z } : (rooms.inside ? rooms : solids).move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
-    const speed = dt > 0 ? Math.hypot(moved.x - x, moved.z - z) / dt : 0;
+    const over = ease(7);
+    // Nor off it, until they are clear of it again.
+    if (leaving && Math.hypot(leaving.x - x, leaving.z - z) < 0.25) leaving = null;
+    const toward = seat ?? leaving;
+    const moved = toward ? { x: x + (toward.x - x) * over, z: z + (toward.z - z) * over } : (rooms.inside ? rooms : solids).move(x, z, velocity.x * dt, velocity.y * dt, RADIUS);
+    const speed = dt > 0 && !toward ? Math.hypot(moved.x - x, moved.z - z) / dt : 0;
     // (What they want is kept as it is, also against a wall: taken from how far they got, it starts anew with every frame, and they shake.)
     player.position.x = moved.x;
     player.position.z = moved.z;
     const before = player.rotation.y;
     if (going && !seat) player.rotation.y += turnTo(before, way) * ease(FACING);
+    if (seat) player.rotation.y += turnTo(before, seat.turn) * over;
+    // Down onto it as the body folds (figure.ts), and up again.
+    sat += (Number(seat !== null) - sat) * ease(6);
     const turning = dt > 0 ? turnTo(before, player.rotation.y) / dt : 0;
 
     const floor = rooms.inside ? rooms.floor : groundAt(moved.x, moved.z);
@@ -599,7 +605,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     } else {
       height += (floor - height) * ease(20);
     }
-    player.position.y = height - (seat ? SEAT_DROP : 0);
+    player.position.y = height - sat * SEAT_DROP;
     // In the cab (extras.ts): sitting in the back as it drives; out where it stops.
     const carried = extras?.carried() ?? null;
     if (carried) {
@@ -619,7 +625,7 @@ export const createCityScene: SceneFactory<CitySceneParams> = async (stage, init
     // The camera swings in behind you as you go, unless you are looking around.
     if (speed > 1 && forward > 0 && strafe !== 0 && !dragging && t - view.lastDragged > 1.5) view.yaw -= strafe * 0.45 * dt;
     view.distance += (view.wanted - view.distance) * ease(8);
-    target.set(player.position.x, height + lookAt(view.distance) - (seat ? SEAT_DROP : 0), player.position.z);
+    target.set(player.position.x, height + lookAt(view.distance) - sat * SEAT_DROP, player.position.z);
     right.set(Math.cos(view.yaw), 0, -Math.sin(view.yaw));
     // Looking up, it stays off the ground and tilts up instead.
     sight.place(target, view.yaw, view.pitch, view.distance, floor + 0.45, dt, (from, to) => (rooms.inside ? rooms : solids).clearTo(from, to));

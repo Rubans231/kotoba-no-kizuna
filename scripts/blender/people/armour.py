@@ -664,7 +664,8 @@ def on_hips(a, z, lift=0.0):
     return np.stack([s * k[..., 0], 0.008 - c * np.where(c > 0, k[..., 1], k[..., 2]), z], -1)
 
 
-CHAINS, JOINTS, HELD = 10, 3, 0.22
+#: A column of bones at the edge of each pleat, from just under the waistband: all of it hangs.
+CHAINS, JOINTS, HELD = PLEATS, 4, 0.05
 
 
 def _skirts(m):
@@ -673,7 +674,7 @@ def _skirts(m):
         middle = (np.floor(a / math.tau * PLEATS + 1e-6) + 0.5) / PLEATS * 360
         return through(HEM, at=((np.asarray(middle) + 180) % 360 - 180).ravel())[:, 0].reshape(np.shape(a))
 
-    names = [f"pleat{'abcdefghij'[k]}" for k in range(CHAINS)]
+    names = [f"pleat{'abcdefghijklmnop'[k]}" for k in range(CHAINS)]
     for k, chain in enumerate(names):
         a = np.array(k * math.tau / CHAINS)
         low = float(hem(a + 0.01))
@@ -694,7 +695,7 @@ def _skirts(m):
         p = on_hips(np.broadcast_to(a, z.shape), z, deep)
         # Both follow the bones by how low they are, and not by how far down themselves: one never comes through the other.
         down_ = (WAIST - z) / (WAIST - low - further)
-        held = 1 - smoothstep(HELD - 0.12, HELD + 0.14, down_)
+        held = 1 - smoothstep(HELD - 0.04, HELD + 0.12, down_)
         along = np.interp(down_, HELD + (1 - HELD) * np.arange(JOINTS + 1) / JOINTS, np.arange(JOINTS + 1))
         round_ = (a / math.tau * CHAINS) % CHAINS
         bones = {"hips": held}
@@ -707,12 +708,17 @@ def _skirts(m):
         m.add("cloth", p, (name, np.broadcast_to(a / math.tau, p.shape[:2]), np.broadcast_to(t, p.shape[:2])), bones, ink=0.9)
 
 
+def _column(degrees):
+    """The skirt's bones there."""
+    return f"pleat{'abcdefghijklmnop'[int(round((degrees % 360) / 360 * CHAINS)) % CHAINS]}"
+
+
 def _belts(m):
     hips = {"hips": 1.0}
     turn = np.radians(np.linspace(0, 360, 73))
     for k, (middle, slant) in enumerate(((1.0480, 0.0550), (1.0560, -0.0500))):
         z = middle + slant * np.sin(turn)
-        p = on_hips(turn, z, 0.0060 + 0.0045 * k)
+        p = on_hips(turn, z, 0.0100 + 0.0045 * k)
         out = p - np.stack([0 * turn, np.full(73, 0.008), z], 1)
         ribbon(m, "belt", p, out, 0.0290, hips, thick=0.0040)
         for degrees, kind in (((-46, 0), (-62, 0), (44, 0), (150, 0)) if k == 0 else ((-28, 1), (36, 0), (-150, 0), (-128, 0))):
@@ -722,9 +728,10 @@ def _belts(m):
             else:
                 buckle(m, p[i], out[i], p[(i + 1) % 72] - p[i - 1], (0.0110, 0.0370), hips, thick=0.0032, bar=False)
     # Pouches over both hips.
-    for degrees, z, size in ((-72, 0.9620, (0.094, 0.052, 0.136)), (76, 0.9700, (0.084, 0.048, 0.122))):
+    for degrees, z, size in ((-54, 0.9620, (0.090, 0.048, 0.132)), (60, 0.9700, (0.080, 0.044, 0.118))):
         a = math.radians(degrees)
-        pouch(m, on_hips(np.array(a), np.array(z), 0.026), a, size, hips)
+        # It hangs on the skirt's own bones there, and swings with it.
+        pouch(m, on_hips(np.array(a), np.array(z), 0.030), a, size, {f"{_column(degrees)}1": 1.0})
     # A carabiner, and the strap in it; another from under the pouch.
     a = math.radians(-40)
     top = on_hips(np.array(a), np.array(1.0020), 0.020)

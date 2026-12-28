@@ -65,6 +65,7 @@ const STEP = 1 / 90;
 const JUMPED = 2;
 /** Air faster than this doesn't pull harder, m/s. */
 const FASTEST = 9;
+const PUT = 15;
 /** A skirt lies on what of a leg is within this of its own height, m; looked for at so many places along each bone. */
 const NEAR = 0.09;
 const PLACES = 6;
@@ -126,7 +127,11 @@ export class Springs {
       return;
     }
     // Evened out: a frame is a little longer or shorter than the last.
-    if (dt > 0) this.speed.lerp(this.a.copy(this.went).divideScalar(dt).clampLength(0, FASTEST), 1 - Math.exp(-18 * dt));
+    if (dt > 0) {
+      // Faster than anyone goes: put somewhere (a seat), not blown there.
+      const fast = this.went.length() / dt;
+      this.speed.lerp(this.a.copy(this.went).divideScalar(dt).clampLength(0, fast > PUT ? 0 : FASTEST), 1 - Math.exp(-18 * dt));
+    }
     this.air.copy(wind).sub(this.speed);
     this.lap = lap;
     this.left = Math.min(this.left + dt, STEP * 9);

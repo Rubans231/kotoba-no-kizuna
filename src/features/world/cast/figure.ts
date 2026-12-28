@@ -4,6 +4,8 @@ import { Feet } from './feet';
 import { runningAt, sprintingAt } from './gait';
 import { Idling, STANCES, during } from './idle';
 import type { Act, ArmRest, FootRest, Manner, StanceName } from './idle';
+import { Cloth } from './cloth';
+import type { ClothLook } from './cloth';
 import { EyeLights } from './eyes';
 import { Loose } from './keys';
 import { Arm, Leg } from './limbs';
@@ -60,6 +62,10 @@ export interface Figure {
 
 /** Sitting, the body is this much lower than standing (the scene's; the feet are on the floor below). */
 export const SEAT_DROP = 0.42;
+/** And its middle this far before the middle of the seat, m. */
+export const SEAT_AHEAD = 0.05;
+/** How high what they sit on is, m. */
+const SEAT_TOP = 0.5;
 /** The hips never sink further than this for a foot that is far away, m: it comes along instead. */
 const LOWEST = 0.13;
 /** The arms are modelled held out (ARM_OUT in scripts/blender/people/rig.py): this lets them hang. */
@@ -79,9 +85,13 @@ const SPRINGS: [string, SpringLook, 'head' | 'back' | 'legs'][] = [
   ['cord', { stiff: 110, drag: 6, weight: 8, air: 1.9, radius: 0.006, limit: 0.8, follow: 0.82 }, 'back'],
   ['knot', { stiff: 420, drag: 9, weight: 6, air: 2.2, radius: 0.012, limit: 0.7, follow: 0.85 }, 'back'],
   ['strap', { stiff: 260, drag: 7, weight: 7, air: 1.2, radius: 0.01, limit: 0.8, follow: 0.85 }, 'legs'],
-  ['pleat', { stiff: 420, drag: 13, weight: 4, air: 1.3, radius: 0.012, limit: 0.85, follow: 0.9 }, 'legs'],
   ['coat', { stiff: 170, drag: 8, weight: 6, air: 1.7, radius: 0.018, limit: 0.7, follow: 0.86 }, 'legs'],
   ['skirt', { stiff: 170, drag: 13, weight: 11, air: 1.1, radius: 0.012, limit: 0.85, follow: 0.9 }, 'legs'],
+];
+
+/** Skirts that are one cloth, by the start of their columns' names: short, light and pleated. (A long one hangs on chains of its own: SPRINGS.) */
+const SKIRTS: [string, ClothLook][] = [
+  ['pleat', { stiff: [320, 118], drag: 3.8, weight: 10, air: 1.5, follow: 0.62, thigh: [0.106, 0.078] }],
 ];
 
 /** How each of them stands about. */
@@ -129,10 +139,15 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
   };
   const overSkirt = model.chains.some(({ name: chain }) => chain.startsWith('skirt'));
   const overLegs = (radius: number): Drape => ({ middle: hips.object, legs: ['L', 'R'].map((side) => ['leg', 'knee', 'foot'].map((part) => model.bone(part + side).object)), radius });
+  const cloths = SKIRTS.flatMap(([start, look]) => {
+    const columns = model.chains.filter(({ name: chain }) => chain.startsWith(start)).map(({ bones }) => bones);
+    return columns.length ? [new Cloth(columns, hips.object, ['L', 'R'].map((side) => ['leg', 'knee', 'foot'].map((part) => model.bone(part + side).object)), look)] : [];
+  });
   for (const { name: chain, bones } of model.chains) {
+    if (SKIRTS.some(([start]) => chain.startsWith(start))) continue;
     const kind = SPRINGS.find(([start]) => chain.startsWith(start));
     if (!kind) throw new Error(`Nothing says how ${chain} swings`);
-    springs.add(bones, kind[1], inTheWay[kind[2]], /^(skirt|pleat)/.test(chain) ? overLegs(chain.startsWith('pleat') ? 0.092 : 0.07) : chain.startsWith('coat') && overSkirt ? overLegs(0.092) : undefined);
+    springs.add(bones, kind[1], inTheWay[kind[2]], chain.startsWith('skirt') ? overLegs(0.07) : chain.startsWith('coat') && overSkirt ? overLegs(0.092) : undefined);
   }
 
   const idle = new Idling(manner);
@@ -453,6 +468,7 @@ export async function makeFigure(stage: Stage, name: CastName, accent: string): 
       root.updateMatrixWorld(true);
       wind.set(Math.sin(t * 0.7) * 0.32 + Math.sin(t * 2.3) * 0.16, 0, Math.cos(t * 0.5) * 0.28 + Math.sin(t * 1.9) * 0.16);
       // On a seat a coat lies on it; a skirt falls over the knees.
+      for (const cloth of cloths) cloth.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, sit, root.position.y + sit * SEAT_DROP + SEAT_TOP);
       springs.update(dt, root, wind, root.position.y + sit * SEAT_DROP + 0.02, root.position.y + (sit > 0.5 ? 0.8 : 0.02), sit);
       hand.copy(grip).applyMatrix4(model.bone('handR').object.matrixWorld);
     },

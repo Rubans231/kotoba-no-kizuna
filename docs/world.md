@@ -332,9 +332,13 @@ portrait; her clothes `people/armour.py`, in heights read off its ruler.
   with a small step; fingers through the hair, a look round, a stretch, a cuff put straight, up on
   the toes, a sway to a tune. Each is keyed part by part (`MOVES`), and let go of when you set off.
   Also jumping and landing, sitting, punching (R), waving (V), holding things.
-- **Swings** (`springs.ts`, tested): hair, cords, coats and skirts hang on springs. They go along with
-  the body's turning, never bend further than they should, and stay out of the head and the legs (a
+- **Swings** (`springs.ts`, tested): hair, cords, coats and long skirts hang on springs. They go along
+  with the body's turning, never bend further than they should, and stay out of the head and the legs (a
   skirt lies across both). The same at any frame rate.
+- **Her skirt** (`cloth.ts`, tested) is one piece of cloth instead, from the waistband to the hem: columns
+  of points held to their neighbours. It stays behind as the hips move, swirls in a turn, and the air
+  sends waves round it. A leg carries it up before it gets there, and it slides off. Over a lap it lies
+  forward, at the sides and behind on the seat. The pouches hang on it.
 - **Made** by `scripts/blender/world_character.py` (see below).
 
 `pnpm dev`, then `/animation-lab.html?play=hero&q=high` has them alone under the city's sky, to look

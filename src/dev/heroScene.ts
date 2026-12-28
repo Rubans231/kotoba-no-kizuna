@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SceneFactory } from '../features/scene3d/Scene3D';
 import { makeAtmosphere } from '../features/world/city/atmosphere';
 import type { Hour } from '../features/world/city/atmosphere';
-import { SEAT_DROP, makeFigure } from '../features/world/cast/figure';
+import { SEAT_AHEAD, SEAT_DROP, makeFigure } from '../features/world/cast/figure';
 import { FACING, move } from '../features/world/cast/locomotion';
 import type { CastName } from '../features/world/cast/model';
 import type { Motion } from '../features/world/cast/figure';
@@ -65,6 +65,16 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
   scene.add(floor);
   const hero = await makeFigure(stage, initial.who, initial.accent);
   scene.add(hero.root);
+  // The city's bench (scripts/blender/world_city.py), for when they sit.
+  const bench = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: '#8a6a4a', roughness: 0.8 });
+  for (const [w, h, d, y, z] of [[1.9, 0.06, 0.41, 0.48, 0], [1.9, 0.11, 0.06, 0.705, -0.26], [1.9, 0.11, 0.06, 0.875, -0.26]]) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood);
+    slat.position.set(0, y, z);
+    bench.add(slat);
+  }
+  bench.visible = false;
+  scene.add(bench);
   const lab: HeroLab = {
     bone: (name: string) => {
       const bone = hero.root.getObjectByName(name);
@@ -80,6 +90,7 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
   (window as { heroLab?: HeroLab }).heroLab = lab;
   let velocity = { x: 0, z: 0 };
   let height = 0;
+  let sat = 0;
   const at = hero.root.position;
   const frame = (t: number, dt: number) => {
     shared.time.value = t;
@@ -89,7 +100,12 @@ export const heroScene: SceneFactory<HeroLabParams> = async (stage, initial) => 
     if (speed > 0.1) hero.root.rotation.y += Math.atan2(Math.sin(params.way - before), Math.cos(params.way - before)) * (1 - Math.exp(-FACING * dt));
     const motion: Motion = { turning: dt > 0 ? (hero.root.rotation.y - before) / dt : 0, airborne: false, rising: 0, look: 0, ...params, speed };
     height += ((motion.airborne ? 0.6 : 0) - height) * Math.min(1, dt * 8);
-    at.set(at.x + velocity.x * dt, height - (motion.sitting ? SEAT_DROP : 0), at.z + velocity.z * dt);
+    // As in the game (city/cityScene.ts): down onto it as the body folds.
+    sat += (Number(motion.sitting ?? false) - sat) * (1 - Math.exp(-6 * dt));
+    at.set(at.x + velocity.x * dt, height - sat * SEAT_DROP, at.z + velocity.z * dt);
+    bench.visible = motion.sitting ?? false;
+    bench.position.set(at.x - Math.sin(hero.root.rotation.y) * SEAT_AHEAD, 0, at.z - Math.cos(hero.root.rotation.y) * SEAT_AHEAD);
+    bench.rotation.y = hero.root.rotation.y;
     hero.update(t, dt, motion);
     // The camera goes along; the ground goes by under them.
     floor.position.set(Math.round(at.x), 0, Math.round(at.z));
