@@ -29,28 +29,41 @@ interface Look {
   night: number;
   bloom: number;
   threshold: number;
+  /** The finish (scene3d/engine/finish.ts): the figures' rim, and the picture's own colours. */
+  shadows: THREE.Color;
+  lights: THREE.Color;
+  rim: number;
+  contrast: number;
+  colour: number;
+  glow: number;
+  vignette: number;
 }
 
 const toSun = (elevation: number, azimuth: number) => new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elevation), THREE.MathUtils.degToRad(azimuth));
 const c = (hex: string) => new THREE.Color(hex);
+/** Added to a colour on the screen, and not a colour itself. */
+const tone = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b);
 
 const LOOKS: Record<Hour, Look> = {
   day: {
     zenith: c('#2f7cc4'), horizon: c('#bcdcee'), cloud: c('#ffffff'), cloudShade: c('#9fb9d2'), sun: c('#fff1d8'), hemiSky: c('#a9cbea'), hemiGround: c('#8c8478'), fog: c('#b5cfe0'),
     toSun: toSun(48, 35), sunPower: 2.9, hemiPower: 1.0, environment: 0.6, exposure: 1, night: 0, bloom: 0.22, threshold: 1.1,
+    shadows: tone(-0.004, 0.0, 0.018), lights: tone(0.004, -0.002, -0.010), rim: 0.36, contrast: 0.12, colour: 0.18, glow: 0.14, vignette: 0.12,
   },
   sunset: {
     zenith: c('#3c4f8f'), horizon: c('#f6a96e'), cloud: c('#ffc39a'), cloudShade: c('#8a6c9c'), sun: c('#ffb066'), hemiSky: c('#9b9fd0'), hemiGround: c('#80604f'), fog: c('#c99a8e'),
     toSun: toSun(17, 55), sunPower: 3.2, hemiPower: 0.95, environment: 0.65, exposure: 1, night: 0.42, bloom: 0.32, threshold: 1.05,
+    shadows: tone(0.008, -0.004, 0.026), lights: tone(0.014, 0.0, -0.016), rim: 0.5, contrast: 0.1, colour: 0.1, glow: 0.2, vignette: 0.18,
   },
   night: {
     zenith: c('#050a22'), horizon: c('#27335f'), cloud: c('#2c3763'), cloudShade: c('#141b3c'), sun: c('#8fb4ff'), hemiSky: c('#4c63a8'), hemiGround: c('#2c2330'), fog: c('#19213f'),
     toSun: toSun(32, 150), sunPower: 0.7, hemiPower: 0.8, environment: 0.75, exposure: 1.12, night: 1, bloom: 0.3, threshold: 1.02,
+    shadows: tone(-0.004, 0.002, 0.022), lights: tone(0.0, -0.004, 0.004), rim: 0.8, contrast: 0.1, colour: 0.1, glow: 0.16, vignette: 0.2,
   },
 };
 
-const COLOURS = ['zenith', 'horizon', 'cloud', 'cloudShade', 'sun', 'hemiSky', 'hemiGround', 'fog'] as const;
-const NUMBERS = ['sunPower', 'hemiPower', 'environment', 'exposure', 'night', 'bloom', 'threshold'] as const;
+const COLOURS = ['zenith', 'horizon', 'cloud', 'cloudShade', 'sun', 'hemiSky', 'hemiGround', 'fog', 'shadows', 'lights'] as const;
+const NUMBERS = ['sunPower', 'hemiPower', 'environment', 'exposure', 'night', 'bloom', 'threshold', 'rim', 'contrast', 'colour', 'glow', 'vignette'] as const;
 const FADE_S = 2.5;
 /** Shadows are drawn this far round the player, m. */
 const SHADOWED = 75;
@@ -167,6 +180,7 @@ export function makeAtmosphere(stage: Stage, shared: Shared, hour: Hour, onNight
     renderer.toneMappingExposure = now.exposure;
     shared.night.value = now.night;
     stage.setBloom(now.bloom, 0.55, now.threshold);
+    stage.setFinish({ ...now, sky: now.hemiSky });
     onNight(now.night);
   };
   apply();

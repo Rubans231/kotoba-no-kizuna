@@ -5,6 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FrameBudget, PROFILES, pixelRatio } from '../../../lib/scene3d/quality';
 import type { QualityProfile } from '../../../lib/scene3d/quality';
+import { makeFinish } from './finish';
+import type { Finish } from './finish';
 
 export type FrameCallback = (t: number, dt: number) => void;
 
@@ -25,6 +27,8 @@ export interface Stage {
   setBusy(busy: boolean): void;
   /** Bloom, when this tier has it. */
   setBloom(strength: number, radius?: number, threshold?: number): void;
+  /** How a picture with figures in it is finished, when this tier has post-processing; until it is set, it isn't. */
+  setFinish(look: Finish): void;
   /** Something to dispose with the stage that isn't in the scene (a shared texture, say). */
   track<T extends { dispose(): void }>(thing: T): T;
   loadTexture(url: string): Promise<THREE.Texture>;
@@ -87,13 +91,17 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
 
   let composer: EffectComposer | null = null;
   let bloom: UnrealBloomPass | null = null;
+  let finish: ReturnType<typeof makeFinish> | null = null;
   const makeComposer = () => {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality.msaa });
     composer = new EffectComposer(renderer, target);
     composer.addPass(new RenderPass(scene, camera));
+    finish = makeFinish(camera);
+    composer.addPass(finish.figures);
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.8, 0.5, 0.85);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
+    composer.addPass(finish.grade);
   };
   if (quality.bloom) makeComposer();
 
@@ -112,6 +120,7 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
       composer.setSize(width, height);
       // The bloom works at half size: it is a blur, so nobody sees the difference.
       bloom?.setSize((width * dpr) / 2, (height * dpr) / 2);
+      finish?.resize(width * dpr, height * dpr);
     }
   };
   const observer = new ResizeObserver(resize);
@@ -148,6 +157,7 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
       if (radius !== undefined) bloom.radius = radius;
       if (threshold !== undefined) bloom.threshold = threshold;
     },
+    setFinish: (look) => finish?.set(look),
     track: (thing) => {
       tracked.push(thing);
       return thing;
@@ -178,6 +188,7 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
       composer?.renderTarget1.dispose();
       composer?.renderTarget2.dispose();
       bloom?.dispose();
+      finish?.dispose();
       composer?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -192,9 +203,11 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
     composer?.renderTarget1.dispose();
     composer?.renderTarget2.dispose();
     bloom?.dispose();
+    finish?.dispose();
     composer?.dispose();
     composer = null;
     bloom = null;
+    finish = null;
     // The lights too: materials are only compiled again without shadows when
     // no light casts one. Otherwise the last shadow map stays on the scene, frozen.
     scene.traverse((object) => {
@@ -215,8 +228,10 @@ export function createStage(host: HTMLElement, quality: QualityProfile, options:
     last = now;
     lastDrawn = now;
     for (const cb of callbacks) cb(now, dt);
-    if (composer) composer.render(dt);
-    else renderer.render(scene, camera);
+    if (composer) {
+      finish?.update();
+      composer.render(dt);
+    } else renderer.render(scene, camera);
     // The time between frames is what the player sees. Only frames drawn at
     // full rate count: idle ones are slow on purpose.
     if (busy && quality.tier === 'high' && budget.add(dt * 1000)) stepDown();

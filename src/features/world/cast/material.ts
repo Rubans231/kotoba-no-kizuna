@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FIGURE_ALPHA } from '../../scene3d/engine/finish';
 
 /**
  * How the main character and the companions are drawn: as the models of anime
@@ -10,6 +11,10 @@ import * as THREE from 'three';
  * the lashes are modelled and come down with them, and
  * the fringe is a little transparent before them. So is the turn under the jaw:
  * painted by which side the light is on.
+ *
+ * What needs the whole picture (a rim of light as wide everywhere, the fringe's
+ * shadow on the face) is put on after it (scene3d/engine/finish.ts): the alpha
+ * tells it what is a figure.
  *
  * One shader for the five materials of a model (scripts/blender/world_character.py).
  * From its vertex colours: red, the ink's width; green, how soon it falls in
@@ -261,6 +266,7 @@ vec3 sunSide() {
   #endif
 }
 #endif
+${FIGURE_ALPHA}
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 /** Uneven along a line, smoothly. */
 float uneven(float x) {
@@ -408,7 +414,7 @@ void main() {
     #else
       vec3 line = shadowTint;
     #endif
-    gl_FragColor = vec4(line * (full * 0.6 + 0.4), 1.0);
+    gl_FragColor = vec4(line * (full * 0.6 + 0.4), figureAlpha(4.0, length(vViewPosition)));
   #else
     // The dark side is a colour of its own, not less light.
     vec3 colour = base * mix(max(dim, full * 0.66) * shadowTint, full, lit);
@@ -465,7 +471,14 @@ void main() {
     #ifdef THROUGH
       gl_FragColor = vec4(colour, shown);
     #else
-      gl_FragColor = vec4(colour, 1.0);
+      #if defined(PART_HAIR)
+        const float PART = 2.0;
+      #elif defined(PART_CLOTH)
+        const float PART = 3.0;
+      #else
+        const float PART = 1.0;
+      #endif
+      gl_FragColor = vec4(colour, figureAlpha(PART, length(vViewPosition)));
     #endif
   #endif
   gl_FragColor.rgb = asSeen(gl_FragColor.rgb);
@@ -529,6 +542,12 @@ export function makeFigureMaterials(textures: Textures, look: Look, accent: stri
     });
     if (drawing === 'through') {
       material.transparent = true;
+      // The alpha under it says what it is (FIGURE_ALPHA): left as it is.
+      material.blending = THREE.CustomBlending;
+      material.blendSrc = THREE.SrcAlphaFactor;
+      material.blendDst = THREE.OneMinusSrcAlphaFactor;
+      material.blendSrcAlpha = THREE.ZeroFactor;
+      material.blendDstAlpha = THREE.OneFactor;
       material.depthWrite = false;
     }
     // Shared, not copied: one face, whichever material draws it.
